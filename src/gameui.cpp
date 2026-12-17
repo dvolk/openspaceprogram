@@ -1187,13 +1187,14 @@ void drawUIReadouts(Game &g) {
         static float sm_scale = 1.0f;
 
         // Auto-compute when there is no map, another body's map, the wrong PICTURE (#745),
-        // or pixels that predate this body's measurements: the bake carries its attach_seq,
-        // which AttachRoot moves (#1637; #1607's words covered only the biome refusal).
+        // or pixels predating this body's measurements -- but gated BY PICTURE: a ramp field
+        // reads authored values, so re-taking it after the build buys nothing (#1637, #1641).
         if(g.surfmap.in_flight == 0 &&
            (!g.surfmap.valid || g.surfmap.body_name != sm_body->name
             || g.surfmap.baked_type != g.surfmap.map_type
             || g.surfmap.baked_level != g.surfmap.level
-            || g.surfmap.baked_attach != sm_body->attach_seq)) {
+            || (kSurfMapTypes[g.surfmap.baked_type].needs_build
+                && g.surfmap.baked_attach != sm_body->measureStamp()))) {
             surfmapCompute(g);
         }
 
@@ -1259,6 +1260,14 @@ void drawUIReadouts(Game &g) {
         if(g.surfmap.valid) {
             ImGui::SameLine();
             uiTextDisabled("   baked t=%.1fs", g.surfmap.baked_t);
+        }
+        /* Two ways these colours are a guess: baked before anything was measured (stamp 0),
+           or measured by a walk this body has since replaced. One law with the re-take
+           above, which is what clears the 0 (#1641). */
+        if(g.surfmap.valid && kSurfMapTypes[g.surfmap.baked_type].needs_build
+           && (g.surfmap.baked_attach == 0
+               || g.surfmap.baked_attach != sm_body->measureStamp())) {
+            uiTextDisabled("this sheet predates the terrain measurements");
         }
         if(sm_busy) {
             ImGui::SameLine();

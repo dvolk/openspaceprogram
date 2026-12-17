@@ -2328,6 +2328,40 @@ resolved against; a mismatch prints `NAME: hold dropped -- the run switched syst
 it (`save/1642-a`). A `--load` that switches systems at boot says `note: --terrain-hold-body
 ignored` rather than doing nothing silently.
 
+### The pre-build colour sheet wore no warning (#1641, 2026-12-17)
+
+#1637 made a picture answer to the build it was baked from, but while the pixels were still the
+wrong ones -- a deferred world, its palette span still the default 1 m -- the window showed a
+flat one-band sheet whose elevation readout claimed no land stands above sea, and nothing said
+why. The only witness was a `--surfmap-log` line, which nobody playing reads.
+
+The picture-type table now answers the question outright (`needs_build`): do these pixels move
+when the root terrain walk lands? Ground, ground+ocean and the biome labels do -- the palette's
+height span and the band cuts are what that walk measures. Temperature and wind do not: measured
+on Mars with the build held (`--terrain-hold-body Mars,3`), the two sweeps are identical apart
+from the sun moving 0.02 deg -- relief `-910 4311`, temp `214.455K`, wind `10.3m/s east` either
+way. So the window's auto re-take is gated by picture rather than by body, and a ramp field
+never pays for a second sweep it cannot benefit from. That is #1641's "saves the wasted first
+sweep", measured rather than assumed.
+
+The same condition is printed where the sheet is read: `this sheet predates the terrain
+measurements`. One spelling serves both halves, because the published stamp is now
+`TerrainBody::measureStamp()` -- the attach stamp at the request instant, or 0 when there was
+nothing measured to answer to yet.
+
+That 0 is a trap worth keeping. Stamping unbaked pixels as 0 while the re-take still compared
+`baked_attach != body->attach_seq` left the condition permanently true for a deferred body: the
+window re-baked every frame -- **156 sweeps** in the held-Mars run, ~2 ms each. The re-take
+compares `measureStamp()` on both sides: 0 == 0 pre-build so no spin, 0 against a real stamp
+once the walk lands so exactly one re-take.
+
+Beds: `render/1641-a` holds Mars's build until `t=12 s`, dumps the live UI registry at 7.0 s
+(label present, `baked t=1.5s`) and again at 17.0 s (label gone, `baked t=12.0s`), and requires
+exactly two sweeps -- the sweep count is what would catch the spin. `render/1641-b` asks the
+same held world for a temperature sheet and requires exactly one. Red arms measured: delete the
+label clause and 1641-a goes red; set `needs_build` true on the temperature row and 1641-b
+counts 2 and reddens.
+
 The rubric for a future "the terrain looks wrong" report. Each row names the
 measurement that decides it, so the argument stops being about impressions.
 

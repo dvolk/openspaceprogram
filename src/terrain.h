@@ -222,6 +222,9 @@ struct TerrainBody {
        global so two bodies never hand out the same value to one hull's latch. */
     int attach_seq = nextAttachSeq();
     static int nextAttachSeq() { static int s = 0; return ++s; }
+    /* What a picture must answer to: 0 until AttachRoot has measured this world, so a
+       sheet taken before then is not stale-but-current, it is unbaked-ground (#1641). */
+    int measureStamp() const { return ready ? attach_seq : 0; }
     Surface surface;
     Frame *frame = nullptr;       // owned; deleted by ~TerrainBody
     Frame *rot_frame = nullptr;

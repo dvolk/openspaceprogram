@@ -7,11 +7,13 @@ KIND invariant
 # the bodies DO die). Without the generation check the pump printed a name out of freed
 # memory and posted a build for a body that no longer exists: segfault under
 # MALLOC_PERTURB_=42, quiet corruption otherwise.
+# It presses on wall clock like 746 (#1483): the switch itself is a scripted click, so the
+# timeout is generous -- at --timeout 10 it flaked under --jobs 3 and passed solo.
 # Red arm: delete the `h.generation != game.body_generation` test in the pump. Mun is not a
 # body of this save's system, so the drop line below is the witness that the stale entry was
 # retired before anything dereferenced it.
 SEED e2e/fixtures/save_platform saves/20260101_000000-1642hold/quicksave-00 1
-ARGS --timeout 10 --allow-part-geom-drift --terrain-hold-body Mun,6
+ARGS --timeout 16 --allow-part-geom-drift --terrain-hold-body Mun,6
 ARGS --ui-click 2000,"Title Menu/Load last save"
 EXPECT [heavy] Mun: root build held until t=6.00s
 EXPECT switched system -> res/systems/solar_system.json

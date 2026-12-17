@@ -132,7 +132,7 @@ void surfmapCompute(Game &g) {
         elev_hit_hi = g.surfmap.elev_hi;
     }
     const double t_now = g.time;
-    const int attach = body->attach_seq;  // #1637: these pixels answer to THIS build
+    const int attach = body->measureStamp();  // #1637's stamp; 0 = nothing measured yet
     const int epoch = g.cache_epoch;      // drop the map if the world changes
 
     g.surfmap.in_flight++;   // the window's "mapping ..." state

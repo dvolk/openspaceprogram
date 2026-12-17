@@ -65,16 +65,21 @@ struct SurfMapTypeSpec {
        fields and for the biome table: the albedo columns would average colours that name things,
        which is a number no reader can check (#1571). */
     bool law_colours;
+    /* Do these pixels move when the root terrain build lands? The palette's height span and
+       the biome cuts are measured by that walk, so a sheet taken before it is a guess: #1637
+       re-takes on the build and #1641 says so on screen. Measured false for the ramp fields. */
+    bool needs_build;
 };
 
 /* A type with ONE level renders that level as a label rather than as a menu offering a
    single choice: a dropdown that cannot be taken up is a widget lying about a choice. */
 inline constexpr SurfMapTypeSpec kSurfMapTypes[kMapTypeCount] = {
-    { "ground",         { kLevelGround }, 1, false, false },
-    { "ground+ocean",   { kLevelGround }, 1, false, false },
-    { "temperature",    { kLevelGround }, 1, true,  true  },
-    { "wind",           { kLevelGround }, 1, true,  true  },
-    { "biome",          { kLevelGround }, 1, false, true  },
+    //              scalar field? law colours? do the pixels need the root build?
+    { "ground",         { kLevelGround }, 1, false, false, true  },
+    { "ground+ocean",   { kLevelGround }, 1, false, false, true  },
+    { "temperature",    { kLevelGround }, 1, true,  true,  false },
+    { "wind",           { kLevelGround }, 1, true,  true,  false },
+    { "biome",          { kLevelGround }, 1, false, true,  true  },
 };
 inline constexpr const char *kSurfLevelNames[kLevelCount] = { "ground" };
 

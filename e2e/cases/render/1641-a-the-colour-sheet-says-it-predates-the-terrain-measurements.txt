@@ -1,0 +1,28 @@
+NAME the-colour-sheet-says-it-predates-the-terrain-measurements
+CLAIM A colour sheet baked before a world is measured labels itself, and the label clears when the measurements land.
+KIND invariant
+# #1641: a deferred body's colours are a guess -- its palette span is the default 1 m, so the
+# sheet paints one band and the readout says there is no land above sea. #1637 made the window
+# re-take it when the root walk lands, but until then the sheet sat there unlabelled: the only
+# witness was a --surfmap-log line nobody playing reads.
+# --terrain-hold-body Mars,12 (#1642) is what makes "looked first, measured later" a script
+# rather than a race, so the two --ui-list dumps straddle the build: at 7.0 s the sheet is up
+# WITH the label (baked t=1.5s); at 17.0 s the same window shows baked t=12.0s and no label.
+# Exactly one occurrence is the claim. Do not tighten the first dump below ~6.5 s: the window
+# needs the click (1.5s) plus its own bake before its sheet rows exist, and 7.0 s is a wide bar
+# only because the build is held that long.
+# The two surfmap rows are the other half: a pre-build bake and its replacement, no more.
+# (Stamping unbaked pixels as 0 without gating the re-take on it spun the window: 156 sweeps in
+# this run. That number is the reason the re-take compares measureStamp() on both sides.)
+# Red arm: drop the label clause in gameui.cpp (or make it key on attach_seq alone, which is
+# equal on both sides before any build) and the count goes 0.
+ARGS --timeout 20 --system res/systems/solar_system.json --startship v,res/ships/skiff_trim.json,Earth,pad
+ARGS --terrain-hold-body Mars,12.0 --surfmap-n 64 --surfmap-map ground --surfmap-body Mars --surfmap-log
+ARGS --ui-click 1500,"Windows/Surface Map"
+ARGS --ui-list 7000
+ARGS --ui-list 17000
+EXPECT [uilist] window="Surface Map" label="this sheet predates the terrain measurements"
+CHECK out.count('this sheet predates the terrain measurements') == 1
+CHECK len([r for r in surfmap if r["body"] == "Mars" and r["map"] == "ground"]) == 2
+FORBID error:
+FORBID FAILED

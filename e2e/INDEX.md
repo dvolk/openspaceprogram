@@ -8,11 +8,11 @@ world (`e2e/fixtures/world`), uniformly (#1542); content correctness is
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 642 |
+| `invariant` | a behaviour or a player route the game must keep | 644 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 92 |
 | `harness` | CLI/test-engine plumbing, not game spec | 27 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **765** |
+| | **total** | **767** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -676,7 +676,7 @@ witness that stopped witnessing asserts nothing.
 | `ui/1510-hub-surface-cam-steerable.txt` | invariant | The surface-mode hub accepts an RMB drag and keeps the dragged angle. |
 | `ui/1554-a-engine-switch-in-the-part-window.txt` | invariant | Clicking Thrust in an engine's part window arms and disarms that engine: throttle on a switched-off engine drains nothing and pushes nothing, and clicking it again lights the burn. |
 
-## render (134)
+## render (136)
 
 | case | kind | pins |
 |---|---|---|
@@ -814,6 +814,8 @@ witness that stopped witnessing asserts nothing.
 | `render/1634-b-an-ice-word-holds-above-the-mountain-cut.txt` | invariant | ice is the climate at any height, so the latitude colour keeps painting it there |
 | `render/1637-a-a-colour-picture-redraws-once-its-terrain-is-measured.txt` | invariant | the Surface Map repaints a deferred body after its terrain is measured |
 | `render/1638-a-what-a-patch-painted-agrees-with-the-params-the-body-publishes.txt` | invariant | the mesh under one point was painted from the params the body publishes today |
+| `render/1641-a-the-colour-sheet-says-it-predates-the-terrain-measurements.txt` | invariant | A colour sheet baked before a world is measured labels itself, and the label clears when the measurements land. |
+| `render/1641-b-a-ramp-field-sheet-does-not-re-take-when-the-terrain-lands.txt` | invariant | A temperature sheet is baked once and left alone; a colour sheet of the same world is re-taken. |
 
 ## harness (24)
 

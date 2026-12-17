@@ -446,7 +446,7 @@ struct SurfmapState {
     int baked_level = kLevelGround;
     /* The body's attach stamp when these pixels were REQUESTED (#1637): colour, cuts and
        spans are all measured by the root walk, so when AttachRoot moves this the window
-       re-bakes. One law for every picture type, instead of reading a refusal's words. */
+       re-bakes. 0 means the world was not measured at all -- #1641 shows that on screen. */
     int baked_attach = 0;
     /* The sim instant these pixels were baked at (#746). The map is a snapshot;
        it draws a temperature field now, and a frozen hot spot reads like weather
