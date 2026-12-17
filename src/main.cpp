@@ -1232,6 +1232,9 @@ int main(int argc, char **argv)
         if(!args.ground_colour.empty()) {
             return runGroundColour(sys, args.ground_colour);
         }
+        if(!args.ground_mesh.empty()) {
+            return runGroundMesh(sys, args.ground_mesh);
+        }
         /* --autopilot: engage a slew mode (test hook for the Autopilot toggles).
            Engages through Command, the same door a click or Z/B uses, so it gets
            the same latch semantics (#424). The ship is fresh, so a toggle engages. */

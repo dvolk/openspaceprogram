@@ -81,6 +81,11 @@ struct GeoPatch {
     double centroid_height;   // [m] terrain radius at centroid
     double width_m;           // [m] mean edge chord
 
+    /* What this patch painted, as a mean vertex rgb (#1638). The colours live on the
+       GPU after the upload, so this 12-byte digest is the CPU-side witness that a bake
+       saw the measured fields (max_height, the biome cut) the body publishes. */
+    glm::vec3 baked_mean = glm::vec3(0.0f);
+
     // Its continuation attaches or discards the children.
     bool subdivide_in_flight = false;
 
@@ -115,6 +120,13 @@ struct GeoPatch {
     // True when the unit direction u falls inside this patch's corner quad on the
     // sphere -- the test footprintDist uses to call a patch "under the camera".
     bool holdsDir(const glm::dvec3 &u) const;
+
+    // Re-run this patch's bake from the body's params today; pair with baked_mean (#1638).
+    GridGeom rebuildGeom() const;
+
+    // Which built child the drill would follow for u -- the choice seedColumnTo and the
+    // probes share so a walked column and a drilled one cannot drift (#1638).
+    GeoPatch *childHolding(const glm::dvec3 &u) const;
 
     int CountChildren() {
         int ret = 1;
@@ -373,12 +385,12 @@ struct TerrainBody {
         const glm::vec3 p6 = glm::normalize(glm::vec3(-1, 1,-1));
         const glm::vec3 p7 = glm::normalize(glm::vec3(-1,-1,-1));
         const glm::vec3 p8 = glm::normalize(glm::vec3( 1,-1,-1));
-        patches[0] = new GeoPatch(this, shader, 1, p1, p2, p3, p4, r.geoms[0]);
-        patches[1] = new GeoPatch(this, shader, 1, p4, p3, p7, p8, r.geoms[1]);
-        patches[2] = new GeoPatch(this, shader, 1, p1, p4, p8, p5, r.geoms[2]);
-        patches[3] = new GeoPatch(this, shader, 1, p2, p1, p5, p6, r.geoms[3]);
-        patches[4] = new GeoPatch(this, shader, 1, p3, p2, p6, p7, r.geoms[4]);
-        patches[5] = new GeoPatch(this, shader, 1, p8, p7, p6, p5, r.geoms[5]);
+        patches[0] = new GeoPatch(this, shader, kRootGridDepth, p1, p2, p3, p4, r.geoms[0]);
+        patches[1] = new GeoPatch(this, shader, kRootGridDepth, p4, p3, p7, p8, r.geoms[1]);
+        patches[2] = new GeoPatch(this, shader, kRootGridDepth, p1, p4, p8, p5, r.geoms[2]);
+        patches[3] = new GeoPatch(this, shader, kRootGridDepth, p2, p1, p5, p6, r.geoms[3]);
+        patches[4] = new GeoPatch(this, shader, kRootGridDepth, p3, p2, p6, p7, r.geoms[4]);
+        patches[5] = new GeoPatch(this, shader, kRootGridDepth, p8, p7, p6, p5, r.geoms[5]);
         ready = true;
         attach_seq++;
     }

@@ -34,6 +34,7 @@ how the same wrong theory gets re-proposed a month later.
 | `./osp --terrain-site-floor M` | the metres an authored site's **core** stands above the datum, without re-authoring: `surface.relief_site_floor` holds the ground up under a deck whose map cell reads at or under the waterline — at 14.8 km texel pitch heathrow, schiphol, jfk and changi all do (#1602) | a floor is not a coastline: it rides the site's own `terrainSiteMask` core, so it cannot make the land around it dry. An *authored* floor on a body with no sites refuses the boot; the dial on such a body is zeroed out and the load summary says it landed on none (#1602) |
 | `./osp --terrain-pal-lat W [ALT] [POLAR_ALT]` | how much of a body's land colour comes from **latitude**: `surface.palette_lat` is a second ramp keyed on \|sin(lat)\|, blended over the height colour and faded out above `ALT` metres (`surface.palette_lat_alt`), that line rising to `POLAR_ALT` at \|lat\| 90 (`surface.palette_lat_alt_polar`, #1633), so rock and snow stay the height ramp's. Earth puts 58% of its land inside one span of its height ramp, so height alone paints every lowland one colour (#1599) | which colour *should* go there — the stops are authored, and a latitude-only key draws belts, not biomes: it cannot tell a west coast from an east coast. `0` removes the ramp and `0.8 1500 0` flattens its line, which is how the look arms below were shot |
 | `./osp --ground-colour BODY,LON,LAT[,ASL]` | what the painter puts on one point and **which law put it there**: `painted / height / lat` rgb, `latw` (the latitude ramp's blend weight), `fade` (the metres where `latw` hits zero *at that latitude* — the number #1633 was missing), the ramp line's `cut`/`pin` (the measured p95 under the line and the dial over it, #1634), `tt`, the biome word, and `sea` / `sat` markers. Given ASL the point is painted there rather than read from the ground, so an ice sheet can be asked about without a hill. Repeatable; it exits before the window opens | whether the colour is *right*, and it reads the analytic painter, so no texture, lighting, atmosphere or sea shader is in the frame. A body whose root geometry was never built answers `max_height` 1 and says so: that is what a load-only unit test sees, which is why the colour bill lives in `1633-a` and not in `make test` |
+| `./osp --ground-mesh BODY,LON,LAT[,LEVELS]` | **what the mesh under one point carries**, per detail level: each patch's mean baked vertex rgb (`bake`) against that bake re-run from the params the body publishes now (`now`) — `bake_d` is zero only if the bake saw what the analytic probes see — then the colour of the baked vertex nearest the point (`near`, and how far off it is) against what the colour law says at the point (`law`, which is `--ground-colour`'s `painted`), so `law_d` is what the mesh's coarseness costs | the shaded colour *between* vertices — it compares a vertex to the law, not a pixel; and no texture, lighting, atmosphere or sea shader. Deep rows are real bakes drilled with #1570's `seedColumnTo`, so the probe mutates the tree: run it and leave |
 | `./osp --terrain-pal-floor M` | what stands **under** that fade line: the law floors it at `biome_high_m`, the p95 cut the biome buckets use to stop naming a climate for this ground, so below it the word under the cursor and the colour under it cannot disagree — Earth held a `desert` at 2 km under a line at 1678 m and called the same ground `mountains` from 2948 m (#1634); where the buckets say `polar` the climate has no ceiling, so the floor there is the top of the terrain. `0` = no floor, the pre-#1634 look; `M` pins one, which is how an arm prices a cut the census puts somewhere odd | how tall the body's land actually is: one number floors the line at every latitude, so a body whose p95 sits above its real uplands colours those uplands by climate too |
 | `./osp --terrain-rough REF [FLOOR] [CAP]` | scales a mapped body's near-field band by the **map's own local roughness** rather than one constant: the band is `clamp(rough/REF, FLOOR, CAP)` of its authored metres, `rough` being the heightmap's ±2 texel peak-to-peak, and the loader prints the field's land p50/p90/max so REF is chosen against them | the residual (it scales the band only), and every siting question — a 4 m deck fails under any band, so that is `--terrain-relief-site`'s job (#1580 vs #1579) |
 | `python3 utils/terrain_strips.py --variant "..."` | how many authored strips a terrain change puts past the deck-step budget, one boot per arm: every runway of a body walked along four headings, `ana=` spread against the 4.00 m `make test` enforces | the collision world, a strip's real 60 m footprint with its banks, and how the ground reads. Counts are looser than the suite's, so only the comparison between arms means anything |
@@ -2186,6 +2187,63 @@ plateau from a dry latitude. At |lat| 28 the ramp itself passes the biome law's 
 0.513,0.508,0.307 — and |lat| 28 is where the Himalaya stands: that arm puts the ramp's tan
 0.30 of the way into a 5 km peak, which is the promise #1599 pinned and the row above keeps
 at 0.000. The cut is the number that splits the two cases, because it is a height.
+
+
+
+### The drawn mesh had no colour witness (#1638, 2026-12-17)
+
+Every colour probe in this file reads the analytic painter: `terrainSurfaceColorH()` at a
+direction you name. None of them read the mesh. A patch's vertex colours are uploaded to the
+GPU inside `GeoPatch`'s constructor and gone, so when #1634 handed the root bake the measured
+biome cut (`tp.surface.biome_high_m = bhigh`, terrain.h) the only evidence that the line
+mattered was an eyeball: delete it and every analytic probe, the colour bill and all 19
+Earth-facing render beds stay green while the six root patches are painted with a cut of 0.
+
+What closes it is 12 bytes per patch. `gridColourMean()` (terragen.h) is the mean vertex rgb of
+a `GridGeom`; `GeoPatch` keeps it as `baked_mean` while it bakes, and `rebuildGeom()` runs the
+same pure math again from the body's params as they stand today, with no GL. Same order, same
+accumulation, so the two digests agree to the last bit *unless* a bake saw params the body no
+longer publishes. `--ground-mesh BODY,LON,LAT[,LEVELS]` walks the column under one point and
+prints both, plus the nearest vertex against the law at the point (Earth, live `res/`, lon 15
+lat 24):
+
+| depth | patch width | nearest vertex | `law_d` [rgb] |
+|------:|------------:|---------------:|--------------:|
+| 1 | 7357 km | 98.0 km | 0.011 |
+| 2 | 4368 km | 39.7 km | 0.003 |
+| 4 | 1169 km | 12.0 km | 0.016 |
+| 7 | 149.3 km | 1.85 km | 0.000 |
+
+The offset shrinks with depth; `law_d` does not, and that is not a bug. A vertex keeps its
+**full-height** colour while its relief is band-limited -- `buildGridGeom` paints from
+`terrainHeight()` and displaces by `terrainHeightFade()` -- and its colour jitter uses the
+depth's `jitter_scale`, while the probe's `law` uses the full radius. So `law_d` bills
+sampling *plus* that jitter mismatch: at d=4 the sampled vertex happens to stand on ground
+whose colour differs from the point's more than d=1's does. Read it as "how far the drawn
+colour can be from the law here at this detail", not as something that converges.
+
+The witness bites (`render/1638-a`, fixture `1607-lat-ramp.json`, lon 0 lat 25):
+
+- delete `tp.surface.biome_high_m = bhigh;` from `BuildRootGeoms` and the d=1 row prints
+  `bake_d 0.002387` while d=2..7 print 0.000000 -- an unbaked root under correctly painted
+  children, which is the shape of the bug. The same deletion on the live Earth world reads
+  `bake_d 0.004125` at d=1.
+- read a vertex's sphere direction off `GridGeom` without adding `geom.anchor` back and the
+  "nearest" vertex is anywhere on the patch: 3.9 km -> 694.7 km, `law_d` 0.000 -> 0.316 at d=1.
+
+Two honesty notes on what the digest covers. It digests the **bake**: children copy
+`body->params()` at bake time and nothing mutates `surface` after load, so the row that can
+move today is the root's, and a bug that put the right colours on the wrong vertices is
+invisible to a mean. And `biome_high_m` reaches a colour only through `paletteLatWeight`, so a
+body with no latitude ramp makes the headline arm inert -- the pinned e2e world's Earth authors
+no `palette_lat` at all, which is the drift `utils/fixture_drift.py` lists, and why this bed
+rides a ramped fixture instead.
+
+The cost is one pass over `geom.verts` in the constructor -- 2601 verts, the 49x49 inner grid
+plus its skirt ring, whose colours duplicate the edge they hang off -- and 12 bytes beside the
+`pv`/`pn` it sits next to. Still uncovered: the shaded pixel *between* vertices, and #1637's
+Surface Map colour snapshot, which is the same class of stale input on the other producer of
+ground colour.
 
 
 ## 5 · From symptom to code path

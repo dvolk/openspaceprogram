@@ -23,3 +23,7 @@ int runTerrainTransect(System &sys, const std::string &spec);
 /* BODY,LON,LAT[,ASL] -- the colour the painter puts on one point, split into the height
    ramp, the latitude ramp and the weight between them. Facts, not judgements. */
 int runGroundColour(System &sys, const std::vector<std::string> &specs);
+
+/* BODY,LON,LAT[,LEVELS] -- the same point as the mesh holds it, per detail level: baked
+   colour digest vs today's re-bake vs the colour law at the point (#1638). */
+int runGroundMesh(System &sys, const std::vector<std::string> &specs);

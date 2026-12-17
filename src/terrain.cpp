@@ -318,6 +318,7 @@ GeoPatch::GeoPatch(TerrainBody *body, Shader *shader, int depth, glm::vec3 v0, g
     // Mean of the four edge chords, NOT one edge: midpoint subdivision leaves
     // siblings unequal-edged and a single edge biases the LOD threshold.
     width_m = (double)body->radius * patchWidthUnit(v0, v1, v2, v3);
+    baked_mean = gridColourMean(geom);   // what a probe re-bakes against (#1638)
     // Exactly one depth carries the collision mesh, so parent and child never
     // both hold a hull. The level is the body's law depth capped by the visual
     // cap, not the cap itself, so a finer mesh leaves the ground where it was.
@@ -344,6 +345,25 @@ GeoPatch::GeoPatch(TerrainBody *body, Shader *shader, int depth, glm::vec3 v0, g
         collision = NULL;
     }
     body->alive.insert(this);
+}
+
+GridGeom GeoPatch::rebuildGeom() const {
+    return buildGridGeom(body->params(), true, depth, v0, v1, v2, v3);
+}
+
+/* Which child the drill follows for u: first that holds it, else nearest centroid. A
+   float32 corner can leave a direction in the parent and in none of the four, so the drill
+   owes the hull a level, not a quadrant (#1570). One spelling for seedColumnTo and #1638. */
+GeoPatch *GeoPatch::childHolding(const glm::dvec3 &u) const {
+    GeoPatch *near = nullptr;
+    double near_dot = -2.0;
+    for(int q = 0; q < 4; q++) {
+        if(kids[q] == nullptr) { continue; }
+        if(kids[q]->holdsDir(u)) { return kids[q]; }
+        const double d = glm::dot((glm::dvec3)kids[q]->centroid, u);
+        if(d > near_dot) { near_dot = d; near = kids[q]; }
+    }
+    return near;
 }
 
 /* Conservative bounding-sphere frustum test (#120): sphere at the centroid,
@@ -443,19 +463,9 @@ GeoPatch *GeoPatch::seedColumnTo(const glm::dvec3 &dir, int levels) {
         buildKidsNow();
         levels--;
     }
-    GeoPatch *near = NULL;
-    double near_dot = -2.0;
-    for(int q = 0; q < 4; q++) {
-        if(kids[q] == NULL) { continue; }
-        if(kids[q]->holdsDir(dir)) { return kids[q]->seedColumnTo(dir, levels); }
-        /* Corners are float32, so deep splits leave hairline gaps inside a parent:
-           a direction can be in the parent and in none of the four. Follow the
-           nearest centroid -- the drill owes the hull a level, not a quadrant. */
-        const double d = glm::dot((glm::dvec3)kids[q]->centroid, dir);
-        if(d > near_dot) { near_dot = d; near = kids[q]; }
-    }
-    assert(near != NULL);   // kids[0] != NULL, so some centroid exists
-    return near->seedColumnTo(dir, levels);
+    GeoPatch *kid = childHolding(dir);
+    assert(kid != NULL);   // kids[0] != NULL, so some centroid exists
+    return kid->seedColumnTo(dir, levels);
 }
 
 /* Distance [m] to the nearest point of this patch's FOOTPRINT (#1573). The

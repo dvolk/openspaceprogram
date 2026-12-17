@@ -76,6 +76,9 @@ struct GameArgs {
     /* --ground-colour BODY,LON,LAT[,ASL], repeatable: one point's painted colour and the
        two ramps that made it (#1633). */
     std::vector<std::string> ground_colour;
+    // --ground-mesh BODY,LON,LAT[,LEVELS]: the mesh's side of #1638's colour probes.
+
+    std::vector<std::string> ground_mesh;
     std::string autopilot;  // engage a slew mode at startup
     /* Fly the active ship to a circular orbit: "ALT[,INC]", metres and degrees.
        The ascent autopilot -- aim, throttle and cutoff through the same command

@@ -1408,6 +1408,17 @@ struct GridGeom {
     glm::dvec3 anchor = glm::dvec3(0.0);   // body-frame [m]; verts are relative
 };
 
+// The colour digest #1638 pairs: a patch stores this as it bakes and a probe
+// re-bakes and recomputes it, same order and accumulation, so only a params
+// difference between the two paths can separate them.
+inline glm::vec3 gridColourMean(const GridGeom &g) {
+    double rs = 0.0, gs = 0.0, bs = 0.0;
+    for(const TerrVert &v : g.verts) { rs += v.color.r; gs += v.color.g; bs += v.color.b; }
+    if(g.verts.empty()) { return glm::vec3(0.0f); }
+    const double n = (double)g.verts.size();
+    return glm::vec3((float)(rs / n), (float)(gs / n), (float)(bs / n));
+}
+
 /* The patch grid (pure math; the GeoPatch ctor does the GL upload + Bullet
    collision). The skirt ring is one grid cell OUTSIDE the patch boundary, hiding
    cracks between neighbours at different depths; with backface culling it only

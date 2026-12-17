@@ -1080,6 +1080,16 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                    " Rows split the colour into the height ramp, the latitude ramp and"
                    " the weight between them, plus the biome word. Repeatable.");
 
+    app.add_option("--ground-mesh", args.ground_mesh,
+                   "Paint one point the way the MESH does: BODY,LON,LAT[,LEVELS]. Rows"
+                   " per detail level say what that patch actually baked, whether that"
+                   " bake still matches the params the body publishes now (bake_d, the"
+                   " witness that max_height and the biome cut reached the drawn"
+                   " surface), and how far the nearest baked vertex sits from the"
+                   " colour the law gives the point itself (law_d). Drills the column,"
+                   " so run it and leave. LEVELS defaults to 6, capped at the body's"
+                   " collider depth.");
+
     app.add_option("--terrain-transect", args.terrain_transect,
                    "Walk one body's height signal along great circles and leave: "
                    "NAME[,CIRCLES=4][,SAMPLES=16384][,oct=N|amp=m|freq=f|pers=p|"

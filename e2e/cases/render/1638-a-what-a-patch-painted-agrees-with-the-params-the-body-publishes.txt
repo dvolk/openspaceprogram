@@ -1,0 +1,34 @@
+NAME what a patch painted agrees with the params the body publishes now
+
+#1638: a patch's vertex colours go to the GPU and nothing on the CPU can read them back, so
+#no probe could say whether the mesh under a point was painted with the fields the root walk
+#measures (max_height, the biome cut) or with the defaults those fields held before it ran.
+#Each patch keeps a mean-rgb digest of what it baked; --ground-mesh re-bakes that same patch
+#(GeoPatch::rebuildGeom, the same pure math with no GL) from the params the body publishes
+#today and compares. Two red arms, both measured here (fixture cut 2791 m, lon 0 lat 25).
+#Deleting `tp.surface.biome_high_m = bhigh;` from BuildRootGeoms -- the line that hands the
+#root bake the cut #1634's buckets use -- reddens the digest check with bake_d 0.002387 at
+#d=1 while d=2..7 stay 0.000000: that bug's shape is an unbaked root under correctly painted
+#children, invisible to every analytic probe. And reading a vertex's sphere direction off
+#GridGeom without adding geom.anchor back reddens the columns that follow, because the
+#"nearest" vertex is then anywhere on the patch: 3.9 km -> 694.7 km and law_d 0.000 -> 0.316
+#at d=1. The ramp-weight pin is not decoration: biome_high_m reaches a colour only through
+#paletteLatWeight, so a body with no latitude ramp makes the headline arm inert -- and the
+#pinned e2e world's Earth has no ramp at all (utils/fixture_drift.py lists it), which is why
+#this bed rides a named fixture. Blind to: the shaded colour BETWEEN vertices (this compares
+#a vertex to the law, not a pixel), and any body whose root was never attached.
+
+KIND invariant
+
+CLAIM the mesh under one point was painted from the params the body publishes today
+
+ARGS --timeout 8
+ARGS --system e2e/fixtures/systems/1607-lat-ramp.json
+ARGS --ground-mesh Kerbin,0,25,6
+CHECK (lambda rows: len(rows) == 7 and all(r[1] == "0.000000" for r in rows))(re.findall(r"\[mcol\] Kerbin d=(\d+) [^\n]*?bake_d ([\d.]+)", out))
+CHECK (lambda m: m is not None and float(m.group(1)) > 2000.0 and float(m.group(2)) > 0.0)(re.search(r"\[mcol\] Kerbin max_h \d+ cut ([\d.]+) pin -1 ramp w ([\d.]+) coldepth \d+", out))
+CHECK (lambda d: len(d) == 7 and all(x < 0.05 for x in d))([float(x) for x in re.findall(r"\[mcol\] Kerbin d=\d+ [^\n]*?law_d ([\d.]+)", out)])
+CHECK (lambda km: len(km) == 7 and km[0] > 1.0 and km[-1] < 0.2)([float(x) for x in re.findall(r"near [\d.,]+ @([\d.]+) km", out)])
+FORBID bake_d nan
+FORBID law_d nan
+LIMIT 60

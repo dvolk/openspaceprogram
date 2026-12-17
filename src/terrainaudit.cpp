@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <charconv>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -582,6 +583,39 @@ void logTerrainMesh(const TerrainBody *b, double t, double cam_r, double deep_of
 /* --ground-colour BODY,LON,LAT[,ASL]: one point's colour split into the height ramp, the
    latitude ramp and the weight between them. The palette law had no pixel witness --
    --look-hist bins luma, not tan from green -- which is how #1633 survived a palette. */
+namespace {
+/* The probes read numbers off the command line, so they read them the way main.cpp's
+   parseNumber does: from_chars, because strtod follows LC_NUMERIC. */
+bool probeNum(const std::string &txt, double *out) {
+    double v = 0.0;
+    const std::from_chars_result r = std::from_chars(txt.data(), txt.data() + txt.size(), v);
+    if(r.ec != std::errc() || r.ptr != txt.data() + txt.size() || !std::isfinite(v)) {
+        return false;
+    }
+    *out = v;
+    return true;
+}
+
+std::vector<std::string> probeSplit(const std::string &spec) {
+    std::vector<std::string> part;
+    for(size_t from = 0;;) {
+        const size_t at = spec.find(',', from);
+        part.push_back(spec.substr(from, at == std::string::npos ? at : at - from));
+        if(at == std::string::npos) { break; }
+        from = at + 1;
+    }
+    return part;
+}
+
+/* One lon/lat -> direction for both colour probes. The colour law's jitter multiplies the
+   direction by the body radius, so two spellings of one point bill a colour difference
+   bigger than the one being measured -- which is what #1638 bills. */
+glm::dvec3 probeDir(double lonDeg, double latDeg) {
+    constexpr double kRad = std::numbers::pi / 180.0;
+    return equirectDir(lonDeg * kRad, latDeg * kRad);
+}
+}   // namespace
+
 int runGroundColour(System &sys, const std::vector<std::string> &specs) {
     printf("[gcol] v1 rgb = r,g,b in [0,1]. `ground` reads the terrain's own height,"
            " `forced` paints at the ASL given. latk = |sin lat|, the key both ramps"
@@ -594,29 +628,15 @@ int runGroundColour(System &sys, const std::vector<std::string> &specs) {
            " [0,1] so the height palette sits pinned at an end. A body whose root geometry"
            " was never built warns on its ramp line: the height ramp there is junk.\n");
     std::string told;   // the ramp summary is per body, and specs usually share one
-    constexpr double kRad = std::numbers::pi / 180.0;
     for(const std::string &spec : specs) {
-        std::vector<std::string> part;
-        for(size_t from = 0;;) {
-            const size_t at = spec.find(',', from);
-            part.push_back(spec.substr(from, at == std::string::npos ? at : at - from));
-            if(at == std::string::npos) { break; }
-            from = at + 1;
-        }
+        const std::vector<std::string> part = probeSplit(spec);
         if(part.size() < 3 || part.size() > 4) {
             printf("[gcol] want BODY,LON,LAT[,ASL]: '%s'\n", spec.c_str());
             return 1;
         }
-        auto num = [](const std::string &txt, double *out) {
-            char *end = nullptr;
-            const double v = std::strtod(txt.c_str(), &end);
-            if(end == txt.c_str() || *end != '\0' || !std::isfinite(v)) { return false; }
-            *out = v;
-            return true;
-        };
         double lon = 0.0, lat = 0.0, asl = 0.0;
-        if(!num(part[1], &lon) || !num(part[2], &lat)
-           || (part.size() == 4 && !num(part[3], &asl))) {
+        if(!probeNum(part[1], &lon) || !probeNum(part[2], &lat)
+           || (part.size() == 4 && !probeNum(part[3], &asl))) {
             printf("[gcol] lon, lat and ASL want numbers: '%s'\n", spec.c_str());
             return 1;
         }
@@ -638,8 +658,8 @@ int runGroundColour(System &sys, const std::vector<std::string> &specs) {
         }
         const TerrainParams &tp = b->params();
         const Surface &s = tp.surface;
-        const glm::vec3 d = equirectDir((float)(lon * kRad), (float)(lat * kRad));
-        const float latk = std::clamp(std::fabs(d.y), 0.0f, 1.0f);
+        const glm::dvec3 d = probeDir(lon, lat);
+        const float latk = std::clamp((float)std::fabs(d.y), 0.0f, 1.0f);
         if(told != b->name) {
             told = b->name;
             printf("[gcol] %s latitude ramp w %.2f fade %.0f polar %.0f cut %.0f pin %.0f"
@@ -686,6 +706,106 @@ int runGroundColour(System &sys, const std::vector<std::string> &specs) {
                ramped ? latbuf : "-", tr.lat_w, fade, tr.tt,
                biomeName(biomeFromAltitude(asl, latk, s)),
                tr.sea ? " sea" : (tr.tt > 1.0f || tr.tt < 0.0f ? " sat" : ""));
+    }
+    return 0;
+}
+
+/* #1638: the same point as the MESH holds it. gridColourMean() is what each patch stored
+   as it baked; rebuildGeom() runs that bake again from today's params. The gap is the point. */
+int runGroundMesh(System &sys, const std::vector<std::string> &specs) {
+    printf("[mcol] v1 rgb = r,g,b in [0,1]. `bake` is the mean vertex colour a patch baked;"
+           " `now` is that bake re-run from the params the body publishes now, and bake_d the"
+           " biggest channel gap between them -- zero only if the bake saw what the analytic"
+           " probes see (max_height, the biome cut). `near` is the colour of the vertex the"
+           " RE-BAKE puts nearest the point: the CPU keeps no per-vertex colours, so bake_d"
+           " is what licenses reading them as the mesh's. `law` is what the colour law says"
+           " AT the point, the same number --ground-colour prints as painted, so law_d is"
+           " what the mesh's coarseness costs. A vertex keeps its FULL-height colour while"
+           " its relief is band-limited, so law_d bills sampling plus the band-limited"
+           " jitter, not the flattening -- and it is not monotone in depth. LEVELS drills that"
+           " many levels of column below whatever is already built (#1570's seedColumnTo,"
+           " capped at the body's collider_depth), which mutates the tree: probe-only.\n");
+    for(const std::string &spec : specs) {
+        const std::vector<std::string> part = probeSplit(spec);
+        if(part.size() < 3 || part.size() > 4) {
+            printf("[mcol] want BODY,LON,LAT[,LEVELS]: '%s'\n", spec.c_str());
+            return 1;
+        }
+        double lon = 0.0, lat = 0.0, lvl = 6.0;
+        if(!probeNum(part[1], &lon) || !probeNum(part[2], &lat)
+           || (part.size() == 4 && !probeNum(part[3], &lvl))) {
+            printf("[mcol] lon, lat and LEVELS want numbers: '%s'\n", spec.c_str());
+            return 1;
+        }
+        if(!(std::fabs(lat) <= 90.0)) {
+            printf("[mcol] lat %g: outside +-90\n", lat);
+            return 1;
+        }
+        if(!(lvl >= 0.0 && lvl <= 14.0)) {
+            printf("[mcol] LEVELS %g: 0 (read only what is built) to 14\n", lvl);
+            return 1;
+        }
+        lon = wrapLonDeg(lon);
+        lat = wrapSignedDeg(lat);
+        TerrainBody *b = nullptr;
+        for(TerrainBody *c : sys.bodies) {
+            if(c->name == part[0]) { b = c; break; }
+        }
+        if(b == nullptr) {
+            printf("[mcol] no body '%s' in this system. Bodies:\n", part[0].c_str());
+            for(TerrainBody *c : sys.bodies) { printf("  %s\n", c->name.c_str()); }
+            return 1;
+        }
+        if(!b->ready) {
+            printf("[mcol] %s: no root geometry attached yet. The load builds a few bodies"
+                   " inline and the rest on workers; --startship on this body puts its root"
+                   " up before the probes run\n", b->name.c_str());
+            return 1;
+        }
+        const TerrainParams &tp = b->params();
+        printf("[mcol] %s max_h %.0f cut %.0f pin %.0f ramp w %.2f coldepth %d\n",
+               b->name.c_str(), tp.surface.max_height, tp.surface.biome_high_m,
+               tp.surface.palette_lat_floor, tp.surface.palette_lat_w, b->collider_depth);
+        const glm::dvec3 dir = probeDir(lon, lat);
+        GeoPatch *root = nullptr;
+        for(int i = 0; i < 6; i++) {
+            if(b->patches[i] != nullptr && b->patches[i]->holdsDir(dir)) {
+                root = b->patches[i];
+                break;
+            }
+        }
+        if(root == nullptr) {
+            printf("[mcol] %s: no root patch holds lon %g lat %g\n", b->name.c_str(), lon, lat);
+            return 1;
+        }
+        if(lvl > 0.0) { root->seedColumnTo(dir, (int)lvl); }
+        const glm::vec3 law = terrainSurfaceColorH(dir, tp, terrainHeight(dir, tp), -1.0f);
+        for(GeoPatch *p = root; p != nullptr; p = p->childHolding(dir)) {
+            const GridGeom g = p->rebuildGeom();
+            const glm::vec3 now = gridColourMean(g);
+            float bd = 0.0f;
+            for(int c = 0; c < 3; c++) { bd = std::max(bd, std::fabs(now[c] - p->baked_mean[c])); }
+            size_t best = 0;
+            double bestDot = -2.0;
+            for(size_t i = 0; i < g.verts.size(); i++) {
+                // GridGeom verts are anchor-relative: the sphere direction only
+                // comes back once the anchor is added again.
+                const double dt = glm::dot(dir, glm::normalize((glm::dvec3)g.verts[i].pos
+                                                               + g.anchor));
+                if(dt > bestDot) { bestDot = dt; best = i; }
+            }
+            const glm::vec3 nearc = g.verts[best].color;
+            float ld = 0.0f;
+            for(int c = 0; c < 3; c++) { ld = std::max(ld, std::fabs(law[c] - nearc[c])); }
+            const double off_km = b->radius
+                * std::acos(std::clamp(bestDot, -1.0, 1.0)) / 1000.0;
+            printf("[mcol] %s d=%d w=%.4g km bake %.4f,%.4f,%.4f now %.4f,%.4f,%.4f"
+                   " bake_d %.6f near %.3f,%.3f,%.3f @%.4g km law %.3f,%.3f,%.3f law_d %.3f\n",
+                   b->name.c_str(), p->depth, p->width_m / 1000.0,
+                   p->baked_mean.r, p->baked_mean.g, p->baked_mean.b,
+                   now.r, now.g, now.b, bd,
+                   nearc.r, nearc.g, nearc.b, off_km, law.r, law.g, law.b, ld);
+        }
     }
     return 0;
 }

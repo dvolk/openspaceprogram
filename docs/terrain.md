@@ -137,8 +137,10 @@ metres ASL — a line that rises as |sin(lat)|⁴ to `surface.palette_lat_alt_po
 floored by `paletteLatFloorM()`: the measured `biome_high_m` cut, or the top of the terrain
 wherever the buckets read `polar`, since that word has no height above which it stops. The
 floor exists because the same line sat at 1678 m under a belt the buckets call `desert` up to
-2948 m — the cursor named a climate the ground was not painted with (#1634). Flat-
-sea bodies paint `sea_color` at FULL-detail height while the
+2948 m — the cursor named a climate the ground was not painted with (#1634). That law is painted
+into the mesh as well, and the mesh has a witness now: each patch keeps a mean-rgb digest
+of what it baked, so a bake that missed a measured field shows up as --ground-mesh's
+bake_d -- at the root row, where the measured fields are handed over (#1638). Flat-sea bodies paint `sea_color` at FULL-detail height while the
 clamp runs at band-limited height (#193 — a coarse patch otherwise gets an
 inland palette on a sea-level plain). The `H` spelling's `height` argument MUST
 be what `terrainHeight(p, t)` answers: the sea test and the palette both key on
