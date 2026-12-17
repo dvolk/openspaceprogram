@@ -1545,6 +1545,7 @@ void Game::installSystem(System &&newSys, const std::string &path,
     sun = sys.root;
     titleBody = nullptr;   // the old system's pick dangles with oldBodies;
                            // the sync-set block re-picks it
+    body_generation++;   // #1642: main.cpp parks builds by TerrainBody*, and those die here
     /* The Surface Map's body pick cannot ride along with the rest of the map's
        state: resetForNewWorld keeps it because on a same-system New Game it names
        a TerrainBody still alive. Here the bodies DO die, so it goes. */
@@ -1580,8 +1581,8 @@ void Game::installSystem(System &&newSys, const std::string &path,
         titleBody = pickTitleBody();
         if(titleBody != nullptr) { sync.push_back(titleBody); }
     }
-    postHeavyPhase(sys, sync, jobs, world.atmosphere, world.cloud,
-                   world.ocean, world.ring, args.cloud_mesh);
+    // No held bodies here: a switch's holds would name the system that just died (#1642).
+    postHeavyPhase(sys, sync, jobs, world, args.cloud_mesh);
     // World buildings travel with the system: re-place the new file's set.
     place_world_buildings(sys, buildings, partsshader, sun);
     // Launch-site ids are per-system; drop a sticky pick.

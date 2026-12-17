@@ -1090,6 +1090,9 @@ struct Game {
     // Bumped by invalidateClockStampedCaches(); a job drops its result on landing
     // if it has moved since.
     int cache_epoch = 0;
+    /* Bumped when installSystem frees the bodies: a parked build (#1642) names one of
+       them, so a mismatch means that TerrainBody no longer exists. */
+    int body_generation = 0;
 
     // --- Surface Map state (gameui.cpp draws it; surfmap.cpp fills it) ---
     SurfmapState surfmap;

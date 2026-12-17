@@ -44,7 +44,7 @@ how the same wrong theory gets re-proposed a month later.
 | `python3 utils/terrain_rough.py relief\|probes\|sites\|octaves [--body B]` | the **heightmap's own** content, with no game involved: rms height difference against lag (the world's exponent H), peak-to-peak roughness at named places and at every authored `world_buildings` row, and each FBM octave's ground wavelength against the map's texel and ~2-texel Nyquist, with the share of a band's dial value landing there | the mesh or the camera — it reads the `.i16` and the system JSON, not the tree. And it cannot say whether a band scaled by roughness reads as a place: that is still the PNG pair |
 | `python3 utils/terrain_hypsometry.py [HM] [SYSTEM] [BODY] [--check]` | the **palette** against the land it paints: the engine's `max_height` divisor, the share of land inside each stop span, then a colour bill — colours (at 4 bits a channel), the share of the single biggest one, entropy and rms spread, for the height ramp alone and again with the #1599 latitude blend at several weights, all area-weighted by cos lat like the biome census; `--wash F` / `--no-wash` bills the same pipeline with the colour wash set to F (the engine paints 0.5), which is how #1623 was priced; `--shelf D` bills `seaColorAt()`'s depth ramp as if the body authored that shelf, and an authored value is picked up on its own (#1584); it also prints the whole-map colour mean of whatever it is billing, sea included, so the model can be checked against `[surfmap] map=ground albedo=[...]`. `--check` gates the two figures that move monotonically and runs in `make test-py` | the frame. It bills the ramp with no jitter, no residual or near-field band, no texture, no lighting and no camera, so its counts are a FLOOR on what the player sees; a green bill says the palette has room to say something about the low country, not that the place reads right — that pair is still `terrain_look.py`'s |
 | `./osp --surfmap-map biome --surfmap-log` | what the **region law** does to the ground, as an area: one flat colour per named region and a census of the share each claims — `[surfmap] ... map=biome ... biome=ocean=71.1,lowlands=16.7,midlands=3.8,mountains=0.8,desert=4.1,polar=3.6` (#1571, and #1607 put the last two words on the latitude ramp). The cursor beside it says the word for its own pixel, from the same law that painted it | whether the regions are the right ones, or where they are: a still picture has no face for which pixels moved, and the census rounds to 0.1 of area. A law picture carries no albedo — averaging category colours gives a number nobody can check (#727), a banded world refuses the whole bake with a sentence naming which absence, and the climate words appear only on a body that authors a latitude colour ramp, which under e2e means a fixture (#1607) |
-| `./osp --terrain-hold-body NAME,AFTER_S` | a **lever on load order**, not a measurement: that body's root terrain build is not posted at load but when the SIM clock reaches `AFTER_S`, so "a consumer looked first, the terrain landed later" happens the same way at `--jobs 12` and under `--pin-steps` (#1642). Without it, which bodies still lack terrain at a scripted click is a race, and every bed that needs the race lost it whenever the machine won |
+| `./osp --terrain-hold-body NAME,AFTER_S` | a **lever on load order**, not a measurement: that body's root terrain build is not posted at load but when the SIM clock reaches `AFTER_S`, so "a consumer looked first, the terrain landed later" happens the same way however wide the job runner is (#1642) | whether the consumer was right to look first; and in a worker run it scripts the *posting*, not the *landing* -- that needs the harness's `--jobs-sync`, which `--pin-steps` appends |
 | `./osp --look-hist 120[,240]` | the **painted frame as one log row**, so a lighting law can be gated without an eye on it: mean luma of the top and bottom quarter of the frame's ROWS, the lower band's sd, and its share of pixels off `#000000`, printed at each loop frame named (#1506). Bands are rows and never colour, because a dusk dome is red-dominant toward the star and under 90 luma away from it, so every colour split files it as ground and a black plane hides inside a single mean. Read before imgui draws, so the windows cannot pollute it; `--no-paint` still paints a sampled frame. A frame the run never reached is named at exit (`NOTE --look-hist never reached 999: the run stopped at frame 8`), because a missing row otherwise reads as a law that passed. This is what `render/1506-a`/`1506-b` are built on | how much light there *should* be, which is why the row is paired with `[sun]` from `--sun-place` (its own law, not re-derived here) and graded in ranges. One mean per band sees no structure above the horizon, nothing at sea, in cloud, or on a hull. And **sd is not structure at a dusk band** -- measured there it is quantization, and the pre-#1589 law scores *higher* (0.32 vs 0.16), which is why 1506-a has no sd floor. Under e2e it weighs the **fixture** Earth, not `res/systems` (#1625): the same dusk pose reads ground 3.00 there against 2.57 on the tree, so every number has to say which world it came from. Every e2e run prints how far apart those worlds are (`world fixture: N disagreeing path(s) behind res/systems`, from `utils/fixture_drift.py`) |
 
 The rig's determinism recipe, because a rig that cannot repeat a frame cannot
@@ -2293,31 +2293,40 @@ than raced, and the case is green and red in both modes.
 `render/1637-a` needed the world in a state no flag could name: a body whose surface map was
 baked while its terrain was still unbuilt. It got there by hoping. The load defers every body
 but the star and the one you spawn on to the job runner (#1536), so which of them still had no
-root geometry at the scripted click at `t=1.5 s` was whatever that machine happened to be doing
--- the case passed on some runs and the pair was missing on others, and under `--pin-steps`
-(every deferred job inline at load, for the deterministic-sequence beds) it could never exist
-at all. A bed whose subject is an ordering cannot depend on the scheduler for that ordering.
+root geometry at the scripted click at `t=1.5 s` was whatever that machine happened to be doing.
+Under `--pin-steps` (every deferred job inline at load, for the deterministic-sequence beds) the
+pair could not exist at all, so the case had to declare that blind spot instead of covering it.
+A bed whose subject is an ordering cannot borrow that ordering from the scheduler.
 
 `--terrain-hold-body NAME,AFTER_S` is the lever: the body's root build is not posted at load,
 and the main loop posts it when the SIM clock reaches `AFTER_S`. The build path is unchanged --
 `postBodyBuild` is the same function a deferred body takes at load -- so the held build is not
-a special mode, only a delayed posting. Measured on Mars:
+a special mode, only a delayed posting. Measured (the `[surfmap]` pair is the one #1637 already
+bills, unchanged: holding the build reproduces the unbaked sheet):
 
 ```
 [heavy] Mars: root build held until t=3.00s
-[surfmap] t=1.5s map=ground level=ground ... albedo=[0.5585 0.4335 0.3699] elev_cache=miss
+[heavy] sync: Sun, Earth (89 deferred, 1 held)
+[surfmap] t=1.5s body="Mars" 64x32 map=ground level=ground albedo=[0.5599 0.4349 0.3712] shaded=[0.3544 0.2751 0.2348] shade=on ocean=off sites=0 elev_cache=miss sweep_ms=1.8
 [heavy] Mars: held root build posts at t=3.02s
-[surfmap] t=5.7s map=ground level=ground ... albedo=[0.4444 0.3123 0.2574] elev_cache=hit
+[surfmap] t=5.7s body="Mars" 64x32 map=ground level=ground albedo=[0.4386 0.3074 0.2531] shaded=[0.2773 0.1942 0.1599] shade=on ocean=off sites=0 elev_cache=hit sweep_ms=0.3
 ```
 
-`render/1637-a` now scripts that ordering, and its red arm (#1607's words clause restored) is
-red at both widths: FAIL plain, FAIL `--pin-steps`. Bad specs name why: a missing comma, an
-`AFTER_S` that is not a non-negative number, a body the system does not have.
+`render/1637-a` scripts that ordering, and its red arm (#1607's words clause restored) is red at
+both widths: FAIL plain, FAIL `--pin-steps`. Refusals name why: a missing comma, an `AFTER_S`
+that is not a non-negative number, a body the system does not have, one body named twice, the
+star, and the body you start on -- its ground is built at load because the hull stands on it. A
+hold that never fires says so at exit (`NOTE Mars's held root build never posted: the run ended
+at t=3.03s`), because otherwise the only evidence is a line saying it was armed.
 
-Two limits. It cannot hold the body you spawn on -- its root is built synchronously because
-nothing else can stand on it -- and it holds the ROOT build, so the sim is genuinely on an
-unbuilt planet between load and `AFTER_S`: fine for a scripted bed, not a game mode. The flag
-is repeatable, and the `[heavy]` lines above are the whole of its own output.
+Two hard edges. It holds the ROOT build, so the sim is genuinely on an unbuilt planet between
+load and `AFTER_S`: fine for a scripted bed, not a game mode. And a parked build names a
+`TerrainBody` of one system, while `installSystem` frees those bodies when a save switches
+systems mid-run -- which made the parked pointer a use-after-free (segfault under
+`MALLOC_PERTURB_=42`, quiet corruption without it). An entry carries the system generation it was
+resolved against; a mismatch prints `NAME: hold dropped -- the run switched systems` and retires
+it (`save/1642-a`). A `--load` that switches systems at boot says `note: --terrain-hold-body
+ignored` rather than doing nothing silently.
 
 The rubric for a future "the terrain looks wrong" report. Each row names the
 measurement that decides it, so the argument stops being about impressions.

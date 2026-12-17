@@ -128,33 +128,27 @@ static void drawLoadingFrame(Renderer &display, ImFont *font, const char *text) 
 }
 
 // The deferred half of the heavy phase, so a held build posts exactly like a load-time one.
-void postBodyBuild(TerrainBody *b, JobRunner &jobs, Shader *atmosphereshader,
-                   Shader *cloudshader, Shader *oceanshader, Shader *ringshader,
-                   int cloudres) {
+static void postBodyBuild(TerrainBody *b, JobRunner &jobs, const WorldShaders &world,
+                          int cloudres) {
     const std::string label = std::string("Terrain (") + b->name + ")";
     // The worker body uses only `b` (BuildRootGeoms is pure); the rest
     // feed the main-thread continuation.
     jobs.post(label,
-        [b, atmosphereshader, cloudshader, cloudres, oceanshader,
-         ringshader, &jobs]() -> std::function<void()> {
+        [b, world, cloudres, &jobs]() -> std::function<void()> {
         auto r = b->BuildRootGeoms();   // worker: pure math
-        return [b, r, atmosphereshader, cloudshader, cloudres,
-                oceanshader, ringshader, &jobs]() {
-            b->Finish(r, atmosphereshader, cloudshader, cloudres,
-                      oceanshader, ringshader, jobs);
+        return [b, r, world, cloudres, &jobs]() {
+            b->Finish(r, world.atmosphere, world.cloud, cloudres,
+                      world.ocean, world.ring, jobs);
         };
     });
 }
 
 // The heavy phase (max_height + root terrain + shells): `sync` builds inline
 // (solid from frame one), the rest defer to the worker. The star is always sync,
-// at most two planets are. `held` bodies post later, into `pending`.
+// at most two planets are. A `held` body (#1642) is neither: the caller posts it.
 void postHeavyPhase(System &sys, const std::vector<TerrainBody *> &sync,
-                    JobRunner &jobs, Shader *atmosphereshader,
-                    Shader *cloudshader, Shader *oceanshader,
-                    Shader *ringshader, int cloudres,
-                    const std::vector<HeldHeavy> &held,
-                    std::vector<HeldHeavy> *pending) {
+                    JobRunner &jobs, const WorldShaders &world, int cloudres,
+                    const std::vector<HeldHeavy> &held) {
     std::vector<TerrainBody *> isSync;
     isSync.push_back(sys.root);   // the star, always solid
     for(TerrainBody *b : sync) {
@@ -167,28 +161,27 @@ void postHeavyPhase(System &sys, const std::vector<TerrainBody *> &sync,
         for(TerrainBody *e : isSync) { if(e == b) { return true; } }
         return false;
     };
-    auto heldAfter = [&](TerrainBody *b) {
-        for(const HeldHeavy &h : held) { if(h.body == b) { return h.after; } }
-        return -1.0;
+    auto heldBody = [&](TerrainBody *b) {
+        for(const HeldHeavy &h : held) { if(h.body == b) { return true; } }
+        return false;
     };
-    {   // e2e anchor: the sync set is solid from frame one
+    {   // e2e anchor: sync is solid at frame one, held is solid at `after`
         std::string names;
         for(TerrainBody *e : isSync) { if(!names.empty()) { names += ", "; }
             names += e->name; }
-        printf("[heavy] sync: %s (%zu deferred)\n", names.c_str(),
-               sys.bodies.size() - isSync.size());
+        size_t holds = 0;
+        for(TerrainBody *b : sys.bodies) { if(heldBody(b)) { holds++; } }
+        printf("[heavy] sync: %s (%zu deferred, %zu held)\n", names.c_str(),
+               sys.bodies.size() - isSync.size() - holds, holds);
         fflush(stdout);
     }
     for(TerrainBody *b : sys.bodies) {
-        const double after = heldAfter(b);
-        if(after >= 0.0 && pending != nullptr) {
-            pending->push_back(HeldHeavy{b, after, false});
-        } else if(inSync(b)) {
-            b->Finish(b->BuildRootGeoms(), atmosphereshader, cloudshader,
-                      cloudres, oceanshader, ringshader, jobs);
+        if(heldBody(b)) { continue; }
+        if(inSync(b)) {
+            b->Finish(b->BuildRootGeoms(), world.atmosphere, world.cloud,
+                      cloudres, world.ocean, world.ring, jobs);
         } else {
-            postBodyBuild(b, jobs, atmosphereshader, cloudshader, oceanshader,
-                          ringshader, cloudres);
+            postBodyBuild(b, jobs, world, cloudres);
         }
     }
 }
@@ -207,9 +200,11 @@ static bool parseNumber(const std::string &s, double &val) {
     return true;
 }
 
-/* --terrain-hold-body NAME,AFTER_S (#1642) resolved against THIS system. False plus a
-   printed reason, the way every other dial says a name missed. */
-static bool resolveHeldBodies(const System &sys, const std::vector<std::string> &specs,
+/* --terrain-hold-body NAME,AFTER_S (#1642) resolved against THIS system. False plus a named
+   reason, the way every other dial says a name missed. A held sync body would leave the
+   player's hull over an unbuilt planet, so that is refused rather than left to the docs. */
+static bool resolveHeldBodies(const System &sys, const std::vector<TerrainBody *> &sync,
+                              const std::vector<std::string> &specs, int generation,
                               std::vector<HeldHeavy> &held) {
     for(const std::string &spec : specs) {
         const size_t at = spec.find(',');
@@ -223,14 +218,33 @@ static bool resolveHeldBodies(const System &sys, const std::vector<std::string> 
                    spec.c_str());
             return false;
         }
-        TerrainBody *b = sys.find(spec.substr(0, at));
+        const std::string name = spec.substr(0, at);
+        TerrainBody *b = sys.find(name);
         if(b == nullptr) {
             printf("error: --terrain-hold-body: no body '%s' in this system\n",
-                   spec.substr(0, at).c_str());
+                   name.c_str());
             return false;
         }
-        held.push_back(HeldHeavy{b, after, false});
-        printf("[heavy] %s: root build held until t=%.2fs\n", b->name.c_str(), after);
+        for(const HeldHeavy &e : held) {
+            if(e.name == name) {
+                printf("error: --terrain-hold-body names '%s' twice\n", name.c_str());
+                return false;
+            }
+        }
+        if(b == sys.root) {
+            printf("error: --terrain-hold-body %s: the star is always solid\n",
+                   name.c_str());
+            return false;
+        }
+        for(TerrainBody *e : sync) {
+            if(e == b) {
+                printf("error: --terrain-hold-body %s: you start on it, so its ground is"
+                       " built at load\n", name.c_str());
+                return false;
+            }
+        }
+        held.push_back(HeldHeavy{b, name, generation, after, false});
+        printf("[heavy] %s: root build held until t=%.2fs\n", name.c_str(), after);
     }
     return true;
 }
@@ -1137,7 +1151,9 @@ int main(int argc, char **argv)
        the first frame is solid, defer the rest to the worker. The sync set is
        the player's bodies, NOT the system home -- see the branches below. */
     Vehicle *first = nullptr;
-    std::vector<HeldHeavy> pending;   // #1642: builds the loop posts later, on the sim clock
+    /* #1642: parked root builds, pumped on the sim clock. These outlive the load, so each
+       names the system generation it was resolved against. */
+    std::vector<HeldHeavy> pending;
     if(!args.load_name.empty()) {
         // --load: the saved ships replace the built ones, each in the world state
         // it was saved in (live or railed). A bare slot name resolves under the
@@ -1178,10 +1194,14 @@ int main(int argc, char **argv)
                 if(TerrainBody *b = sys.find(n)) { sync.push_back(b); }
             }
             sync.push_back(home);
-            std::vector<HeldHeavy> held;
-            if(!resolveHeldBodies(sys, args.terrain_hold_body, held)) { return 1; }
-            postHeavyPhase(sys, sync, game.jobs, world.atmosphere, world.cloud,
-                           world.ocean, world.ring, args.cloud_mesh, held, &pending);
+            if(!resolveHeldBodies(sys, sync, args.terrain_hold_body, game.body_generation,
+                                  pending)) { return 1; }
+            postHeavyPhase(sys, sync, game.jobs, world, args.cloud_mesh, pending);
+        } else if(!args.terrain_hold_body.empty()) {
+            // The switch runs its own heavy phase inside installSystem, which cannot see
+            // this dial, so nothing is held (#1642). Said rather than left silent.
+            printf("note: --terrain-hold-body ignored -- the loaded save switched the"
+                   " system\n");
         }
         try {
             load_game(game, load_dir);
@@ -1212,10 +1232,9 @@ int main(int argc, char **argv)
             sync.push_back(game.pickTitleBody());   // the backdrop, below
             sync.push_back(home);   // the hub: the first launch leaves from it
         }
-        std::vector<HeldHeavy> held;
-        if(!resolveHeldBodies(sys, args.terrain_hold_body, held)) { return 1; }
-        postHeavyPhase(sys, sync, game.jobs, world.atmosphere, world.cloud,
-                       world.ocean, world.ring, args.cloud_mesh, held, &pending);
+        if(!resolveHeldBodies(sys, sync, args.terrain_hold_body, game.body_generation,
+                              pending)) { return 1; }
+        postHeavyPhase(sys, sync, game.jobs, world, args.cloud_mesh, pending);
 
         if(!args.radial_test.empty()) {
             RadialTestShip rts = build_radial_test_ship(
@@ -2145,14 +2164,23 @@ int main(int argc, char **argv)
                 hold_logged = false;
             }
             // #1642: a held body's root build posts on the SIM clock, so a scripted run
-            // reaches it the same way at --jobs 12 and under --pin-steps.
+            // reaches it the same way at any --jobs width. Outside the --hold-jobs span:
+            // posting is not publishing.
             for(HeldHeavy &h : pending) {
-                if(!h.posted && game.time >= h.after) {
+                if(h.posted || h.body == nullptr) { continue; }
+                if(h.generation != game.body_generation) {
+                    /* installSystem freed this body mid-run, so the hold dies with it.
+                       `name` prints because `body` no longer can. */
+                    printf("[heavy] %s: hold dropped -- the run switched systems\n",
+                           h.name.c_str());
+                    h.body = nullptr;
+                    continue;
+                }
+                if(game.time >= h.after) {
                     h.posted = true;
                     printf("[heavy] %s: held root build posts at t=%.2fs\n",
                            h.body->name.c_str(), game.time);
-                    postBodyBuild(h.body, game.jobs, world.atmosphere, world.cloud,
-                                  world.ocean, world.ring, args.cloud_mesh);
+                    postBodyBuild(h.body, game.jobs, world, args.cloud_mesh);
                 }
             }
             game.jobs.poll();
@@ -2452,6 +2480,13 @@ int main(int argc, char **argv)
     }
 
     if(perf_on) { perf_summary(); }
+
+    for(const HeldHeavy &h : pending) {
+        if(!h.posted && h.body != nullptr) {
+            printf("[heavy] NOTE %s's held root build never posted: the run ended at"
+                   " t=%.2fs\n", h.name.c_str(), game.time);
+        }
+    }
 
     // Stop the worker BEFORE the bodies it may still hold (a job captures a
     // TerrainBody* and may be sampling it off-thread). The vehicles die BEFORE

@@ -1,0 +1,20 @@
+NAME held-terrain-build-dies-with-its-system
+CLAIM A held root build is dropped when the run switches systems, not posted for a dead body.
+KIND invariant
+# --terrain-hold-body (main.cpp's pump) parks a TerrainBody* of the BOOT system and posts it
+# when the SIM clock reaches AFTER_S. Loading a save from ANOTHER system goes through
+# installSystem, which frees those bodies (game.cpp freeBodies, next to the comment saying
+# the bodies DO die). Without the generation check the pump printed a name out of freed
+# memory and posted a build for a body that no longer exists: segfault under
+# MALLOC_PERTURB_=42, quiet corruption otherwise.
+# Red arm: delete the `h.generation != game.body_generation` test in the pump. Mun is not a
+# body of this save's system, so the drop line below is the witness that the stale entry was
+# retired before anything dereferenced it.
+SEED e2e/fixtures/save_platform saves/20260101_000000-1642hold/quicksave-00 1
+ARGS --timeout 10 --allow-part-geom-drift --terrain-hold-body Mun,6
+ARGS --ui-click 2000,"Title Menu/Load last save"
+EXPECT [heavy] Mun: root build held until t=6.00s
+EXPECT switched system -> res/systems/solar_system.json
+EXPECT [heavy] Mun: hold dropped -- the run switched systems
+FORBID held root build posts
+FORBID error:

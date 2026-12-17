@@ -8,11 +8,11 @@ world (`e2e/fixtures/world`), uniformly (#1542); content correctness is
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 641 |
+| `invariant` | a behaviour or a player route the game must keep | 642 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 92 |
 | `harness` | CLI/test-engine plumbing, not game spec | 27 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **764** |
+| | **total** | **765** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -500,7 +500,7 @@ witness that stopped witnessing asserts nothing.
 | `vab/1551-a-the-parts-list-says-what-a-part-does.txt` | invariant | The VAB palette states what each part does, and reads the two gears differently. |
 | `vab/1551-b-the-parts-list-keeps-its-rows-at-a-scaled-dpi.txt` | invariant | With ui_scale 1.5 in settings.json and a large font, the VAB palette draws its tag column and keeps the block under its list inside the frame. |
 
-## save (64)
+## save (65)
 
 | case | kind | pins |
 |---|---|---|
@@ -568,6 +568,7 @@ witness that stopped witnessing asserts nothing.
 | `save/1305-c-stowed-gear-survives-save-load.txt` | golden | A hull that flew with its gear stowed loads back stowed: the save carries the latch, the loaded hull's silhouette has no wheels in it, and pressing G brings them back. |
 | `save/1553-d-the-impact-options-ride-the-save.txt` | invariant | Ticking both impact options on the New Game sheet starts a career with them, writes them into the save file, and restores them when that save is loaded. |
 | `save/1554-c-engine-switch-survives-save-load.txt` | invariant | An engine switched off in flight is still off after a quicksave and a quickload: the save file names the switch and the loaded hull still refuses to push. |
+| `save/1642-a-held-terrain-build-dies-with-its-system.txt` | invariant | A held root build is dropped when the run switches systems, not posted for a dead body. |
 
 ## ui (101)
 
