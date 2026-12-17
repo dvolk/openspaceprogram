@@ -1,6 +1,8 @@
 #include "aerosweep.h"
 
 #include <cctype>
+#include <stdexcept>
+#include "parsenum.h"
 #include <cmath>
 #include <cstdio>
 #include <fstream>
@@ -55,7 +57,9 @@ static std::vector<double> parseList(const std::string &s) {
         }
         while(!tok.empty() && std::isspace((unsigned char)tok.back())) { tok.pop_back(); }
         if(tok.empty()) { continue; }
-        out.push_back(std::stod(tok));   // throws; the caller turns it into an error row
+        double v = 0.0;
+        if(!parseNum(tok, &v)) { throw std::invalid_argument(tok); }   // the error row below
+        out.push_back(v);
     }
     return out;
 }

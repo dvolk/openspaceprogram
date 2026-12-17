@@ -8,11 +8,11 @@ world (`e2e/fixtures/world`), uniformly (#1542); content correctness is
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 645 |
+| `invariant` | a behaviour or a player route the game must keep | 647 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 92 |
 | `harness` | CLI/test-engine plumbing, not game spec | 27 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **768** |
+| | **total** | **770** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -39,7 +39,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1380-a-stacking-two-shipped-hulls-diverges-at-level-flight.txt` | #1380 | --aero-sweep over res/ships/two_hulls.json -- liftbody_4m with liftbody_2m below it, 196 kg -- bills the hull-lift kernel's shape (no force to arithmetic dust at alpha 0, all of its slope there), a near-antisymmetric 2 kN m form-drag couple at +-30 deg, and a static margin of -0.183 m at level flight, which is the fix criterion and reads RED until the geometry changes. |
 | `flight/1496-a-banked-deck-edge-is-a-ramp-not-a-kerb.txt` | #1535 | Dead bed (#1535): from the #1533 tenth-along spawn the deck edge is a 1.6 m kerb, so this red witnesses the near-end bank, not the mid-deck ramp #1496 graded. |
 
-## flight (310)
+## flight (311)
 
 | case | kind | pins |
 |---|---|---|
@@ -353,6 +353,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1605-b-an-airless-disc-pushes-nothing-and-bills-nothing.txt` | invariant | Over Mun, with the burn held, the propeller arms no push and spends no watts, and the store falls no faster than life support alone. |
 | `flight/1605-c-a-disc-on-a-small-store-stops-when-the-store-is-gone.txt` | invariant | On Eve, a propeller with no generator runs the store down to 0.0 Wh and then spends nothing, on the same rows that show it spending, while the EC gate shuts with it. |
 | `flight/1619-a-a-loaded-disc-is-drawn-turning.txt` | golden | A painted hull with its disc commanded draws the mesh turning at the shaft's demand, and a hull that stops asking coasts it back to rest. |
+| `flight/1639-a-a-bad-ascent-number-refuses-at-boot.txt` | invariant | A malformed --ascent prints the named refusal and exits 1 instead of arming or aborting. |
 
 ## crew (43)
 
@@ -676,7 +677,7 @@ witness that stopped witnessing asserts nothing.
 | `ui/1510-hub-surface-cam-steerable.txt` | invariant | The surface-mode hub accepts an RMB drag and keeps the dragged angle. |
 | `ui/1554-a-engine-switch-in-the-part-window.txt` | invariant | Clicking Thrust in an engine's part window arms and disarms that engine: throttle on a switched-off engine drains nothing and pushes nothing, and clicking it again lights the burn. |
 
-## render (137)
+## render (138)
 
 | case | kind | pins |
 |---|---|---|
@@ -814,6 +815,7 @@ witness that stopped witnessing asserts nothing.
 | `render/1634-b-an-ice-word-holds-above-the-mountain-cut.txt` | invariant | ice is the climate at any height, so the latitude colour keeps painting it there |
 | `render/1637-a-a-colour-picture-redraws-once-its-terrain-is-measured.txt` | invariant | the Surface Map repaints a deferred body after its terrain is measured |
 | `render/1638-a-what-a-patch-painted-agrees-with-the-params-the-body-publishes.txt` | invariant | the mesh under one point was painted from the params the body publishes today |
+| `render/1639-b-an-audit-count-names-what-it-wanted.txt` | invariant | A malformed --terrain-transect count refuses by name, and a huge one cannot out-run --timeout. |
 | `render/1641-a-the-colour-sheet-says-it-predates-the-terrain-measurements.txt` | invariant | A colour sheet baked before a world is measured labels itself, and the label clears when the measurements land. |
 | `render/1641-b-a-ramp-field-sheet-does-not-re-take-when-the-terrain-lands.txt` | invariant | A temperature sheet is baked once and left alone, even when that world's terrain lands later. |
 | `render/1641-c-a-banded-world-s-sheet-does-not-wait-for-its-terrain.txt` | invariant | A gas giant's colour sheet is not re-taken when its terrain lands, and is never called a guess. |

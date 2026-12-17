@@ -1,0 +1,16 @@
+NAME an-audit-count-names-what-it-wanted
+CLAIM A malformed --terrain-transect count refuses by name, and a huge one cannot out-run --timeout.
+KIND invariant
+# #1639 unified how typed numbers parse, and these two counts were the sites with the least
+# shape: readCount took any finite double and cast it. "--terrain-transect Moho,0x10" used to
+# parse (strtod reads hex) as 16 cuts, and "--terrain-transect Mars,1,4000000" was accepted
+# literally -- 4 million samples ran BEFORE the main loop, so --timeout had nothing to cut it
+# short: 22.8 s of wall on this box for a case that should have refused. The cap is a runaway
+# guard, not a game rule.
+# Red arm: drop the range test in readCount and both arms here go red (the huge count starts
+# sweeping, the hex count parses).
+ARGS --timeout 8 --terrain-transect Mars,1,4000000
+EXPECT [ttrn] sample count wants 1..131072: '4000000'
+EXIT 1
+FORBID [ttrn] NAME=
+LIMIT 60

@@ -4,7 +4,6 @@
 #include <algorithm>
 #include <cassert>
 #include <cctype>
-#include <charconv>   // from_chars (parseNumber: locale-independent number parsing)
 #include <chrono>
 #include <ctime>
 #include <cstdlib>
@@ -1336,17 +1335,13 @@ int main(int argc, char **argv)
             const bool inc_given = comma != std::string::npos;
             double alt = 0.0, inc = 0.0;
             const std::string alt_txt = comma == std::string::npos ? as : as.substr(0, comma);
-            if(!parseNum(alt_txt, &alt) || (inc_given && !parseNum(as.substr(comma + 1), &inc))) {
-                throw std::runtime_error("--ascent wants ALTITUDE[,INCLINATION] in metres "
-                                         "and degrees, got \"" + as + "\"");
-            }
-            if(!(alt > 0.0)) {
-                throw std::runtime_error("--ascent altitude must be above the datum, got "
-                                         + std::to_string(alt) + " m");
-            }
-            if(inc_given && !(inc >= 0.0 && inc <= 180.0)) {
-                throw std::runtime_error("--ascent inclination is 0..180 deg, got "
-                                         + std::to_string(inc));
+            // error:/exit 1, the door every other dial uses: these throws reached
+            // terminate() because nothing in main catches them (#1639).
+            if(!parseNum(alt_txt, &alt) || (inc_given && !parseNum(as.substr(comma + 1), &inc))
+               || !(alt > 0.0) || (inc_given && !(inc >= 0.0 && inc <= 180.0))) {
+                printf("error: --ascent wants ALTITUDE>0[,INCLINATION 0..180] in metres and"
+                       " degrees, got \"%s\"\n", as.c_str());
+                return 1;
             }
             AscentAsk &ask = game.ascent_ask;
             ask.peri_asl = ask.apo_asl = alt;

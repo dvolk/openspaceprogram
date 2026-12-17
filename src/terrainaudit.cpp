@@ -2,10 +2,8 @@
 
 #include <algorithm>
 #include <cassert>
-#include <charconv>
 #include <cmath>
 #include <cstdio>
-#include <cstdlib>
 #include <limits>
 #include <numbers>
 #include <string>
@@ -191,10 +189,11 @@ static std::vector<glm::vec3> siteDirs(int n) {
     return out;
 }
 
-// A positional count, or -1: atoi("foo")=0 would silently dump one cut.
-static int readCount(const std::string &s) {
+// A positional count, or -1: atoi("foo")=0 would silently dump one cut. The cap is not fuss:
+// a huge sample count runs before the main loop, so --timeout cannot cut it short.
+static int readCount(const std::string &s, int max_count) {
     double num = 0.0;
-    if(!parseNum(s, &num)) { return -1; }
+    if(!parseNum(s, &num) || !(num >= 1.0 && num <= (double)max_count)) { return -1; }
     return (int)num;
 }
 
@@ -210,12 +209,18 @@ int runTerrainTransect(System &sys, const std::string &spec) {
     const std::string name = part[0];
     // A leading item holding '=' is a policy override, not a count.
     if(part.size() > 1 && !part[1].empty() && part[1].find('=') == std::string::npos) {
-        circles = readCount(part[1]);
-        if(circles < 0) { printf("[ttrn] not a cut count: '%s'\n", part[1].c_str()); return 1; }
+        circles = readCount(part[1], 4);
+        if(circles < 0) {
+            printf("[ttrn] cut count wants 1..4: '%s'\n", part[1].c_str());
+            return 1;
+        }
     }
     if(part.size() > 2 && !part[2].empty() && part[2].find('=') == std::string::npos) {
-        nsamp = readCount(part[2]);
-        if(nsamp < 0) { printf("[ttrn] not a sample count: '%s'\n", part[2].c_str()); return 1; }
+        nsamp = readCount(part[2], 131072);
+        if(nsamp < 0) {
+            printf("[ttrn] sample count wants 1..131072: '%s'\n", part[2].c_str());
+            return 1;
+        }
     }
     circles = std::clamp(circles, 1, 4);
     bool bad = false;

@@ -1,0 +1,17 @@
+NAME a-bad-ascent-number-refuses-at-boot
+CLAIM A malformed --ascent prints the named refusal and exits 1 instead of arming or aborting.
+KIND invariant
+# #1639: --ascent parsed with std::stod, which takes a leading number and ignores the rest, so
+# "--ascent 100abc" armed an ascent to 100 m, and "--ascent inf" (stod reads "inf") cleared the
+# >0 test and armed an ascent to infinite altitude. Both then had nowhere clean to land: the
+# block threw std::runtime_error and nothing in main catches it, so a bad value ended as
+# `terminate called after throwing an instance of 'std::runtime_error'` with exit 134, while
+# every other dial prints error: and exits 1.
+# The inf and 0 arms were checked by hand; this bed pins the one that used to succeed quietly.
+# Red arm: restore the std::stod parse and this goes red twice -- no error: line, and the ascent
+# arms.
+ARGS --timeout 4 --startship v,res/ships/skiff_trim.json,Kerbin,pad --ascent 100abc
+EXPECT error: --ascent wants ALTITUDE>0[,INCLINATION 0..180] in metres and degrees, got "100abc"
+EXIT 1
+FORBID ascent armed
+LIMIT 60

@@ -3,9 +3,9 @@
 #include <cmath>
 #include <string>
 
-/* Values typed on a command line parse with from_chars, not strtod: strtod follows
-   LC_NUMERIC, so "Mars,3.5" splits somewhere else in a European locale (#1639). The WHOLE
-   string must parse -- trailing junk or a non-finite result is false, never a quiet 0. */
+/* For the spec-style dials (NAME,a,b split by hand): the WHOLE string parses, so trailing
+   junk is a refusal, not a leading prefix. Plain scalars go through CLI11, and env knobs
+   keep their own tolerance (#1639). */
 inline bool parseNum(const std::string &txt, double *out) {
     double v = 0.0;
     const char *b = txt.data();
