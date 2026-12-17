@@ -136,9 +136,11 @@ inland palette on a sea-level plain). The `H` spelling's `height` argument MUST
 be what `terrainHeight(p, t)` answers: the sea test and the palette both key on
 it (#841).
 
-**Biomes** (`biomeFromAltitude`): Ocean / Lowland / Midlands / Mountain by asl
-relative to measured `max_height` (0.5 / 0.8 thresholds). Stars and banded
-giants answer `None`. Classify only a `ready` body (#54).
+**Biomes** (`biomeFromAltitude(asl, latk, surface)`): Ocean by asl; then `polar`, `mountains`,
+`desert`, `midlands`, `lowlands` — the height buckets cut at the measured percentiles
+`biome_mid_m` / `biome_high_m` (p75/p95 of the land a root build walked) and the two climate words
+read off the body's own latitude colour ramp, which a body without one never says (#1607). Stars
+and banded giants answer `None`. Classify only a `ready` body (#54).
 
 ## 4 · The patch tree and LOD (GeoPatch)
 

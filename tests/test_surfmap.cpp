@@ -1053,10 +1053,10 @@ static void biomePicture() {
 
     // Every bucket the law can answer must have a colour, or the picture paints the refused grey
     // for ground that has a name.
-    const Biome kAll[5] = { Biome::None, Biome::Ocean, Biome::Lowland, Biome::Midlands,
-                            Biome::Mountain };
-    int col[5][3];
-    for(int i = 0; i < 5; i++) {
+    const Biome kAll[kBiomeHistN] = { Biome::None, Biome::Ocean, Biome::Lowland, Biome::Midlands,
+                                      Biome::Mountain, Biome::Desert, Biome::Polar };
+    int col[kBiomeHistN][3];
+    for(int i = 0; i < kBiomeHistN; i++) {
         unsigned char r = 0, g = 0, b = 0;
         biomeColor(kAll[i], r, g, b);
         col[i][0] = r; col[i][1] = g; col[i][2] = b;
@@ -1064,8 +1064,8 @@ static void biomePicture() {
     check(col[(int)Biome::None][0] == col[(int)Biome::None][1]
           && col[(int)Biome::None][0] == col[(int)Biome::None][2],
           "Biome::None is a grey, matching the refused-field grey the sweep paints");
-    for(int i = 0; i < 5; i++) {
-        for(int j = i + 1; j < 5; j++) {
+    for(int i = 0; i < kBiomeHistN; i++) {
+        for(int j = i + 1; j < kBiomeHistN; j++) {
             const int d = std::abs(col[i][0] - col[j][0]) + std::abs(col[i][1] - col[j][1])
                         + std::abs(col[i][2] - col[j][2]);
             // 60 summed channel steps: below that two buckets are one colour painted twice, and
@@ -1075,25 +1075,26 @@ static void biomePicture() {
     }
 
     // The census: shares of the picture's AREA, empty buckets left out rather than printed 0.0.
-    const double w[kBiomeHistN] = { 0.0, 71.5, 27.7, 0.7, 0.0 };
-    char buf[64];
-    biomeCensus(w, 99.9, buf, sizeof buf);
-    check(std::strcmp(buf, "ocean=71.6,lowlands=27.7,midlands=0.7") == 0,
+    const double w[kBiomeHistN] = { 0.0, 71.5, 20.0, 0.7, 2.0, 3.0, 2.8 };
+    char buf[96];
+    biomeCensus(w, 100.0, buf, sizeof buf);
+    check(std::strcmp(buf, "ocean=71.5,lowlands=20.0,midlands=0.7,mountains=2.0,"
+                           "desert=3.0,polar=2.8") == 0,
           "the census lists the filled buckets as area shares, in enum order");
     biomeCensus(w, 0.0, buf, sizeof buf);
     check(std::strcmp(buf, "-") == 0, "a picture with no weighted pixel at all dashes");
     char tiny[8];
-    biomeCensus(w, 99.9, tiny, sizeof tiny);
+    biomeCensus(w, 100.0, tiny, sizeof tiny);
     // Half a number on a log line reads as a whole one, so a cramped buffer says nothing at all.
     check(std::strcmp(tiny, "-") == 0, "a cramped census buffer refuses instead of truncating");
 
     // The census must be able to hold every bucket at once: the longest name pair sets the need.
-    const double full[kBiomeHistN] = { 1.0, 1.0, 1.0, 1.0, 1.0 };
+    const double full[kBiomeHistN] = { 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0 };
     char wide[128];
-    biomeCensus(full, 5.0, wide, sizeof wide);
-    check(std::strcmp(wide, "none=20.0,ocean=20.0,lowlands=20.0,midlands=20.0,"
-                            "mountains=20.0") == 0,
-          "all five buckets fit the log's buffer, comma separated");
+    biomeCensus(full, (double)kBiomeHistN, wide, sizeof wide);
+    check(std::strcmp(wide, "none=14.3,ocean=14.3,lowlands=14.3,midlands=14.3,"
+                            "mountains=14.3,desert=14.3,polar=14.3") == 0,
+          "every bucket fits the log's buffer, comma separated");
 }
 
 static void labelDeclutter() {

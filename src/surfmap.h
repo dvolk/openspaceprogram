@@ -420,6 +420,8 @@ inline void biomeColor(Biome b, unsigned char &r, unsigned char &g, unsigned cha
         case Biome::Lowland:  r = 92;  g = 158; c = 84;  break;
         case Biome::Midlands: r = 198; g = 176; c = 96;  break;
         case Biome::Mountain: r = 152; g = 148; c = 152; break;
+        case Biome::Desert:   r = 226; g = 150; c = 58;  break;
+        case Biome::Polar:    r = 238; g = 242; c = 248; break;
         default:              r = 86;  g = 86;  c = 86;  break;  // the refused-field grey
     }
 }
@@ -427,10 +429,10 @@ inline void biomeColor(Biome b, unsigned char &r, unsigned char &g, unsigned cha
 /* The census: what share of the picture fell in each bucket (#1571). Weighted by cos(lat) like
    every other map mean, so an equirect grid does not count its pole pixels as continents. Empty
    buckets are left out, so a world that is all ocean reads as one word. */
-constexpr int kBiomeHistN = 5;   // Biome::None .. Biome::Mountain, in enum order
+constexpr int kBiomeHistN = 7;   // Biome::None .. Biome::Polar, in enum order
 // The bucket array is indexed straight from the enum, and the worker loop that fills it never
 // sees the bound. A new biome without this line is a stack smash on a worker thread.
-static_assert((int)Biome::Mountain == kBiomeHistN - 1, "biome buckets follow Biome's order");
+static_assert((int)Biome::Polar == kBiomeHistN - 1, "biome buckets follow Biome's order");
 inline void biomeCensus(const double w[kBiomeHistN], double total, char *buf, int n) {
     int off = 0;
     for(int i = 0; i < kBiomeHistN; i++) {

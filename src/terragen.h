@@ -1123,16 +1123,35 @@ enum class Biome : unsigned char {
     Lowland,
     Midlands,
     Mountain,
+    Desert,    // the latitude ramp's dry stop (#1607)
+    Polar,     // ... and its ice stop
 };
+
+/* What the body's OWN latitude colour says the ground is, at latk = |sin(lat]|
+   (#1607). Derived from the ramp (#1599) rather than a second list of cuts, so the
+   word moves with the look; None = that ramp says nothing climatic. */
+inline Biome climateFromLatk(float latk, const Surface &s) {
+    if(s.palette_lat.empty() || s.palette_lat_w <= 0.0f) { return Biome::None; }
+    const glm::vec3 c = paletteAt(s.palette_lat, std::clamp(latk, 0.0f, 1.0f));
+    if(c.x > 0.55f && c.y > 0.55f && std::fabs(c.x - c.y) < 0.08f
+       && std::fabs(c.y - c.z) < 0.08f) { return Biome::Polar; }   // bright, colourless
+    if(c.x > 0.45f && c.x > c.y && c.y >= c.z && c.x - c.z > 0.18f) { return Biome::Desert; }
+    return Biome::None;
+}
 
 /* Altitude above SEA level [m] (negative = below). Dry bodies have no ocean. The
    buckets cut at percentiles of the land a body has, not fractions of max_height:
    that ceiling left Earth's mountains at 0.04% of the surface (#1607). */
-inline Biome biomeFromAltitude(double alt, const Surface &s) {
+inline Biome biomeFromAltitude(double alt, float latk, const Surface &s) {
     if(s.bands) { return Biome::None; }
     if(s.has_sea && alt <= 0.0) { return Biome::Ocean; }
     if(s.biome_high_m <= 0.0f) { return Biome::Lowland; }
+    const Biome cl = climateFromLatk(latk, s);
+    // An ice sheet stands ABOVE the p95 cut and is still ice; a dry latitude under a
+    // rock ceiling is rock, which is what the height ramp paints there.
+    if(cl == Biome::Polar) { return Biome::Polar; }
     if(alt >= (double)s.biome_high_m) { return Biome::Mountain; }
+    if(cl == Biome::Desert) { return Biome::Desert; }
     if(alt >= (double)s.biome_mid_m) { return Biome::Midlands; }
     return Biome::Lowland;
 }
@@ -1140,7 +1159,8 @@ inline Biome biomeFromAltitude(double alt, const Surface &s) {
 // Biome at a unit direction in the body's rotating frame (full-detail height).
 inline Biome biomeAt(const glm::vec3 &p, const TerrainParams &t) {
     const double alt = (double)terrainHeight(p, t) - t.seaLevelRadius();
-    return biomeFromAltitude(alt, t.surface);
+    // The same key the colour ramps on: |sin(geographic lat)| == |unit y|.
+    return biomeFromAltitude(alt, std::clamp(std::fabs(p.y), 0.0f, 1.0f), t.surface);
 }
 
 // The biome's display name (the UI readouts).
@@ -1150,6 +1170,8 @@ inline const char *biomeName(Biome b) {
     case Biome::Lowland:  return "lowlands";
     case Biome::Midlands: return "midlands";
     case Biome::Mountain: return "mountains";
+    case Biome::Desert:   return "desert";
+    case Biome::Polar:    return "polar";
     default:              return "none";
     }
 }

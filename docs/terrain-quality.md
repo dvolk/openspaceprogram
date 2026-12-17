@@ -40,7 +40,7 @@ how the same wrong theory gets re-proposed a month later.
 | `./osp --terrain-micro AMP [NOCT] [PERS]` | what a **mapped** body looks like with the band its heightmap texels cannot carry put back: authors `surface.micro_amplitude` over NOCT octaves above `surface.octaves`, and the loader prints the policy it applied. Pairs with the rig (pixels); the field half is `--terrain-transect` ONLY while no exemption is dialled — see the `--terrain-relief-site` row | anything on a procedural body — the loader refuses `micro_amplitude` with no heightmap, on purpose (#1566 wants its own term, not this one) |
 | `python3 utils/terrain_rough.py relief\|probes\|sites\|octaves [--body B]` | the **heightmap's own** content, with no game involved: rms height difference against lag (the world's exponent H), peak-to-peak roughness at named places and at every authored `world_buildings` row, and each FBM octave's ground wavelength against the map's texel and ~2-texel Nyquist, with the share of a band's dial value landing there | the mesh or the camera — it reads the `.i16` and the system JSON, not the tree. And it cannot say whether a band scaled by roughness reads as a place: that is still the PNG pair |
 | `python3 utils/terrain_hypsometry.py [HM] [SYSTEM] [BODY] [--check]` | the **palette** against the land it paints: the engine's `max_height` divisor, the share of land inside each stop span, then a colour bill — colours (at 4 bits a channel), the share of the single biggest one, entropy and rms spread, for the height ramp alone and again with the #1599 latitude blend at several weights, all area-weighted by cos lat like the biome census; `--wash F` / `--no-wash` bills the same pipeline with the colour wash set to F (the engine paints 0.5), which is how #1623 was priced; `--shelf D` bills `seaColorAt()`'s depth ramp as if the body authored that shelf, and an authored value is picked up on its own (#1584); it also prints the whole-map colour mean of whatever it is billing, sea included, so the model can be checked against `[surfmap] map=ground albedo=[...]`. `--check` gates the two figures that move monotonically and runs in `make test-py` | the frame. It bills the ramp with no jitter, no residual or near-field band, no texture, no lighting and no camera, so its counts are a FLOOR on what the player sees; a green bill says the palette has room to say something about the low country, not that the place reads right — that pair is still `terrain_look.py`'s |
-| `./osp --surfmap-map biome --surfmap-log` | what the **region law** does to the ground, as an area: one flat colour per named region and a census of the share each claims — `[surfmap] ... map=biome ... biome=ocean=71.3,lowlands=28.0,midlands=0.7,mountains=0.0`. The cursor beside it says the word for its own pixel, from the same law that painted it (#1571) | whether the regions are the right ones, or where they are: a still picture has no face for which pixels moved, and the census rounds to 0.1 of area. A law picture carries no albedo — averaging category colours gives a number nobody can check (#727), and a banded world refuses the whole bake with a sentence naming which absence |
+| `./osp --surfmap-map biome --surfmap-log` | what the **region law** does to the ground, as an area: one flat colour per named region and a census of the share each claims — `[surfmap] ... map=biome ... biome=ocean=71.1,lowlands=16.7,midlands=3.8,mountains=0.8,desert=4.1,polar=3.6` (#1571, and #1607 put the last two words on the latitude ramp). The cursor beside it says the word for its own pixel, from the same law that painted it | whether the regions are the right ones, or where they are: a still picture has no face for which pixels moved, and the census rounds to 0.1 of area. A law picture carries no albedo — averaging category colours gives a number nobody can check (#727), a banded world refuses the whole bake with a sentence naming which absence, and the climate words appear only on a body that authors a latitude colour ramp, which under e2e means a fixture (#1607) |
 | `./osp --look-hist 120[,240]` | the **painted frame as one log row**, so a lighting law can be gated without an eye on it: mean luma of the top and bottom quarter of the frame's ROWS, the lower band's sd, and its share of pixels off `#000000`, printed at each loop frame named (#1506). Bands are rows and never colour, because a dusk dome is red-dominant toward the star and under 90 luma away from it, so every colour split files it as ground and a black plane hides inside a single mean. Read before imgui draws, so the windows cannot pollute it; `--no-paint` still paints a sampled frame. A frame the run never reached is named at exit (`NOTE --look-hist never reached 999: the run stopped at frame 8`), because a missing row otherwise reads as a law that passed. This is what `render/1506-a`/`1506-b` are built on | how much light there *should* be, which is why the row is paired with `[sun]` from `--sun-place` (its own law, not re-derived here) and graded in ranges. One mean per band sees no structure above the horizon, nothing at sea, in cloud, or on a hull. And **sd is not structure at a dusk band** -- measured there it is quantization, and the pre-#1589 law scores *higher* (0.32 vs 0.16), which is why 1506-a has no sd floor. Under e2e it weighs the **fixture** Earth, not `res/systems` (#1625): the same dusk pose reads ground 3.00 there against 2.57 on the tree, so every number has to say which world it came from. Every e2e run prints how far apart those worlds are (`world fixture: N disagreeing path(s) behind res/systems`, from `utils/fixture_drift.py`) |
 
 The rig's determinism recipe, because a rig that cannot repeat a frame cannot
@@ -1479,11 +1479,74 @@ re-bakes when the root lands; `test_surfmap` pins both halves. The `before` line
 captured by rebuilding without the fix; the refusal sentence itself has not been seen in a live
 run, because with 667 deferred bodies the map sweep queues behind the root builds and by the time
 it runs the body has usually attached -- which is also why the lie went unnoticed for so long. It
-is the classifier that is guarded, not the timing. The latitude half of #1607 is still open.
+is the classifier that is guarded, not the timing. The latitude half of #1607 is answered below.
 
 The census's own resolution is part of the reading: it prints 0.1 of area, so a bucket that is
 genuinely almost empty and a bucket that is exactly empty look alike until the print is widened.
 Any bucket change should come with that widening, or the change cannot be seen.
+
+### The name reads the latitude the colour already paints (#1607, 2026-12-17)
+
+`climateFromLatk()` samples the same `surface.palette_lat` ramp #1599 authored, at the ramp's own
+key `latk = |sin(geographic lat)|`, and calls two of its ends by name: bright and near-colourless
+is `polar`, red over green over blue is `desert`. Earth, `res/systems/solar_system.json`, the same
+128 bake as the tables above — `before` is the height-only law:
+
+| bucket | before | after |
+|---|---|---|
+| ocean | 71.1 | 71.1 |
+| lowlands | 21.5 | 16.7 |
+| midlands | 5.9 | 3.8 |
+| mountains | 1.5 | 0.8 |
+| desert | — | 4.1 |
+| polar | — | 3.6 |
+
+The cursor on the shipped world says what the words are for:
+
+- `lat +75.0 lon 317.9 elev 3.0 km biome polar` — the Greenland plateau. It stands above Earth's
+  p95 cut, so height alone filed it as mountains; that 0.7 of area is the whole of what the
+  mountain bucket lost.
+- `lat +25.0 lon 10.0 elev 670.9 m biome desert` — the Sahara, which read `lowlands`, one word with
+  a beach, until this commit.
+- `lat +49.3 lon 20.0 elev 1.3 km biome midlands`, and the KSC pad still reads `lowlands`: the pad
+  sits at lat 28.57, just outside its own desert belt, because the ramp's tan stop has faded back to
+  green by then.
+
+The band edges are a property of the authored stops, not of degrees chosen here. Walking the ramp
+with the engine's own interpolation puts `desert` at |lat| 21.2..28.3 and `polar` at |lat| ≥ 69.8.
+
+Why the name reads the ramp rather than a second list of authored cuts, which is what #1607
+suggested: a separate table of latitudes is a law that updates in one place and drifts in the
+other, and `utils/terrain_hypsometry.py` already bills this same ramp for the colour. It also keeps
+the words honest. A latitude-only desert band (say latk 0.30..0.52) names the Yangtze delta,
+southern China and Florida `desert` for sitting at the right degrees; reading the ramp calls the
+ground desert exactly when the game paints it the colour of one, which is the disagreement #1599
+created. The trade is reach: this law misses cold deserts the palette paints green (Mojave,
+Patagonia), and its dry word is 7 degrees wide because the tan stop is flanked by greens. Widening
+the authored stop widens the word, with no second number to touch — which is the point.
+
+Order is a law, not a coin flip, and `test_terrain` holds it: `polar` outranks the p95 mountain cut
+(an ice sheet stands above the cut and is still ice), while the rock ceiling outranks `desert` (at
+5 km under a dry latitude the colour is the height ramp's, so the word is mountains). The hue cuts
+themselves — 0.55 brightness with a 0.08 channel spread for ice; 0.45 red, red over green, and
+0.18 red-minus-blue for dry — are pinned against hand-built stops, because they are exactly the
+kind of number a palette revision breaks without anyone noticing.
+
+A body with no ramp says nothing climatic: the law returns early when `palette_lat` is empty or its
+weight is 0, so Kerbin, the Mun and every body in the frozen e2e world keep the four height words.
+That constraint reaches the battery. `--res-overlay` takes one directory, so a case cannot keep the
+frozen world (#1542) *and* add a ramp to it, and `utils/fixture_drift.py` bills that gap already
+(`Earth: surface.palette_lat` behind the overlay). So
+`e2e/fixtures/systems/1607-lat-ramp.json` is the shipped `ksp_system.json` copied verbatim with
+Earth's three `palette_lat` fields moved onto Kerbin; `1607-a` pins the words appearing there — the
+census gains `desert=6.3,polar=3.8`, the cursor over lat +75 reads `polar` and over lat +25 lon 300
+reads `desert` — while `1571-a` pins them absent on the ramp-free Earth, which is the arm that
+catches a law naming climate everywhere. Deleting the law by hand reddens `1607-a` and leaves
+`1571-a` green, which is what was measured rather than assumed here.
+
+Not decided here, and worth a look: `SciDef::biome_specific_in` gates science payouts on the word
+and saves store it per experiment, so a ramped Earth now offers its four experiment families six
+biome buckets instead of four. Re-spacing those payouts is a design call, not a law fix.
 
 ### Earth's sea: two thirds of the planet is one colour (#1584, 2026-12-15)
 

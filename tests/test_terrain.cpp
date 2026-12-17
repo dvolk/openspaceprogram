@@ -1070,10 +1070,10 @@ int main() {
     }
 
     // 13. Biome classification.
-    //     biomeFromAltitude takes altitude ABOVE SEA LEVEL [m] and the body's
+    //     biomeFromAltitude takes altitude ABOVE SEA LEVEL [m], latk and the body's
     //     Surface: <= 0 with a sea is Ocean; the solid biomes cut at the
-    //     measured percentiles biome_mid_m / biome_high_m (#1607); unmeasured
-    //     (0) is all lowland; a banded body (no solid surface) is None.
+    //     measured percentiles biome_mid_m / biome_high_m, and a latitude ramp
+    //     names (#1607); unmeasured (0) is all lowland; banded is None.
     {
         Surface oceanic = kerbin().surface;
         oceanic.has_sea = true;
@@ -1086,22 +1086,22 @@ int main() {
         Surface banded = dry;
         banded.bands = true;                  // a gas giant
 
-        check(biomeFromAltitude(-50.0, oceanic) == Biome::Ocean, "biome: below sea is ocean");
-        check(biomeFromAltitude(0.0, oceanic) == Biome::Ocean, "biome: at sea level is ocean");
-        check(biomeFromAltitude(0.0, dry) == Biome::Lowland, "biome: dry body at sea level is lowland");
-        check(biomeFromAltitude(-50.0, dry) == Biome::Lowland, "biome: dry body's basin is lowland");
+        check(biomeFromAltitude(-50.0, 0.0f, oceanic) == Biome::Ocean, "biome: below sea is ocean");
+        check(biomeFromAltitude(0.0, 0.0f, oceanic) == Biome::Ocean, "biome: at sea level is ocean");
+        check(biomeFromAltitude(0.0, 0.0f, dry) == Biome::Lowland, "biome: dry body at sea level is lowland");
+        check(biomeFromAltitude(-50.0, 0.0f, dry) == Biome::Lowland, "biome: dry body's basin is lowland");
 
-        check(biomeFromAltitude(0.1, oceanic) == Biome::Lowland,
+        check(biomeFromAltitude(0.1, 0.0f, oceanic) == Biome::Lowland,
               "biome: just above sea level is lowland");
-        check(biomeFromAltitude(1250.0 - 1.0, oceanic) == Biome::Lowland,
+        check(biomeFromAltitude(1250.0 - 1.0, 0.0f, oceanic) == Biome::Lowland,
               "biome: just under the mid cut is lowland");
-        check(biomeFromAltitude(1250.0, oceanic) == Biome::Midlands,
+        check(biomeFromAltitude(1250.0, 0.0f, oceanic) == Biome::Midlands,
               "biome: at the mid cut is midlands");
-        check(biomeFromAltitude(2000.0 - 1.0, oceanic) == Biome::Midlands,
+        check(biomeFromAltitude(2000.0 - 1.0, 0.0f, oceanic) == Biome::Midlands,
               "biome: just under the high cut is midlands");
-        check(biomeFromAltitude(2000.0, oceanic) == Biome::Mountain,
+        check(biomeFromAltitude(2000.0, 0.0f, oceanic) == Biome::Mountain,
               "biome: at the high cut is mountain");
-        check(biomeFromAltitude(9000.0, oceanic) == Biome::Mountain,
+        check(biomeFromAltitude(9000.0, 0.0f, oceanic) == Biome::Mountain,
               "biome: above the range is still mountain");
 
         // The cuts are the land's, not the ceiling's: two bodies with the same
@@ -1114,15 +1114,35 @@ int main() {
         Surface plateau = jagged;
         plateau.biome_mid_m = 3000.0f;
         plateau.biome_high_m = 5000.0f;
-        check(biomeFromAltitude(2500.0, jagged) == Biome::Midlands,
+        check(biomeFromAltitude(2500.0, 0.0f, jagged) == Biome::Midlands,
               "biome: a cut is the land's percentile, not a share of max_height");
-        check(biomeFromAltitude(2500.0, plateau) == Biome::Lowland,
+        check(biomeFromAltitude(2500.0, 0.0f, plateau) == Biome::Lowland,
               "biome: the same ceiling with higher cuts answers lowland");
 
-        check(biomeFromAltitude(100.0, banded) == Biome::None, "biome: banded body has none");
+        // The third argument is latk = |sin(geographic lat)|, the key the ground
+        // colour already ramps on; where that ramp exists it NAMES the ground too
+        // (#1607). Stops below are Earth's authored ramp, in coarse form.
+        Surface ramped = oceanic;
+        ramped.palette_lat_w = 0.8f;
+        ramped.palette_lat.push_back(PaletteStop{0.0f, glm::vec3(0.13f, 0.34f, 0.13f)});
+        ramped.palette_lat.push_back(PaletteStop{0.42f, glm::vec3(0.62f, 0.55f, 0.36f)});
+        ramped.palette_lat.push_back(PaletteStop{1.0f, glm::vec3(0.86f, 0.88f, 0.92f)});
+        check(climateFromLatk(0.05f, dry) == Biome::None,
+              "biome: no latitude ramp, so no climate word at any latitude");
+        check(climateFromLatk(0.05f, ramped) == Biome::None, "biome: the ramp's green middle says nothing");
+        check(climateFromLatk(0.42f, ramped) == Biome::Desert, "biome: the ramp's tan stop is desert");
+        check(climateFromLatk(1.0f, ramped) == Biome::Polar, "biome: the ramp's pale end is polar");
+        check(biomeFromAltitude(1500.0, 0.42f, ramped) == Biome::Desert,
+              "biome: a dry latitude under the rock ceiling is desert, not midlands");
+        check(biomeFromAltitude(2500.0, 0.42f, ramped) == Biome::Mountain,
+              "biome: the rock ceiling still owns a dry latitude, as it owns its colour");
+        check(biomeFromAltitude(2500.0, 1.0f, ramped) == Biome::Polar,
+              "biome: an ice sheet stands above the high cut and is still polar");
+
+        check(biomeFromAltitude(100.0, 0.0f, banded) == Biome::None, "biome: banded body has none");
         // Unmeasured is all lowland. It used to scale off max_height's 1.0f
         // default, so a pre-AttachRoot sample read mountain (#1607).
-        check(biomeFromAltitude(100.0, unmeasured) == Biome::Lowland,
+        check(biomeFromAltitude(100.0, 0.0f, unmeasured) == Biome::Lowland,
               "biome: unmeasured is lowland, not the default max_height's mountain");
 
         // biomeAt: the same decision on a real height field -- must agree
@@ -1132,7 +1152,7 @@ int main() {
                          - kp.seaLevelRadius();
         kp.surface.biome_mid_m = 0.0f;         // so a land sample answers midlands
         kp.surface.biome_high_m = 1.0e9f;      // rather than the all-lowland default
-        check(biomeAt({0.0, 0.0, 1.0}, kp) == biomeFromAltitude(alt, kp.surface),
+        check(biomeAt({0.0, 0.0, 1.0}, kp) == biomeFromAltitude(alt, 0.0f, kp.surface),
               "biome: biomeAt matches the altitude-based decision");
         TerrainParams banded_body = kp;
         banded_body.surface = banded;
@@ -1143,6 +1163,8 @@ int main() {
         check(std::string(biomeName(Biome::Lowland)) == "lowlands", "biome: name lowlands");
         check(std::string(biomeName(Biome::Midlands)) == "midlands", "biome: name midlands");
         check(std::string(biomeName(Biome::Mountain)) == "mountains", "biome: name mountains");
+        check(std::string(biomeName(Biome::Desert)) == "desert", "biome: name desert");
+        check(std::string(biomeName(Biome::Polar)) == "polar", "biome: name polar");
         check(std::string(biomeName(Biome::None)) == "none", "biome: name none");
     }
 

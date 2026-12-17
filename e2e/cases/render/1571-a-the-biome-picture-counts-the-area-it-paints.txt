@@ -3,13 +3,16 @@
 # dropping the biome= column; a census that does not cover the whole picture; a biome bake whose
 # albedo columns print colours averaged from category names; a sweep that stops reading the ground's
 # height (elev_cache=- on a picture that needs it); a cursor that stops naming the region its pixel
-# was painted for. The hover pixel is the map rect ##smnav publishes (548,359-1052,611 at 1600x900)
-# at 11% across, 61% down: lat -20 lon 40 in the map's own frame, which the probe reports as the sea
-# floor at the datum, so the word there must be ocean. Census tolerance 0.4 = four buckets each
-# rounded to 0.1 of area share. Blind to WHICH pixels are which region (a still picture has no
-# face for that here); not blind to the shape of the region law any more -- Earth's mountains and
-# midlands have floors, which the max_height fractions left at 0.0 and 0.7 (#1607).
-NAME the biome picture counts the area it paints and names the pixel under the cursor
+# was painted for; a region law that names climate on a world that authors no latitude colour ramp,
+# which would show up here as words the player's planet has no colour for (#1607 -- and
+# utils/fixture_drift.py bills this world's missing palette_lat). The hover pixel is the map rect
+# ##smnav publishes (548,359-1052,611 at 1600x900): 11% across 61% down = lat -20 lon 40, which the
+# map's own frame puts on the sea floor. Census tolerance 0.4 = each bucket rounded to 0.1 of area
+# share; it pins that the census COVERS the picture, not what the picture looks like. Blind to WHICH
+# pixels are which region -- the cursor check above is the only place a pixel's word is pinned, and
+# it pins one pixel. Earth's mountains and midlands have floors, which the max_height fractions left
+# at 0.0 and 0.7 (#1607).
+NAME the biome picture counts the area it paints
 CLAIM A biome bake colours every pixel by the body's region law, logs each region's share of the area, and reads the cursor's word from that same law.
 KIND invariant
 ARGS --timeout 12
@@ -22,10 +25,13 @@ ARGS --sim-mouse 5000,0,604,513,0
 ARGS --ui-list 6000
 CHECK last(surfmap)["map"] == "biome" and last(surfmap)["body"] == "Earth"
 CHECK (lambda b: b is not None and abs(sum(b.values()) - 100.0) < 0.4 and all(0.0 <= v <= 100.0 for v in b.values()) and b.get("ocean", 0.0) > 50.0 and b.get("lowlands", 0.0) > 0.0)(last(surfmap)["biome"])
-# #1607's law: the cuts sit at p75/p95 of the land a root-build walk measured, so Earth's
+# #1607's first law: the cuts sit at p75/p95 of the land a root-build walk measured, so Earth's
 # tallest bucket holds ground. Cut them off fractions of max_height and this map reads
 # mountains=0.0, midlands=0.7 -- the complaint, reddening.
 CHECK (lambda b: b.get("mountains", 0.0) > 1.0 and b.get("midlands", 0.0) > 4.0)(last(surfmap)["biome"])
+# The latitude half of the law speaks only where a ramp is authored, and this frozen world (#1542)
+# predates it. 1607-a pins the words appearing on a world that does; this one pins them absent.
+CHECK (lambda b: "desert" not in b and "polar" not in b)(last(surfmap)["biome"])
 # A law picture has no albedo to average: the base pixels are category colours, and their mean is a number no reader can check.
 CHECK last(surfmap)["albedo"] is None and last(surfmap)["shaded"] is None
 CHECK last(surfmap)["elev_cache"] in ("hit", "miss")

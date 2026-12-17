@@ -174,7 +174,7 @@ void surfmapCompute(Game &g) {
         /* [sr] Biome census (#1571): the weighted pixel count per bucket, and the total they are
            a share of. Counted, not derived from the colours, so the log cannot report a bucket the
            picture never painted. */
-        double bhist[kBiomeHistN] = {0.0, 0.0, 0.0, 0.0, 0.0};
+        double bhist[kBiomeHistN] = {};
         double btot = 0.0;
         /* How many latitude bands the table has, how many rows of arrows were drawn, and which
            row set: too many or too few bands both fall back to the uniform grid, so the counts
@@ -386,7 +386,8 @@ void surfmapCompute(Game &g) {
                        and the law is the HUD's and a science finding's, so the colour, the cursor's
                        word and the finding cannot name three regions for one place (#1571). */
                     const double alt = (double)(*elevs)[(size_t)j * w + i] - sea_r;
-                    const Biome bm = biomeFromAltitude(alt, tp.surface);
+                    const float latk = (float)std::fabs(trig.sin_lat[(size_t)j]);
+                    const Biome bm = biomeFromAltitude(alt, latk, tp.surface);
                     unsigned char br = 0, bg = 0, bc = 0;
                     biomeColor(bm, br, bg, bc);
                     c = glm::vec3(br / 255.0f, bg / 255.0f, bc / 255.0f);

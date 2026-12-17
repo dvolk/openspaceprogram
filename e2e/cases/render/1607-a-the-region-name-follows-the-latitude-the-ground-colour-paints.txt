@@ -1,0 +1,33 @@
+# #1607: the biome NAME reads latitude, not only height. The ground's colour already ramps on
+# latitude (#1599); a name that ignores it calls an ice sheet and a dry belt both "lowlands".
+# Reddens: dropping latk from the region law (the census loses both words and the +75 cursor reads
+# midlands); naming climate where no ramp is authored (1571-a holds that arm, on a world whose
+# Earth has no palette_lat); letting the dry band outrank the rock ceiling, which is what keeps a
+# 5 km peak under a dry latitude in mountains. The world is
+# e2e/fixtures/systems/1607-lat-ramp.json: shipped ksp_system copied verbatim except Earth's three
+# authored palette_lat fields moved onto Kerbin, because the frozen e2e world (#1542) predates
+# #1599 and --res-overlay takes one directory. Kerbin's own height, sea, air and palette are
+# untouched, so its census is Kerbin's land with two latitude belts renamed: the floors ask only
+# that each belt holds ground. The hover pixels are the Surface Map rect ##smnav publishes at
+# 1600x900 (548,359-1052,611): lat +75 lon 100 is 1.8 km of polar upland; lat +25 lon 300 is 269 m
+# inside the dry belt. Blind to the colour itself -- no look-hist here; tests/test_terrain.cpp pins
+# which end of the ramp is tan and which is pale, and that polar outranks mountains.
+NAME the region name follows the latitude the ground colour paints
+CLAIM A body that authors a latitude colour ramp names its dry and polar belts in the census and under the cursor, not only its height buckets.
+KIND invariant
+ARGS --timeout 12
+ARGS --system e2e/fixtures/systems/1607-lat-ramp.json
+ARGS --startship v,res/ships/skiff_trim.json,Kerbin,pad
+ARGS --width 1600 --height 900
+ARGS --surfmap-log --surfmap-n 128 --surfmap-map biome --surfmap-body Kerbin
+ARGS --ui-click 2500,"Windows/Surface Map"
+ARGS --sim-mouse 5000,0,688,380,0
+ARGS --ui-list 5600
+ARGS --sim-mouse 6600,0,968,450,0
+ARGS --ui-list 7200
+CHECK last(surfmap)["map"] == "biome" and last(surfmap)["body"] == "Kerbin"
+CHECK (lambda b: b is not None and abs(sum(b.values()) - 100.0) < 0.4 and b.get("lowlands", 0.0) > 10.0 and b.get("desert", 0.0) > 1.0 and b.get("polar", 0.0) > 1.0)(last(surfmap)["biome"])
+CHECK (lambda ls: len(ls) == 2 and re.search(r"lat \+75\.0  lon 100\.0  elev [\d.]+ km  biome polar", ls[0]) and re.search(r"lat \+25\.0  lon 300\.0  elev [\d.]+ m  biome desert", ls[1]))([r["label"] for r in uilist if r["window"] == "Surface Map" and r["label"].startswith("cursor:")])
+FORBID biome=-
+FORBID biome - (
+LIMIT 120

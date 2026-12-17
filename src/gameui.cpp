@@ -1880,12 +1880,13 @@ void drawUIReadouts(Game &g) {
                height, not the baked grid, exactly as the temperature cursor does it. */
             char biome_s[48] = "";
             if(g.surfmap.baked_type == kMapBiome) {
+                const float latk = (float)std::fabs(std::sin(lat));
                 int bn;
                 if(!sm_bake_here) {
                     bn = snprintf(biome_s, sizeof biome_s, "  biome - (rebaking)");
                 } else if(g.surfmap.biome_ok) {
                     bn = snprintf(biome_s, sizeof biome_s, "  biome %s",
-                                  biomeName(biomeFromAltitude(sm_elev, sm_body->surface)));
+                                  biomeName(biomeFromAltitude(sm_elev, latk, sm_body->surface)));
                 } else {
                     bn = snprintf(biome_s, sizeof biome_s, "  biome - (%s)",
                                   g.surfmap.biome_block.empty() ? "unavailable"
