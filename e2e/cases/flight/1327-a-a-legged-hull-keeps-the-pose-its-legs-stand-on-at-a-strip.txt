@@ -6,7 +6,7 @@
 # red, sit stays green, and flight/1318-a passes under the same edit. Blind spot: a def whose legs
 # DO reach the deck in the flat pose is a different question this case would have to change for.
 NAME a-legged-hull-keeps-the-pose-its-legs-stand-on-at-a-strip
-CLAIM A def with landing legs and no gear part, spawned at a RUNWAY site, keeps the vertical pad pose its legs are stable on -- 90 deg up, 3.955 m over the deck, all four legs compressed -- rather than being laid onto the strip where its legs hang 0.75 to 4.58 m clear of it.
+CLAIM A def with landing legs and no gear part, spawned at a RUNWAY site, keeps the vertical pad pose its legs are stable on -- 90 deg up, 3.931 m over the deck, all four legs compressed -- rather than being laid onto the strip where its legs hang 0.75 to 4.58 m clear of it.
 KIND invariant
 ARGS --time-accel 1 --sim-steps 900
 ARGS --startship rl,res/ships/racer_legs.json,Kerbin,pad,site=ksc_runway
@@ -16,11 +16,12 @@ EXPECT [leglog]
 FORBID FAILED
 # pitch is the oracle, roll is not: nose on the local vertical makes the Euler pair degenerate.
 CHECK all(s["pitch"] > 89.5 for s in surf)
-# 3.95539 m is the deterministic standing pose above the deck (--no-paint); a laid-down hull
-# sits 2.11 m under. The 2.38 subtracted here is ksc_runway's authored height_m
+# 3.93113 m is the deterministic standing pose above the deck (--no-paint); a laid-down hull
+# sits 2.11 m under. It read 3.95539 until 94173aa8 (#1567) took the float32 unit direction out
+# of the height query: the same 0.025 m as flight/1318-a, and this bed's 0.01 band felt it first. The 2.38 subtracted here is ksc_runway's authored height_m
 # (res/data/ksp_launch_sites.json): the deck is flat only at that surveyed middle, so #1533
 # standing this hull 800 m along it reads 0.533 m more over the ground than at the middle.
-CHECK all(abs((s["alt_agl"] - 2.38) - 3.95539) < 0.01 for s in surf)
+CHECK all(abs((s["alt_agl"] - 2.38) - 3.93113) < 0.01 for s in surf)
 CHECK all(s["sit"] == "landed" for s in surf)
 # Standing on LEGS: measured comp 0.086..0.098 of 0.150 travel, gap 0.052..0.064 m.
 CHECK len(leglog) >= 4 and all(r["comp"] > 0.05 for r in leglog) and all(r["gap"] < 0.1 for r in leglog)

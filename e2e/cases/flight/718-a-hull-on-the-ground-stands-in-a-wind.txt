@@ -2,7 +2,7 @@
 # that does (#718). applyAeroForce has no grounded gate, so a parked hull has read a non-zero
 # airspeed ever since the first body authored a wind row; nothing said anything about the regime
 # under 3 m/s. Measured on Earth's pad bed (the only windy-body launch site -- Venus has no
-# pad): at the frozen world's 5.45 m/s the hull stays landed with hs 0.0025 m/s; the ground DOES push
+# pad): at the frozen world's 5.37 m/s the hull stays landed with hs 0.0025 m/s; the ground DOES push
 # (residual up three orders of magnitude over the windless 8e-9) but holds it. The threshold on
 # this hull in sea-level air is between 20 and 30 m/s: at 30 it is dragged to 3.09 m/s and sit
 # flips to "flying low"; at 60 it ends lying at 1.93 m AGL. Run to 32 s the hull CREEPS and
@@ -12,23 +12,31 @@
 # shipped run can show it (no Venus pad). What is pinned is the shipped half: at the authored
 # wind a landed hull stays landed and in place, tas IS the wind (by design, 712's drifting
 # platform), hs is not.
-# The 5.45 m/s and the 5 + (140.7/11000) x 35 formula below are the FROZEN e2e world's pre-#1547
+# The 5.37 m/s and the 5 + (alt_asl/11000) x 35 formula below are the FROZEN e2e world's pre-#1547
 # column. Live Earth's pad (Baikonur, 45.96 N) sits in the westerlies and reads ~+10 m/s east
 # since #1547; the mechanism pinned (a landed hull stands in the wind) is unchanged.
 NAME a-hull-on-the-ground-stands-in-a-wind
-CLAIM A hull landed at an Earth pad stands in 5.4 m/s of moving air without leaving its place: tas reads the wind, hs stays under 0.01 m/s, and it stays landed for the whole run.
+CLAIM Once the spawn tip settles (after 6 s), a landed hull reads the wind as tas and holds hs under 0.01 m/s while landed.
 KIND golden
 ARGS --timeout 12 --system res/systems/solar_system.json --info-log --startship v,res/ships/skiff_trim.json,Earth,pad
 FORBID error:
 FORBID place_vehicle
 # Earth is the only windy body with a launch site; if that ever stops being true the spawn says
 # so out loud and this FORBID fires, rather than the case quietly pinning a different world.
-# tas= is |airRelativeVel| -- the speed the aero law bills -- interpolated at this pad's
-# 140.7 m ASL: 5 + (140.7/11000) x 35 = 5.448 m/s, not zero and not the hull's own speed.
+# tas= is |airRelativeVel| -- the speed the aero law bills -- the authored ramp read at the
+# row's own alt_asl: 5 + (115.761/11000) x 35 = 5.37 m/s, not zero and not the hull's own speed.
+# The pad used to sit at 140.504 m ASL. 58c8c710 (#1601/#1602: one datum ceiling that both
+# near-field bands spend, plus Earth's 15 m relief_site_floor) took it to 115.761 m with alt_agl
+# unchanged to 5 mm -- the same flat pad, 24.7 m nearer the water. Deriving the pin from the row
+# instead of remembering an ASL keeps this an aero bed: it cannot go red on a height move.
 # wind_east= is the table's answer for the same place, so the two agree by construction (tas a
 # hair under because the hull creeps downwind).
 CHECK all(s["tas"] is not None and 5.3 < s["tas"] < 5.6 for s in surf if s["t"] > 6.0)
-CHECK all(abs(s["wind_east"] - 5.448) < 0.01 and s["wind_north"] == 0.0 for s in surf if s["t"] > 6.0)
+CHECK all(abs(s["wind_east"] - (5.0 + (s["alt_asl"] / 11000.0) * 35.0)) < 0.01 and s["wind_north"] == 0.0 for s in surf if s["t"] > 6.0)
+# The pin above asks the wind law and deliberately does not care how high the pad is; this is the
+# witness that the #1601/#1602 datum move (140.5 -> 115.8 m ASL) has not walked away, loose on
+# purpose because Earth's near-field mesh quantum is metres.
+CHECK all(110 < s["alt_asl"] < 121 for s in surf if s["t"] > 8.0)
 # Measured 0.0025 m/s at t=11.9 s against 8e-9 with the wind rows dropped (tmp/earth_nowind.json,
 # not shipped). 0.01 is far above the residual and far below anything that reads as creep; the
 # header's 32 s run holds hs under 0.004, so this is a behaviour pin, not a patience test.
@@ -36,7 +44,10 @@ CHECK all(s["hs"] < 0.01 for s in surf if s["t"] > 6.0)
 # Still landed, in the sim's own words. This is the assertion the 30 m/s experiment breaks:
 # 3.09 m/s of ground speed and sit="flying low" while still sat on the plain.
 CHECK all(s["sit"] == "landed" for s in surf if s["t"] > 6.0)
-# alt_agl converges to 5.70 m and holds to a millimetre -- the observable the 60 m/s experiment
+# alt_agl converges to 5.50 m and holds to a millimetre -- the observable the 60 m/s experiment
 # breaks (there the hull ends at 1.93 m AGL). The pad spawn tips the hull in the first ~4 s
 # (pitch 86 -> ~2.9 deg), windless control included, hence the pin starting at 8 s.
-CHECK all(abs(s["alt_agl"] - 5.70) < 0.2 for s in surf if s["t"] > 8.0)
+# It was pinned at 5.70 +-0.2 while the hull sat at 5.4976..5.5037: green by 3 mm, and rows on
+# both sides of that line show up across the #1567..#1601 range with nothing moving 20 cm. The
+# band is now 0.05.
+CHECK all(abs(s["alt_agl"] - 5.50) < 0.05 for s in surf if s["t"] > 8.0)

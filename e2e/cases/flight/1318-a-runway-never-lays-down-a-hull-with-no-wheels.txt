@@ -16,8 +16,11 @@
 # only hull at that site was a belly, so the case had no honest wheel check to write.
 #
 # With the gate in, the same spawn takes the pad pose it is stable on: pitch 89.9235..
-# 89.9241 (0.076 off vertical = atan(800/600000), #1533), alt_agl 6.12898 m pinned
-# across six seconds, sit="landed", lat/lon unmoved to 2e-7 deg. The pose is the one the
+# 89.9241 (0.076 off vertical = atan(800/600000), #1533), alt_agl 6.10423 m pinned
+# across six seconds, sit="landed", lat/lon unmoved to 2e-7 deg.
+# 6.12898 -> 6.10423 is 94173aa8 (#1567), not this deck: the unit direction was bilineared
+# and normalized in float32 -- 0.0625 m of ULP at Kerbin's radius -- and the fix moved the
+# queried ground 0.025 m here. The 0.02 band absorbed that for a fortnight. The pose is the one the
 # def already takes at main_space_port -- the decks there and here stand 8.62 m and
 # 2.38 m over the ground (the pad retreated 1 km south of this deck and rose 8 m
 # at the user's eye; #1496 re-graded this deck, which is why the stand height
@@ -41,7 +44,7 @@ CHECK all(s["sit"] == "landed" for s in surf)
 # pitch's 0.1 band is the tolerance, not slop: a deck is a tangent plane at its authored
 # middle, so a hull stood 800 m along it leans 0.076 deg off local gravity by construction.
 CHECK all(abs(s["pitch"] - 90.0) < 0.1 for s in surf)
-CHECK all(abs(s["alt_agl"] - 6.12898) < 0.02 for s in surf)
+CHECK all(abs(s["alt_agl"] - 6.10423) < 0.02 for s in surf)
 CHECK all(abs(s["lat"] - -0.9167) < 1e-3 for s in surf)
 CHECK all(abs(s["lon"] - 268.9082) < 1e-3 for s in surf)
 FORBID error:
@@ -49,7 +52,7 @@ FORBID FAILED
 # MUTATION (measured, one code edit): drop the has_gear half of the gate -- back to
 # `if(site->isRunway() || site->air)` -- and this rig is flat again. Two of the six
 # CHECKs go red: pitch reads -0.0002 deg every row (level, as the site authored it),
-# and alt_agl drops by the bell's ~1.9 m of stand height below 6.129 -- a hull lying
+# and alt_agl drops by the bell's ~1.9 m of stand height below 6.104 -- a hull lying
 # on a strip is that much lower than one standing on its bell. sit="landed" and lat/lon stay green: the game thinks
 # everything is fine and the player watches a rocket on the ground that no law is
 # trying to move. roll is where the damage shows -- 0.17, 2.47, 10.29, 14.21 deg across

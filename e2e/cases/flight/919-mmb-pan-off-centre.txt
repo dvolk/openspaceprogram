@@ -3,6 +3,14 @@
 # Drag rate = 519.6 px/rad. Gesture sequence: park; drag +200,+100 px; drag +2000,+2400 (clamps);
 # RMB orbit +200 px (pure yaw); tap (0-duration MMB recenters); drag again. Pins: pan/aim values,
 # frame-edge clamping, yaw unchanged during pan, roll stays 0, tap recenters then drag works.
+# Two rules, because --cam-log rows land on a ~0.25 s grid whose PHASE moves with boot cost and
+# box load (gaps measured up to 0.35 s): no window bound sits ON a scripted gesture edge
+# (1.00/1.20/1.80/2.00/2.60/3.00/3.60/4.00/4.50 s), and every window is wider than the largest gap
+# so it cannot come up empty -- an empty window makes all() vacuously true and the harness only
+# prints a #note (#653), which is why the row-count CHECK below exists rather than trusting it.
+# Green in the 125-case suite at 54e821a9, red at 791992d4 once the boot's cost moved the phase:
+# rows landed at 1.200, 3.000, 4.033 and 4.550, each already carrying the gesture its edge opens.
+# No camera behaviour moved; the bed was sampling across the edges it meant to bracket.
 NAME mmb-pan-off-centre
 CLAIM An MMB drag pans the camera's aim without moving the camera: the focus sits off-centre at the cursor's rate, stops on the frame edge, holds that place in frame across an orbit, and a tap recentres it.
 KIND invariant
@@ -15,20 +23,22 @@ ARGS --sim-mouse 4000,0,3300,3000,MMB
 ARGS --sim-mouse 4500,600,3500,3100,MMB
 EXPECT [camlog]
 CHECK all(r["mode"] == "orbit" and r["pan"] is not None and r["aim"] is not None for r in cam)
-CHECK all(abs(r["pan"][0]) < 1e-9 and abs(r["pan"][1]) < 1e-9 and abs(r["aim"][0]) < 0.1 for r in cam if r["t"] < 1.25)
+CHECK all(abs(r["pan"][0]) < 1e-9 and abs(r["pan"][1]) < 1e-9 and abs(r["aim"][0]) < 0.1 for r in cam if r["t"] < 0.90)
 CHECK all(r["mmb"] == 1 for r in cam if 1.35 < r["t"] < 1.75)
-CHECK all(abs(r["pan"][0] - 0.384900) < 1e-4 and abs(r["pan"][1] - 0.192450) < 1e-4 for r in cam if 1.35 < r["t"] < 2.00)
-CHECK all(abs(r["aim"][0] - 22.4) < 0.2 and abs(r["aim"][1] + 11.0) < 0.2 for r in cam if 1.35 < r["t"] < 2.00)
+CHECK all(abs(r["pan"][0] - 0.384900) < 1e-4 and abs(r["pan"][1] - 0.192450) < 1e-4 for r in cam if 1.30 < r["t"] < 1.90)
+CHECK all(abs(r["aim"][0] - 22.4) < 0.2 and abs(r["aim"][1] + 11.0) < 0.2 for r in cam if 1.30 < r["t"] < 1.90)
 # Overreach lands on corner: pan_x = 0.5880 = atan(tan(37.6) * cos 30), pan_y = 0.5236 = fov/2.
-CHECK all(abs(r["pan"][1] - 0.523599) < 1e-4 and abs(r["pan"][0] - 0.588003) < 1e-4 for r in cam if 2.15 < r["t"] < 4.05)
-CHECK all(abs(r["aim"][0] - 37.6) < 0.2 and abs(r["aim"][1] + 30.0) < 0.2 for r in cam if 2.15 < r["t"] < 4.05)
+CHECK all(abs(r["pan"][1] - 0.523599) < 1e-4 and abs(r["pan"][0] - 0.588003) < 1e-4 for r in cam if 2.70 < r["t"] < 3.95)
+CHECK all(abs(r["aim"][0] - 37.6) < 0.2 and abs(r["aim"][1] + 30.0) < 0.2 for r in cam if 2.70 < r["t"] < 3.95)
 # Never past frame edge (37.7, 30.1 tolerance). Bug had aim_x reading 41.6.
 CHECK all(abs(r["aim"][0]) <= 37.7 and abs(r["aim"][1]) <= 30.1 for r in cam)
-CHECK all(abs(r["yaw"]) < 1e-9 and abs(r["pitch"]) < 1e-9 and abs(r["dist"] - 10.0) < 1e-6 for r in cam if r["t"] < 3.00)
-CHECK max(r["camh"] for r in cam if r["t"] < 3.0) - min(r["camh"] for r in cam if r["t"] < 3.0) < 1e-3
-CHECK max(abs(a["fwd"][0] - b["fwd"][0]) + abs(a["fwd"][1] - b["fwd"][1]) + abs(a["fwd"][2] - b["fwd"][2]) for a in cam if a["t"] < 1.25 for b in cam if 2.15 < b["t"] < 3.00) > 0.5
-CHECK any(abs(r["yaw"] + 1.0) < 1e-4 and r["mmb"] == 0 for r in cam if 3.20 < r["t"] < 4.05)
-CHECK all(abs(r["pan"][0]) < 1e-9 and abs(r["pan"][1]) < 1e-9 and abs(r["aim"][0]) < 0.1 for r in cam if 4.25 < r["t"] < 4.55)
-CHECK all(abs(r["pan"][0] - 0.384900) < 1e-4 and abs(r["pan"][1] - 0.192450) < 1e-4 for r in cam if 4.75 < r["t"] < 5.05)
+CHECK all(abs(r["yaw"]) < 1e-9 and abs(r["pitch"]) < 1e-9 and abs(r["dist"] - 10.0) < 1e-6 for r in cam if r["t"] < 2.60)
+CHECK max(r["camh"] for r in cam if r["t"] < 2.60) - min(r["camh"] for r in cam if r["t"] < 2.60) < 1e-3
+CHECK max(abs(a["fwd"][0] - b["fwd"][0]) + abs(a["fwd"][1] - b["fwd"][1]) + abs(a["fwd"][2] - b["fwd"][2]) for a in cam if a["t"] < 0.90 for b in cam if 2.70 < b["t"] < 3.60) > 0.5
+CHECK any(abs(r["yaw"] + 1.0) < 1e-4 and r["mmb"] == 0 for r in cam if 3.10 < r["t"] < 3.90)
+CHECK all(abs(r["pan"][0]) < 1e-9 and abs(r["pan"][1]) < 1e-9 and abs(r["aim"][0]) < 0.1 for r in cam if 4.05 < r["t"] < 4.45)
+CHECK all(abs(r["pan"][0] - 0.384900) < 1e-4 and abs(r["pan"][1] - 0.192450) < 1e-4 for r in cam if 4.65 < r["t"] < 5.60)
+# Each window above must actually hold a row, or its all() passes on nothing.
+CHECK all(len([r for r in cam if lo < r["t"] < hi]) >= 1 for lo, hi in [(0.0, 0.90), (1.35, 1.75), (1.30, 1.90), (2.70, 3.95), (3.10, 3.90), (4.05, 4.45), (4.65, 5.60)])
 CHECK all(abs(r["roll"]) < 0.5 for r in cam if r["roll"] is not None)
 FORBID error:

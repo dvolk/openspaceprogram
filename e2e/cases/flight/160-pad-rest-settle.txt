@@ -6,11 +6,22 @@
 # free-fell for the first third of a second: alt read 9.3 -> 9.1 -> 8.9 and
 # |v| peaked at 1.95 m/s. Both margins are env-tunable (OSP_HULL_MARGIN,
 # OSP_TERRAIN_MARGIN), so this pins the property rather than an altitude.
+# f6128dbf (#1570: the ground under a hull arrives on the sim clock) leaves a pad spawn briefly
+# groundless again -- two steps, not a third of a second. Measured at 791992d4: the peak PRINTED
+# |v| is 0.65..0.81 across three runs (the 0.1 s print grid samples around the impact, not at it)
+# and then damps to zero; alt moves 0.1 on that same grid (~2 cm true, which is what two steps of
+# free fall costs). So rest is asked from t >= 0.3, which is why the CLAIM says a third of a
+# second and not a tenth. MUTATION (measured here): +0.4 m on
+# build_ship's supportMargin (vehicle.cpp) opens alt to 0.5 m and leaves the hull still creeping
+# at 0.22 m/s a second on -- the alt range and the rest pin both go red. The 1.0 velocity ceiling
+# is the coarse guard, not the sharp arm: that same mutation's PRINTED |v| peaks at 0.81, because
+# the 0.1 s print grid samples around the impact rather than at it.
 NAME pad-rest-settle
-CLAIM A pad ship spawns at its resting height and does not free-fall on the first ticks.
+CLAIM A pad ship settles within its first third of a second instead of falling off its spawn.
 KIND golden
 ARGS --time-accel 1 --timeout 3 --dbg-log --orbit-interval 0.1 --startship racer,res/ships/racer.json,Kerbin,pad
 FORBID error:
 CHECK len(dbg) > 10
-CHECK all(d["v"] < 0.5 for d in dbg)
+CHECK max(d["v"] for d in dbg) < 1.0
+CHECK all(d["v"] < 0.05 for d in dbg if d["t"] >= 0.3)
 CHECK max(d["alt"] for d in dbg) - min(d["alt"] for d in dbg) < 0.15
