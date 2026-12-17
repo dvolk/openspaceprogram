@@ -73,6 +73,9 @@ struct GameArgs {
        height signal, at full detail and as each depth of a ladder bakes it, for
        utils/terrain_audit.py to spectra. */
     std::string terrain_transect;
+    /* --ground-colour BODY,LON,LAT[,ASL], repeatable: one point's painted colour and the
+       two ramps that made it (#1633). */
+    std::vector<std::string> ground_colour;
     std::string autopilot;  // engage a slew mode at startup
     /* Fly the active ship to a circular orbit: "ALT[,INC]", metres and degrees.
        The ascent autopilot -- aim, throttle and cutoff through the same command
@@ -357,7 +360,7 @@ struct GameArgs {
     // Debug: depth [m] over which a Flat sea lightens toward the shore (#1584).
     // -1 = as authored, which is off.
     float terrain_sea_shelf = -1.0f;
-    std::vector<double> terrain_pal_lat;   // WEIGHT [ALT], #1599
+    std::vector<double> terrain_pal_lat;   // WEIGHT [ALT [POLAR_ALT]], #1599 #1633
     // Debug: W in [0..1] -- the share of every land colour's chroma mixed toward that
     // colour's own grey (#1623). -1 = as shipped, which is 0.5.
     float terrain_colour_wash = -1.0f;

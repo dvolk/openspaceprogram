@@ -366,6 +366,7 @@
         ],
         "palette_lat_w": 0.8,
         "palette_lat_alt": 1500.0,
+        "palette_lat_alt_polar": 8000.0,
         "atmosphere": {
           "color": [
             0.3,

@@ -1743,7 +1743,8 @@ static void check_lat_ramp_fixture() {
     for(nlohmann::json &fb : fix["bodies"]) {
         const std::string name = fb.value("name", std::string());
         nlohmann::json stripped = fb;
-        for(const char *key : {"palette_lat", "palette_lat_w", "palette_lat_alt"}) {
+        for(const char *key : {"palette_lat", "palette_lat_w", "palette_lat_alt",
+                                "palette_lat_alt_polar"}) {
             if(name == "Kerbin" && stripped["surface"].contains(key)) {
                 ramp_on_kerbin = true;
             }
@@ -1806,6 +1807,33 @@ static void check_shipped_climate_bands() {
                           e->surface) != Biome::Desert,
           "KSC at |lat| 28.57 stays out of the desert belt: widening the tan over the launch pad "
           "would move its word and its science key, and that has to be a decision");
+}
+
+/* Every law above can hold with the ice sheets green again, because the fade line is
+   data: bill the shipped numbers -- the rise is authored, a 3 km polar upland still
+   takes the ramp, a 5 km tropical peak does not (#1633). Colour needs a root build. */
+static void check_shipped_ice_colour() {
+    System sys;
+    if(!load_shipped("res/systems/solar_system.json", sys)) { return; }
+    const TerrainBody *e = find_body(sys, "Earth");
+    if(e == nullptr) { g_failures++; return; }   // the band walk above names it
+    const Surface &s = e->surface;
+    const double kDeg = std::numbers::pi_v<double> / 180.0;
+    const double cl = std::cos(73.0 * kDeg);
+    const glm::vec3 pol((float)(cl * std::cos(-42.0 * kDeg)), (float)std::sin(73.0 * kDeg),
+                        (float)(-cl * std::sin(-42.0 * kDeg)));
+    CHECK(s.palette_lat_alt_polar > s.palette_lat_alt,
+          "Earth authors a fade line that climbs toward the pole, not a flat one");
+    CHECK(paletteLatWeight(s, std::fabs(pol.y), 3000.0f) > 0.4f,
+          "the latitude colour still paints a 3 km ice sheet at |lat| 73");
+    const glm::vec3 promised = paletteAt(s.palette_lat, std::fabs(pol.y));
+    CHECK(promised.b > 0.45f && promised.g - promised.b < 0.08f,
+          "and what that ramp promises at |lat| 73 is pale grey, not grass (0.62,0.64,0.62)");
+    const double c2 = std::cos(27.9 * kDeg);
+    const glm::vec3 peak((float)(c2 * std::cos(86.9 * kDeg)), (float)std::sin(27.9 * kDeg),
+                         (float)(-c2 * std::sin(86.9 * kDeg)));
+    CHECK(paletteLatWeight(s, std::fabs(peak.y), 5000.0f) == 0.0f,
+          "the rise stops short of a 5 km tropical peak, which stays the height ramp's");
 }
 
 /* The BODY-level claims: its name, its type, the height model's octave count, the sea
@@ -2168,6 +2196,20 @@ static void check_body_claims() {
                        bv["surface"]["palette_lat"] = lat_stops;
                        bv["surface"]["palette_lat_alt"] = -5.0;
                    }), "needs a finite altitude [m ASL]");
+    /* A rise needs a line to raise, and a line needs stops. Either way the number is a
+       knob pointed at nothing, which is where #1633's fix would hide in a body file. */
+    expect_refuses("pal_lat_polar_negative", bpatched("Kerbin", [&](nlohmann::json &bv) {
+                       bv["surface"]["palette_lat"] = lat_stops;
+                       bv["surface"]["palette_lat_alt"] = 900.0;
+                       bv["surface"]["palette_lat_alt_polar"] = -5.0;
+                   }), "needs a finite altitude [m ASL]");
+    expect_refuses("pal_lat_polar_no_line", bpatched("Kerbin", [&](nlohmann::json &bv) {
+                       bv["surface"]["palette_lat"] = lat_stops;
+                       bv["surface"]["palette_lat_alt_polar"] = 4000.0;
+                   }), "left at none (#1633)");
+    expect_refuses("pal_lat_polar_no_stops", bpatched("Kerbin", [&](nlohmann::json &bv) {
+                       bv["surface"]["palette_lat_alt_polar"] = 4000.0;
+                   }), "no \"surface.palette_lat\" stops to blend");
     expect_refuses("pal_lat_on_bands", bpatched("Jool", [&](nlohmann::json &bv) {
                        bv["surface"]["palette_lat"] = lat_stops;
                    }), "on a banded world");
@@ -2181,6 +2223,7 @@ static void check_body_claims() {
                     bv["surface"]["palette_lat"] = lat_stops;
                     bv["surface"]["palette_lat_w"] = 0.4;
                     bv["surface"]["palette_lat_alt"] = 900.0;
+                    bv["surface"]["palette_lat_alt_polar"] = 3000.0;
                 });
         }
         try {
@@ -2197,7 +2240,8 @@ static void check_body_claims() {
             }
             const Surface &sfc = kerbin->surface;
             if(sfc.palette_lat.size() != 2 || sfc.palette_lat_w != 0.4f
-               || sfc.palette_lat_alt != 900.0f || palette_lat_bodies != 0) {
+               || sfc.palette_lat_alt != 900.0f
+               || sfc.palette_lat_alt_polar != 3000.0f || palette_lat_bodies != 0) {
                 printf("  pal_lat_authored: loaded, but the ramp did not land as"
                        " authored (stops=%zu w=%g alt=%g billed=%d)\n",
                        sfc.palette_lat.size(), sfc.palette_lat_w, sfc.palette_lat_alt,
@@ -2206,6 +2250,7 @@ static void check_body_claims() {
             }
             terrain_palette_lat_w = 0.9f;
             terrain_palette_lat_alt = 1500.0f;
+            terrain_palette_lat_alt_polar = 6000.0f;
             const System dialed = load_system(ok.c_str(), nullptr, nullptr);
             for(TerrainBody *b : dialed.bodies) {
                 if(b->name != "Kerbin") { continue; }
@@ -2213,6 +2258,7 @@ static void check_body_claims() {
             }
             if(kerbin->surface.palette_lat_w != 0.9f
                || kerbin->surface.palette_lat_alt != 1500.0f
+               || kerbin->surface.palette_lat_alt_polar != 6000.0f
                || palette_lat_bodies != 1) {
                 printf("  pal_lat_cli_override: the dial did not replace the authored"
                        " pair (w=%g alt=%g billed=%d)\n",
@@ -2225,6 +2271,7 @@ static void check_body_claims() {
             g_failures++;
         }
         terrain_palette_lat_w = terrain_palette_lat_alt = -1.0f;
+        terrain_palette_lat_alt_polar = -1.0f;
     }
     /* #1602: an authored site's floor is data, so the dead combinations refuse the
        boot: a floor standing on cores that do not exist, and a negative one. */
@@ -3402,6 +3449,7 @@ int main() {
     check_fixture_air();
     check_lat_ramp_fixture();
     check_shipped_climate_bands();
+    check_shipped_ice_colour();
     if(g_failures) {
         printf("test_scenarios: %d FAILED\n", g_failures);
         return 1;

@@ -578,3 +578,101 @@ void logTerrainMesh(const TerrainBody *b, double t, double cam_r, double deep_of
     }
     fflush(stdout);
 }
+
+/* --ground-colour BODY,LON,LAT[,ASL]: one point's colour split into the height ramp, the
+   latitude ramp and the weight between them. The palette law had no pixel witness --
+   --look-hist bins luma, not tan from green -- which is how #1633 survived a palette. */
+int runGroundColour(System &sys, const std::vector<std::string> &specs) {
+    printf("[gcol] v1 rgb = r,g,b in [0,1]. `ground` reads the terrain's own height,"
+           " `forced` paints at the ASL given. latk = |sin lat|, the key both ramps"
+           " share; latw = latitude ramp's blend weight; fade = m ASL where latw hits"
+           " zero AT THIS LATITUDE (0 = no fade line); tt = height-palette key after the"
+           " colour jitter; `sea` = the Flat-sea colour repainted it.\n");
+    std::string told;   // the ramp summary is per body, and specs usually share one
+    constexpr double kRad = std::numbers::pi / 180.0;
+    for(const std::string &spec : specs) {
+        std::vector<std::string> part;
+        for(size_t from = 0;;) {
+            const size_t at = spec.find(',', from);
+            part.push_back(spec.substr(from, at == std::string::npos ? at : at - from));
+            if(at == std::string::npos) { break; }
+            from = at + 1;
+        }
+        if(part.size() < 3 || part.size() > 4) {
+            printf("[gcol] want BODY,LON,LAT[,ASL]: '%s'\n", spec.c_str());
+            return 1;
+        }
+        auto num = [](const std::string &txt, double *out) {
+            char *end = nullptr;
+            const double v = std::strtod(txt.c_str(), &end);
+            if(end == txt.c_str() || *end != '\0' || !std::isfinite(v)) { return false; }
+            *out = v;
+            return true;
+        };
+        double lon = 0.0, lat = 0.0, asl = 0.0;
+        if(!num(part[1], &lon) || !num(part[2], &lat)
+           || (part.size() == 4 && !num(part[3], &asl))) {
+            printf("[gcol] lon, lat and ASL want numbers: '%s'\n", spec.c_str());
+            return 1;
+        }
+        if(!(std::fabs(lat) <= 90.0)) {
+            printf("[gcol] lat %g: outside +-90\n", lat);
+            return 1;
+        }
+        /* One number for the echo and one for the trig, like every other angle here. */
+        lon = wrapLonDeg(lon);
+        lat = wrapSignedDeg(lat);
+        TerrainBody *b = nullptr;
+        for(TerrainBody *c : sys.bodies) {
+            if(c->name == part[0]) { b = c; break; }
+        }
+        if(b == nullptr) {
+            printf("[gcol] no body '%s' in this system. Bodies:\n", part[0].c_str());
+            for(TerrainBody *c : sys.bodies) { printf("  %s\n", c->name.c_str()); }
+            return 1;
+        }
+        const TerrainParams &tp = b->params();
+        const Surface &s = tp.surface;
+        const glm::vec3 d = equirectDir((float)(lon * kRad), (float)(lat * kRad));
+        const float latk = std::clamp(std::fabs(d.y), 0.0f, 1.0f);
+        if(told != b->name) {
+            told = b->name;
+            printf("[gcol] %s latitude ramp w %.2f fade %.0f polar %.0f stops",
+                   b->name.c_str(), s.palette_lat_w, s.palette_lat_alt,
+                   s.palette_lat_alt_polar);
+            for(const PaletteStop &st : s.palette_lat) {
+                printf(" %.2f=%.2f,%.2f,%.2f", st.t, st.color.r, st.color.g, st.color.b);
+            }
+            printf("\n");
+        }
+        const double datum = tp.seaLevelRadius();
+        const bool forced = part.size() == 4;
+        double height;
+        if(forced) { height = datum + asl; }
+        else { height = terrainHeight(d, tp); asl = height - datum; }
+        if(s.bands) {
+            const glm::vec3 c = terrainSurfaceColorH(d, tp, height);
+            printf("[gcol] %s lon %.4g lat %.4g asl %.1f %s painted %.3f,%.3f,%.3f"
+                   " banded giant, no height or latitude ramp\n",
+                   b->name.c_str(), lon, lat, asl, forced ? "forced" : "ground",
+                   c.r, c.g, c.b);
+            continue;
+        }
+        ColourTrace tr;
+        const glm::vec3 painted = terrainSurfaceColorH(d, tp, height, -1.0f, &tr);
+        float fade = 0.0f;
+        const bool ramped = paletteLatWeight(s, latk, 0.0f) > 0.0f;
+        if(ramped) { paletteLatWeight(s, latk, (float)asl, &fade); }
+        char latbuf[40];
+        snprintf(latbuf, sizeof latbuf, "%.3f,%.3f,%.3f", tr.lat_color.r, tr.lat_color.g,
+                 tr.lat_color.b);
+        printf("[gcol] %s lon %.4g lat %.4g asl %.1f %s latk %.3f painted %.3f,%.3f,%.3f"
+               " height %.3f,%.3f,%.3f lat %s latw %.3f fade %.4g tt %.3f biome %s%s\n",
+               b->name.c_str(), lon, lat, asl, forced ? "forced" : "ground", latk,
+               painted.r, painted.g, painted.b,
+               tr.height_color.r, tr.height_color.g, tr.height_color.b,
+               ramped ? latbuf : "-", tr.lat_w, fade, tr.tt,
+               biomeName(biomeFromAltitude(asl, latk, s)), tr.sea ? " sea" : "");
+    }
+    return 0;
+}

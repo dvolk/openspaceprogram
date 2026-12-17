@@ -646,6 +646,9 @@ int main(int argc, char **argv)
         if(args.terrain_pal_lat.size() > 1) {
             terrain_palette_lat_alt = (float)args.terrain_pal_lat[1];
         }
+        if(args.terrain_pal_lat.size() > 2) {
+            terrain_palette_lat_alt_polar = (float)args.terrain_pal_lat[2];
+        }
     }
     /* A NaN GLINT reaches the shader as a NaN multiplier, and every water pixel
        reads NaN: the same trap --terrain-rough had, and the same finite gate. */
@@ -1213,6 +1216,9 @@ int main(int argc, char **argv)
         }
         if(!args.terrain_transect.empty()) {
             return runTerrainTransect(sys, args.terrain_transect);
+        }
+        if(!args.ground_colour.empty()) {
+            return runGroundColour(sys, args.ground_colour);
         }
         /* --autopilot: engage a slew mode (test hook for the Autopilot toggles).
            Engages through Command, the same door a click or Z/B uses, so it gets

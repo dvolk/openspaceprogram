@@ -212,7 +212,7 @@ static const char *const kSurfaceKeys[]
         "relief_rough_ref",
         "relief_rough_floor", "relief_rough_cap",
         "heightmap", "palette", "palette_lat", "palette_lat_w",
-        "palette_lat_alt",
+        "palette_lat_alt", "palette_lat_alt_polar",
         "sea_level", "sea_color", "sea_shelf_depth",
         "sea_glint", "sea_waves", "ocean", "bands",
         "band_count", "temperature", "temperature_src", "albedo", "albedo_src",
@@ -1161,10 +1161,22 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                 }
                 s.palette_lat_alt = (float)sv["palette_lat_alt"].get<double>();
             }
+            if(sv.contains("palette_lat_alt_polar")) {
+                if(!sv["palette_lat_alt_polar"].is_number()
+                   || !std::isfinite(sv["palette_lat_alt_polar"].get<double>())
+                   || !(sv["palette_lat_alt_polar"].get<double>() >= 0.0)) {
+                    throw std::runtime_error("system: '" + body->name
+                                             + "': \"surface.palette_lat_alt_polar\" needs a"
+                                               " finite altitude [m ASL], 0 = flat");
+                }
+                s.palette_lat_alt_polar = (float)sv["palette_lat_alt_polar"].get<double>();
+            }
             /* Weight or fade without stops is a knob pointed at nothing: the colour path
                asks the stops first, so it silently changes nothing. Refused like the sea
-               shelf refuses its own dead combinations (#1584). */
-            if((s.palette_lat_w > 0.0f || s.palette_lat_alt > 0.0f)
+               shelf refuses its own dead combinations (#1584). A polar fade line is the
+               same kind of knob: it bends a line that a zero palette_lat_alt never drew. */
+            if((s.palette_lat_w > 0.0f || s.palette_lat_alt > 0.0f
+                || s.palette_lat_alt_polar > 0.0f)
                && s.palette_lat.empty()) {
                 throw std::runtime_error("system: '" + body->name
                                          + "': \"surface.palette_lat_w\" and"
@@ -1172,17 +1184,25 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                                            " \"surface.palette_lat\" stops to blend"
                                            " (#1599)");
             }
+            if(s.palette_lat_alt_polar > 0.0f && s.palette_lat_alt <= 0.0f) {
+                throw std::runtime_error("system: '" + body->name
+                                         + "': \"surface.palette_lat_alt_polar\" raises a fade"
+                                           " line that \"palette_lat_alt\" left at none (#1633)");
+            }
             // --terrain-pal-lat lands at load, like every other terrain dial.
             if(terrain_palette_lat_w >= 0.0f && !s.palette_lat.empty()) {
                 s.palette_lat_w = terrain_palette_lat_w;
                 if(terrain_palette_lat_alt >= 0.0f) {
                     s.palette_lat_alt = terrain_palette_lat_alt;
                 }
+                if(terrain_palette_lat_alt_polar >= 0.0f) {
+                    s.palette_lat_alt_polar = terrain_palette_lat_alt_polar;
+                }
                 palette_lat_bodies++;
                 printf("[terrain] %s: latitude ramp over %d stops, weight %.2f,"
-                       " height ramp above %.0f m ASL\n",
+                       " height ramp above %.0f m ASL, %.0f at the pole\n",
                        body->name.c_str(), (int)s.palette_lat.size(),
-                       s.palette_lat_w, s.palette_lat_alt);
+                       s.palette_lat_w, s.palette_lat_alt, s.palette_lat_alt_polar);
             }
             // Optional authored macro relief (terragen.h Heightmap): a missing
             // or bad file is a data bug, not a silent fallback.

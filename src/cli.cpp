@@ -1075,6 +1075,11 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                  "judgements -- utils/terrain_audit.py reads the rows. Not what a "
                  "camera builds: that is --terrain-log");
 
+    app.add_option("--ground-colour", args.ground_colour,
+                   "Paint one point and say which law coloured it: BODY,LON,LAT[,ASL]."
+                   " Rows split the colour into the height ramp, the latitude ramp and"
+                   " the weight between them, plus the biome word. Repeatable.");
+
     app.add_option("--terrain-transect", args.terrain_transect,
                    "Walk one body's height signal along great circles and leave: "
                    "NAME[,CIRCLES=4][,SAMPLES=16384][,oct=N|amp=m|freq=f|pers=p|"
@@ -1644,11 +1649,12 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                    "Debug: WEIGHT [0..1] of a body's authored surface.palette_lat"
                    " ramp, keyed on |sin(latitude)| and blended over the height"
                    " colour, plus an optional ALT [m ASL] above which the height ramp"
-                   " rules again (#1599). Earth's land sits 58% inside one"
+                   " rules again and an optional POLAR_ALT, that line at |lat| 90"
+                   " (#1599, #1633). Earth's land sits 58% inside one"
                    " height-palette span, so height alone paints most of it one"
                    " colour, and the latitude is free on a mapped body. 0 = height"
                    " only (as shipped). A body with no authored ramp refuses to load.")
-        ->expected(1, 2);
+        ->expected(1, 3);
 
     app.add_option("--terrain-colour-wash", args.terrain_colour_wash,
                    "Debug: W [0..1] -- the share of every land colour that"

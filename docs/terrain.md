@@ -130,7 +130,11 @@ and paints water with a shell (section 6).
 
 **Colour** (`terrainSurfaceColorH`): palette stops (authored, or a type-based
 `colour_func` default) sampled at `(height + jitter)` vs sea level over
-`max_height`; Flat-sea bodies paint `sea_color` at FULL-detail height while the
+`max_height`, then a second ramp `surface.palette_lat` keyed on `latk = |sin(lat)|`
+blended over that with weight `palette_lat_w`, faded to none by `palette_lat_alt`
+metres ASL — a line that rises to `surface.palette_lat_alt_polar` at |lat| 90, since a
+flat one ends below an ice sheet and paints it the height ramp's green (#1633). Flat-
+sea bodies paint `sea_color` at FULL-detail height while the
 clamp runs at band-limited height (#193 — a coarse patch otherwise gets an
 inland palette on a sea-level plain). The `H` spelling's `height` argument MUST
 be what `terrainHeight(p, t)` answers: the sea test and the palette both key on
@@ -139,7 +143,8 @@ it (#841).
 **Biomes** (`biomeFromAltitude(asl, latk, surface)`): Ocean by asl; then `polar`, `mountains`,
 `desert`, `midlands`, `lowlands` — the height buckets cut at the measured percentiles
 `biome_mid_m` / `biome_high_m` (p75/p95 of the land a root build walked) and the two climate words
-read off the body's own latitude colour ramp, which a body without one never says (#1607). Stars
+read off the body's own latitude colour ramp at FULL weight — not the painter's height-faded
+blend, which is what made a named-but-green ice sheet possible (#1607, #1633). Stars
 and banded giants answer `None`. Classify only a `ready` body (#54).
 
 ## 4 · The patch tree and LOD (GeoPatch)

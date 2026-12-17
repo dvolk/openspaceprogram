@@ -3,6 +3,7 @@
 #pragma once
 
 #include <string>
+#include <vector>
 
 struct System;
 struct TerrainBody;
@@ -18,3 +19,7 @@ void logTerrainMesh(const TerrainBody *b, double t, double cam_r, double deep_of
    Full detail and as each depth of a ladder bakes it, so the gap between them is a
    measurement rather than an impression. */
 int runTerrainTransect(System &sys, const std::string &spec);
+
+/* BODY,LON,LAT[,ASL] -- the colour the painter puts on one point, split into the height
+   ramp, the latitude ramp and the weight between them. Facts, not judgements. */
+int runGroundColour(System &sys, const std::vector<std::string> &specs);

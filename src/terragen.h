@@ -525,12 +525,13 @@ struct Surface {
     };
     HubCamView hub_camera;
     std::vector<PaletteStop> palette;  // empty => type-based default palette
-    /* A second ramp keyed on |sin(latitude)|, blended over the height colour and
-       faded out by `palette_lat_alt` metres so rock and snow stay the height ramp's.
-       Latitude is free on a mapped body: the map already lives in it (#1599). */
+    /* A second ramp keyed on |sin(latitude)|, blended over the height colour and faded
+       out by `palette_lat_alt` m ASL -- a line that rises to `palette_lat_alt_polar` at
+       the pole so an ice sheet keeps its colour (#1599, #1633). */
     std::vector<PaletteStop> palette_lat;
     float palette_lat_w = 0.0f;      // [0,1] share from latitude; 0 = height only
     float palette_lat_alt = 0.0f;    // [m ASL] the height ramp rules above this
+    float palette_lat_alt_polar = 0.0f;   // [m ASL] that line at |lat| 90; 0 = flat
     /* The share of this body's colour that washes toward that colour's own grey, on
        BOTH colour paths -- palette land and banded giants (#1623). Not authored:
        --terrain-colour-wash resolves onto it at load, like every other dial. */
@@ -805,11 +806,12 @@ inline int terrain_micro_landed = 0;
 inline int terrain_residual_landed = 0;
 inline int shelf_tint_bodies = 0;
 
-/* --terrain-pal-lat WEIGHT [ALT]: how much of the land colour comes from the body's
-   latitude ramp, and above what altitude [m ASL] the height ramp rules again. <0 =
-   dial not given. Resolved onto the body at load, like every other terrain dial. */
+/* --terrain-pal-lat WEIGHT [ALT] [POLAR_ALT]: the latitude ramp's share, the altitude
+   [m ASL] where the height ramp rules again, and where that line stands at |lat| 90.
+   <0 = dial not given. Resolved onto the body at load, like every terrain dial. */
 inline float terrain_palette_lat_w = -1.0f;
 inline float terrain_palette_lat_alt = -1.0f;
+inline float terrain_palette_lat_alt_polar = -1.0f;
 inline int palette_lat_bodies = 0;  // bodies whose ramp the dial reached
 
 /* --terrain-colour-wash: overrides every body's Surface::colour_wash. <0 = dial not
@@ -1047,13 +1049,38 @@ inline glm::vec3 colourWash(const COLOUR &c, float W) {
          + (2.0f * W) * glm::vec3(brightness, brightness, brightness);
 }
 
+/* How much of the latitude ramp paints this ground: the authored weight at the sea, none
+   at the fade line, which rises with |lat| because a flat one put Earth's 2-4 km ice
+   sheets under the height ramp and painted them green (#1633). latk^2 keeps it temperate. */
+inline float paletteLatWeight(const Surface &s, float latk, float asl,
+                              float *fade_top = nullptr) {
+    if(s.palette_lat.empty() || s.palette_lat_w <= 0.0f) { return 0.0f; }
+    if(s.palette_lat_alt <= 0.0f) { return s.palette_lat_w; }   // no fade line: always blends
+    const float top = s.palette_lat_alt_polar > 0.0f
+        ? s.palette_lat_alt + (s.palette_lat_alt_polar - s.palette_lat_alt) * latk * latk
+        : s.palette_lat_alt;
+    if(fade_top) { *fade_top = top; }
+    return s.palette_lat_w * (1.0f - std::clamp(asl / top, 0.0f, 1.0f));
+}
+
+/* --ground-colour reads which law painted a point. An out-param rather than a second
+   copy of the arithmetic, so the probe cannot drift from the law it inspects (#1633). */
+struct ColourTrace {
+    float tt = -1.0f;        // [0,1] the height palette key; -1 = no authored palette
+    float lat_w = 0.0f;      // latitude ramp's blend weight here
+    glm::vec3 height_color{};  // before the latitude blend
+    glm::vec3 lat_color{};     // what the latitude ramp would say
+    bool sea = false;        // the Flat-sea override repainted it
+};
+
 /* The surface color at a unit direction in the body's rotating frame: the exact
    per-vertex color the grid bakes. Height is FULL detail even on coarse grids (a
    fade would shift palette bands between LOD depths); only the color JITTER is
    band-limited. The H spelling's `height` MUST be what terrainHeight(p, t)
    answers -- the sea test and the palette both key on it (#841). */
 inline glm::vec3 terrainSurfaceColorH(const glm::vec3& p, const TerrainParams& t,
-                                      double height, float jitter_scale = -1.0f) {
+                                      double height, float jitter_scale = -1.0f,
+                                      ColourTrace *trace = nullptr) {
     const Surface &s = t.surface;
     if (s.bands) {
         return colourWash(s.BandColor(p), s.colour_wash);
@@ -1068,13 +1095,14 @@ inline glm::vec3 terrainSurfaceColorH(const glm::vec3& p, const TerrainParams& t
     const float h = (float)height + jitter;
 
     COLOUR c;
+    float tt = -1.0f;
     if (s.palette.empty()) {
         // no palette: the type-based default from load_system
         assert(t.colour_func != nullptr);
         c = (*t.colour_func)(h, t.radius - 1, t.radius + 3000);
     } else {
         const float sea_r = (float)t.seaLevelRadius();
-        const float tt = (h - sea_r) / s.max_height;
+        tt = (h - sea_r) / s.max_height;
         c = s.PaletteColor(tt);
     }
 
@@ -1084,16 +1112,18 @@ inline glm::vec3 terrainSurfaceColorH(const glm::vec3& p, const TerrainParams& t
     /* Height says snow or rock; latitude says desert, steppe, forest, tundra. On a
        body whose map is geographic, latitude is free (same frame as the texels), so
        the low country -- where the height ramp has nothing to say -- gets a colour. */
+    if (trace) { trace->tt = tt; trace->height_color = color; }
     if (!s.palette_lat.empty() && s.palette_lat_w > 0.0f) {
-        float w = s.palette_lat_w;
-        if (s.palette_lat_alt > 0.0f) {
-            w *= 1.0f - std::clamp(((float)height - (float)t.seaLevelRadius())
-                                       / s.palette_lat_alt, 0.0f, 1.0f);
-        }
         // |sin(geographic latitude)| == |unit y|, the key BandColor uses, so there is
         // no asin() for the sea to pay and then throw away.
         const float latk = std::clamp(std::fabs(p.y), 0.0f, 1.0f);
-        color = glm::mix(color, paletteAt(s.palette_lat, latk), w);
+        const float w = paletteLatWeight(s, latk,
+                                         (float)height - (float)t.seaLevelRadius());
+        if (w > 0.0f) {
+            const glm::vec3 latc = paletteAt(s.palette_lat, latk);
+            color = glm::mix(color, latc, w);
+            if (trace) { trace->lat_w = w; trace->lat_color = latc; }
+        }
     }
 
     /* A Flat-sea body paints its own sea. Decided at FULL height detail while the
@@ -1102,6 +1132,7 @@ inline glm::vec3 terrainSurfaceColorH(const glm::vec3& p, const TerrainParams& t
     if (s.ocean_mode == OceanMode::Flat && s.has_sea
         && height <= (float)t.seaLevelRadius()) {
         color = seaColorAt(s, p);
+        if (trace) { trace->sea = true; }
     }
     return color;
 }

@@ -312,6 +312,50 @@ int main() {
         const glm::vec3 climate_eq(0.8f, 0.2f, 0.2f);   // palette_lat's t=0 stop
         check(glm::distance(half, 0.5f * (eq_h + climate_eq)) < 1e-4f,
               "palette lat: mid-fade blends the two ramps evenly");
+        /* The fade line climbs with latitude, or an ice sheet above it keeps the height
+           ramp's green while the biome law calls it polar (#1633). latk^2 keeps the rise
+           out of the tropics; the checks below are the difference between the two. */
+        {
+            TerrainParams f = kerbin();
+            f.surface.has_sea = false;
+            f.surface.max_height = 8000.0f;
+            f.surface.palette.push_back(PaletteStop{0.0f, glm::vec3(0.2f, 0.4f, 0.2f)});
+            f.surface.palette_lat.push_back(PaletteStop{0.0f, glm::vec3(0.2f, 0.4f, 0.2f)});
+            f.surface.palette_lat.push_back(PaletteStop{1.0f, glm::vec3(0.9f, 0.9f, 0.95f)});
+            f.surface.palette_lat_w = 0.8f;
+            f.surface.palette_lat_alt = 1500.0f;
+            float lo = 0.0f, hi = 0.0f;
+            paletteLatWeight(f.surface, 0.0f, 0.0f, &lo);
+            paletteLatWeight(f.surface, 1.0f, 0.0f, &hi);
+            check(lo == 1500.0f && hi == 1500.0f, "polar fade: no rise means a flat line");
+            f.surface.palette_lat_alt_polar = 8000.0f;
+            paletteLatWeight(f.surface, 0.0f, 0.0f, &lo);
+            paletteLatWeight(f.surface, 0.5f, 0.0f, &hi);
+            check(lo == 1500.0f, "polar fade: the rise leaves the equator alone");
+            check(hi > 1500.0f && hi < 8000.0f, "polar fade: the line climbs between");
+            paletteLatWeight(f.surface, 1.0f, 0.0f, &hi);
+            check(hi == 8000.0f, "polar fade: the pole gets the authored number");
+            check(paletteLatWeight(f.surface, 1.0f, 3000.0f) > 0.4f
+                  && paletteLatWeight(f.surface, 1.0f, 3000.0f) < 0.6f,
+                  "polar fade: a polar 3 km sheet keeps its climate colour");
+            check(paletteLatWeight(f.surface, 0.4f, 3000.0f) == 0.0f,
+                  "polar fade: a tropical 3 km hill stays the height ramp's");
+            /* The painter follows the line, and the parts the probe reads rebuild it. */
+            const glm::vec3 pol(0, 1, 0), eqp(1, 0, 0);
+            const double h3 = f.seaLevelRadius() + 3000.0;
+            ColourTrace tr;
+            const glm::vec3 ice = terrainSurfaceColorH(pol, f, h3, -1.0f, &tr);
+            const glm::vec3 hill = terrainSurfaceColorH(eqp, f, h3);
+            check(glm::distance(ice, glm::mix(tr.height_color, tr.lat_color, tr.lat_w))
+                      < 1e-5f,
+                  "trace: the probe's parts rebuild the painted colour");
+            check(tr.lat_w > 0.4f, "trace: a polar 3 km sheet reads the climate ramp");
+            f.surface.palette_lat_alt_polar = 0.0f;
+            check(glm::distance(ice, terrainSurfaceColorH(pol, f, h3)) > 0.05f,
+                  "polar fade: the paint follows the line");
+            check(glm::distance(hill, terrainSurfaceColorH(eqp, f, h3)) < 1e-6f,
+                  "polar fade: a tropical hill sees no rise in the paint");
+        }
         /* The key is |sin(latitude)|, not signed latitude: mirror a point through the
            equator with the height ramp flat, and the colour has to follow. */
         TerrainParams k = kerbin();
