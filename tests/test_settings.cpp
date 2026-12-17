@@ -279,7 +279,7 @@ int main() {
     }
 
     // 9) a hand-edited terrain_px outside the CLI's 128-1024 range is clamped.
-    //    Also not cosmetic: collision meshes only exist at max_depth, and an
+    //    Also not cosmetic: collision meshes only exist at collider_depth, and an
     //    LOD budget the single async builder cannot reach never drills the
     //    tree that far, so the ship stands on nothing. This is the path a
     //    settings.json saved by the old 32/64 Settings ladder takes.

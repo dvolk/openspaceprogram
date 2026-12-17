@@ -15,8 +15,8 @@
 # hole, which is why #1559 manufactures one with --hold-jobs; this bed is the fast-forwarded
 # case on purpose, and the row clock is sim time so the pin does not ride the machine.
 # 0.5 s is the real-time arrival this replaces, not a threshold: an idle machine's own worker
-# could satisfy it, which is the benign direction. The 12 in the deepest CHECK is the fixture
-# Earth's law depth, which 1569-a pins; a radius or law change reddens this bed for that.
+# could satisfy it, which is the benign direction. No depth literal here on purpose: 1569-a
+# pins the law, and this bed should stay about arrival.
 # Blind spots: one column under the COM; a pose whose px ask stops above collider_depth
 # reclaims it (1576-b); an arriving hull is 1570-b; --terrain-log counts tree patches, not
 # Bullet manifolds, so a hull sinking or floating stays 1535's and 1260's ground-force bed.

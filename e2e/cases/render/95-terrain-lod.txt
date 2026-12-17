@@ -8,7 +8,7 @@ EXPECT Main loop starting
 FORBID error:
 CHECK len(terrain) > 3
 CHECK all(t["body"] == "Kerbin" for t in terrain)
-CHECK last(terrain)["deepest"] == last(terrain)["max_depth"] == 12
+CHECK last(terrain)["deepest"] == last(terrain)["max_depth"] == 14   # the [8,14] leaf law, #1568
 CHECK last(terrain)["collision"] > 0
 CHECK last(terrain)["deep_off"] < 1000.0
 CHECK last(terrain)["cam_r"] > 590000.0 and last(terrain)["cam_r"] < 610000.0

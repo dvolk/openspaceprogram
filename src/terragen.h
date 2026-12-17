@@ -1277,8 +1277,9 @@ inline int terrainLeafDepthLaw(float radius) {
     return md;
 }
 
-// Bullet's level ships two rungs under the mesh (#1355): a collider patch costs a body in
-// the world and only the hulls that need Bullet benefit. It moves by its own dial only.
+// Bullet's level is clamped below the mesh (#1355) -- two rungs at Kerbin's cap, none on a
+// body already under it. A collider patch costs a body in the world; it moves by its own
+// dial only.
 inline int terrainColliderDepthLaw(float radius) {
     int md = terrainLeafDepthLaw(radius);
     if (md > 12) { md = 12; }

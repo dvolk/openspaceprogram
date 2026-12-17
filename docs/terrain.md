@@ -143,7 +143,7 @@ giants answer `None`. Classify only a `ready` body (#54).
 ## 4 · The patch tree and LOD (GeoPatch)
 
 - **Root**: 6 cube-face patches at depth 1 (corners of a +/-1 cube, normalized).
-- **Depth cap**: `max_depth = clamp(14 + log2(radius/600km), 8, 12)`, set by
+- **Depth cap**: `max_depth = clamp(14 + log2(radius/600km), 8, 14)`, set by
   `AttachRoot` from `BuildRootGeoms`. The cap used to be numerical. The skirt's wall
   was sized from `acos(dot(p1,p2))` on the patch's own corners, and deep in a midpoint
   tree those float32 corners stop being distinct: on the corner branch the dot reads
@@ -462,9 +462,12 @@ the palette ramp reads it.
   collapses below N/2. Default 512, range 128..1024 (settings.h). The fine end
   is a trap: the budget is per patch, so very low values ask for tens of
   thousands of patches the single async builder never delivers — and collision
-  only exists at max depth, so the ship gets no ground.
+  only exists at `collider_depth`, so the ship gets no ground. It cuts both
+  ways: a deeper *mesh* competes for that same builder, and at px 128 the
+  [8,14] cap leaves 564 collider patches where cap 12 left 708 (#1568).
 - `--terrain-depth N` — debug: pin every body's leaf depth, past the radius law's
-  `[8,12]` cap; 0 = the law. The dial for measuring a deeper leaf (#1568), and the
+  `[8,14]` cap; 0 = the law. Colliders stay at `terrainColliderDepthLaw` (12)
+  unless `--terrain-collider-depth` says otherwise. The dial for measuring a deeper leaf (#1568), and the
   reason `collision=0` poses are now visible (docs/ground-contact.md §2).
 - `--terrain-sync` — build LOD inline; deterministic tree + collision. Use it
   for anything reproducibility-pinned.

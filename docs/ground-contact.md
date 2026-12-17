@@ -230,8 +230,11 @@ that pinning would paper over rather than solve.
 4. **Hull-keyed collider floor** for the airborne-near-ground state. Acceptance:
    no pose reports `collision=0` while a hull is within the band; a landing at
    speed still prints its `[flash]`.
-5. Only then **#1568's cap**: with the collider off the leaf depth, md 14 buys
-   the 100 m band for +48 patches, +32 draw calls and ~0.2 ms/frame per level.
+5. **#1568's cap** landed 2026-12-17 (`a271d5d3`): the leaf law is [8,14],
+   `terrainColliderDepthLaw` holds Bullet at 12, and at px 512 two levels cost
+   +136 patches / +85 draws / +0.13 ms of work. It did not close this section's
+   point, and at px 128 it made the arrival of colliders *worse* (708 -> 564
+   by t=24 s) because the mesh and the collider frontier share one builder.
 
 ## 6 · What is still unmeasured
 

@@ -223,6 +223,9 @@ bracket by `e2e/cases/render/1569-a-...`: at the pad the root row reads exactly
 Budget (from `--terrain-audit`; 19 bodies in the default KSP-style system, 92 in
 `res/systems/solar_system.json`):
 
+<!-- The md / "cell at md" columns below predate #1568: the clamp was [8,12]. Since 2026-12-17
+Moho and Duna read 13 and Kerbin/Eve/Earth sit on 14 (Earth's formula value is 17), so Kerbin's
+leaf cell is 1.88 m and Earth's 19.9 m; `--terrain-audit` prints the live numbers. -->
 | body | r [m] | amp | md | cell at md [m] | amp/cell | fade at md | octaves |
 |---|---|---|---|---|---|---|---|
 | 2008 WA14 | 38 | 6 | 8 | 0.008 | 749 | 10.29 | 9 |
@@ -1916,16 +1919,24 @@ sites=4` + `utils/terrain_audit.py`), which bills mesh against the field the gro
 | 100 m | 2.46 m | 1.16 m (soft) | 2.67 m (visible) | 2.86 m |
 | 10 m | 0.91 m | 0.00 m (nothing) | 0.00 m | 0.65 m |
 
-Cost at a camera parked 100 m / 20 m over the KSC pad, `--perf --perf-interval 0.5`, windows at
-t ≥ 3 s only (the startup window is 190-220 ms at every cap and says nothing):
+Cost at a camera parked over the KSC pad — `--width 1920 --height 1080 --terrain-px 512 --perf
+--perf-interval 0.5 --time-accel 1 --timeout 12`, windows at t ≥ 3 s only (the startup window is
+190-220 ms at every cap and says nothing). The flags are part of the number: draws scale with the
+px budget, and a default-size window printed 394/475 for the same pair of caps.
 
-| camera | cap | patches | draws/frame | work ms | paint ms |
-|---|---|---|---|---|---|
-| 100 m | 12 / 14 / 16 | 754 / 890 / 974 | 394 / 475 / 520 | 1.84 / 2.00 / 2.12 | 0.54 / 0.61 / 0.67 |
-| 20 m | 12 / 14 / 16 | 754 / 890 / 1026 | 394 / 475 / 571 | 1.84 / 2.02 / 2.17 | 0.54 / 0.61 / 0.66 |
+| camera | cap | patches | draws/frame | work ms | paint ms | worst frame ms |
+|---|---|---|---|---|---|---|
+| 100 m | 12 / 14 / 16 | 754 / 890 / 974 | 649 / 734 / 775 | 1.82 / 1.95 / 2.04 | 0.54 / 0.57 / 0.62 | 10.8 / 14.0 / 11.4 |
+| 20 m | 12 / 14 / 16 | 754 / 890 / 1026 | 646 / 733 / 826 | 1.87 / 1.99 / 2.10 | 0.55 / 0.56 / 0.57 | 9.9 / 17.0 / 10.8 |
 
-Two levels costs +136 patches, +81 draws and +0.16 ms of work at a 100 m camera. No window went
-over frame budget at any cap.
+Two levels costs +136 patches, +85 draws and +0.13 ms of work at a 100 m camera. One 17 ms frame
+shows at the 20 m camera with cap 14 and is not explained yet.
+
+**The deeper mesh and the ground share one builder.** At `--terrain-px 128` (the fine end, async,
+24 s): cap 12 leaves `patches=5998 collision=708`; cap 14 leaves `5970 … collision=564`. Same
+tree size, 20% fewer collider patches built by the same sim instant — the near leaves outrank the
+collider frontier on the single worker. The collider *level* is frozen; the collider *frontier*
+is not.
 
 What it does **not** buy: Earth's near band. At cap 16 Earth's mesh renders 0.03 m of a 0.05 m
 field at 100 m — the cell stopped being the limit, the *field* is, which is what #1566/#1574
@@ -1947,7 +1958,7 @@ measurement that decides it, so the argument stops being about impressions.
 | Symptom | Measure | If the number says this | Code path |
 |---|---|---|---|
 | "too smooth / no texture" | pilot table at the altitude the player is at | `field` small and `mesh renders` ≈ `field` | generator. Not `octaves`/`persistence` — those do not move the slope (finding 2); it needs per-scale bands or a filter, #1566 |
-| "too smooth" but `field` is fine and `mesh renders` is small | same table | the gap is the ceiling, not the generator | `TerrainBody::depthForRadius` + the md=12 clamp, `--terrain-px`. Kerbin at 10-100 m shows this today (#1568) |
+| "too smooth" but `field` is fine and `mesh renders` is small | same table | the gap is the ceiling, not the generator | the `[8,14]` leaf law (raised for #1568: Kerbin's 100 m band is served, its 10 m band still asks 16) and `--terrain-px`. Earth's near band is authored, not capped (#1566/#1574) |
 | "flat where I fly" while the body's `peak` is kilometres | `--ground-line SITE` `ana=` at the deck, then `--survey BODY --authored --residual AMP` | the site clears sea by ~10 m, and any dial in tens of metres puts it under | the datum, not the generator: #1578 (engineered pads, re-siting inland, a coast mask, or the detail texture) |
 | reading sits under the dump's own quantum | audit's quantum line + `[under the dump's quantum]` tag | it is a lattice | #1567: the float-radius scalar, not the generator |
 | "potato / crinkled" | H and the pilot rows against relief | H above ~0.7 at the altitudes in play (Gilly 0.74) | the noise basis: octave count at fixed amplitude, the `(1-m²)` fold |

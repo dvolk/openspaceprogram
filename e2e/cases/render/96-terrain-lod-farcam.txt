@@ -10,7 +10,7 @@ FORBID error:
 CHECK len(terrain) > 3
 CHECK all(t["patches"] == 6 for t in terrain)
 CHECK all(t["deepest"] == 1 for t in terrain)
-CHECK last(terrain)["max_depth"] == 12
+CHECK last(terrain)["max_depth"] == 14   # the [8,14] leaf law, #1568
 CHECK last(terrain)["cam_r"] > 3.9e6
 CHECK last(terrain)["deep_off"] > 3.0e6
 LIMIT 90

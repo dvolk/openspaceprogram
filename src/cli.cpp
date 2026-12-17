@@ -1548,7 +1548,7 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
 
     app.add_option("--terrain-depth", args.terrain_depth,
                    "Debug: pin every body's terrain leaf depth, overriding the "
-                   "radius law clamp(14 + log2(R/600km), 8, 12). A leaf is where "
+                   "radius law clamp(14 + log2(R/600km), 8, 14). A leaf is where "
                    "the MESH stops subdividing; where the collision hull stops is "
                    "a separate level -- see --terrain-collider-depth -- so a deeper "
                    "cap only raises the ceiling that level may sit at. 0 = the law "

@@ -19,7 +19,8 @@
 # gaps; 40 still sits far inside the pre-fix answer of ~100 s. The margin is the point.
 # FORBID [ground] is the player-facing half: Bullet finding nothing under a hull the
 # authored surface says is underground.
-# Blind spots: Earth, one hull, and the deepest CHECK leans on the fixture's law depth (12).
+# Blind spots: Earth, one hull, and max(deepest) >= 12 leans on the collider level, not the
+# mesh cap (14 since #1568), so a deeper mesh alone will not redden it.
 # It pins that the column exists, not that a hull bounces off it -- 1535/1260 stay the
 # ground-force beds.
 NAME a-hull-arriving-mid-run-gets-ground-too

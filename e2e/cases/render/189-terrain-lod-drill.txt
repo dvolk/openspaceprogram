@@ -7,7 +7,7 @@ EXPECT [terrain]
 EXPECT Main loop starting
 FORBID error:
 CHECK len(terrain) > 3
-CHECK last(terrain)["deepest"] == last(terrain)["max_depth"] == 12
+CHECK last(terrain)["deepest"] == last(terrain)["max_depth"] == 14   # the [8,14] leaf law, #1568
 CHECK last(terrain)["collision"] > 0
 CHECK last(terrain)["deep_off"] < 1000.0
 # The ground has to arrive EARLY, not eventually. One worker builds the patch

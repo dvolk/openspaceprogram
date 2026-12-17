@@ -799,7 +799,7 @@ int main() {
     //      a dial that over-reaches. docs/ground-contact.md 2.
     {
         check(terrainColliderDepth(12, 12, 0) == 12,
-              "collider law: unset dial ships at the law depth, which is the cap");
+              "collider law: unset dial ships at the collider law, which the mesh cap no longer sets");
         check(terrainColliderDepth(12, 16, 0) == 12,
               "collider law: --terrain-depth alone does not move the ground (#1576)");
         check(terrainColliderDepth(12, 16, 14) == 14,
