@@ -31,10 +31,11 @@ neither gear nor legs (vehicle.cpp:5862).
 wider than the px budget and **deletes its four children at half budget**;
 `~GeoPatch` removes the children's Bullet bodies with them. A collider exists
 only where `depth == collider_depth` -- the body's one collision level, which is
-the body's **law** depth clamped to the visual cap, or `min(--terrain-collider-
+the body's **collider law** depth clamped to the visual cap, or `min(--terrain-collider-
 depth, cap)` when the dial is set. So raising `--terrain-depth` alone draws more
-mesh without moving the ground a hull stands on (#1576). The math is
-`terrainColliderDepth` (terragen.h), applied in `TerrainBody::AttachRoot` and
+mesh without moving the ground a hull stands on (#1576). The math is `terrainColliderDepth` over
+`terrainColliderDepthLaw` (terragen.h) -- the leaf law's value held at 12, so a mesh cap
+raise cannot move the ground (#1568) -- applied in `TerrainBody::AttachRoot` and
 read by `GeoPatch` (terrain.cpp:324); the old rule was `depth >= max_depth`. The
 set is therefore a function of the camera's *distance* — the measure is
 camera-to-patch-centroid, so view direction never prunes the tree (`patchCulled`
@@ -45,15 +46,18 @@ Every row below is `--system res/systems/ksp_system.json --startship racer,
 res/ships/racer.json,Kerbin,pad --terrain-sync --terrain-log --time-accel 0
 --sim-steps 400`, default window, default `--terrain-px 512`, re-measured after
 #1576 -- the earlier version of this table predates the LOD fix (#1573) and its
-patch counts were off by hundreds. The free-camera rows add
+patch counts were off by hundreds (the table itself was refreshed for #1568). The free-camera rows add
 `--free-cam-llh 268.8318 -1.0122 <metres> --free-cam-look 90 -6`.
 
 | pose | cap | patches | deepest | collider | collision |
 |---|---|---|---|---|---|
-| pad camera, shipped | 12 | 754 | 12 | 12 | 84 |
-| pad camera, `--terrain-depth 14` | 14 | 898 | 14 | 12 | 84 |
-| free camera 100 m over the pad, `--terrain-depth 14` | 14 | 890 | 14 | 12 | 84 |
-| free camera 20 km over the pad, shipped cap | 12 | 386 | 8 | 12 | **0** |
+| pad camera, shipped | 14 | 898 | 14 | 12 | 84 |
+| free camera 100 m over the pad | 14 | 890 | 14 | 12 | 84 |
+| free camera 100 m, `--terrain-depth 16` | 16 | 974 | 16 | 12 | 84 |
+| free camera 20 km over the pad | 14 | 386 | 8 | 12 | **0** |
+
+Re-measured 2026-12-17 after the leaf cap went [8,12] -> [8,14] (#1568); at the old cap the pad
+row read 754 / 12 and the 20 km row is unchanged but for the cap column.
 
 Two things this table now says that the old one could not. A camera 100 m up
 does drill to the cap: pre-#1573 the ask stopped at 13 there and the row read

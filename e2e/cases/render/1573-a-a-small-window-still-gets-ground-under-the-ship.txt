@@ -1,18 +1,18 @@
 NAME terrain-lod-small-window
-CLAIM A small window still gets depth-12 ground under the ship, not a 6-patch planet.
+CLAIM A small window still gets ground at the leaf cap under the ship, not a 6-patch planet.
 KIND invariant
 # What reddens this: measuring a patch's CENTROID slant range again. The root face under
 # a 400 m ship is 507 km from its centroid, so at shipped px/fov the px ask stayed under
 # 512 and the tree stopped at 3 -- scale-free, so every body did it (#1573).
 ARGS --startship racer,res/ships/racer.json,Kerbin,pad --width 640 --height 360
 # sync because the px ask is per radian (lodPxPerRad, so it scales with the window's
-# height): left async, "deepest == 12" also measures how much of the tree the job worker
+# height): left async, "deepest == cap" also measures how much of the tree the job worker
 # finished inside 12 s of wall clock, which is not what this bed claims.
 ARGS --terrain-px 512 --timeout 12 --terrain-sync --terrain-log --orbit-interval 2
 EXPECT [terrain]
 FORBID error:
 CHECK len(terrain) > 3
-CHECK last(terrain)["deepest"] == last(terrain)["max_depth"] == 12
+CHECK last(terrain)["deepest"] == last(terrain)["max_depth"] == 14
 CHECK last(terrain)["collision"] > 0
 CHECK last(terrain)["deep_off"] < 1000.0
 # 100, not the measured count: the old law read 14 patches here, and pinning a

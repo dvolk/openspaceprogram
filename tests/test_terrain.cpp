@@ -778,15 +778,20 @@ int main() {
     // 11d. The leaf-depth law, and the probe that moves it: the cap is a cost policy
     //      now, so measuring a deeper leaf has to be possible without editing the law.
     {
-        check(terrainLeafDepth(600.0e3f) == 12, "md law: Kerbin sits on the cap");
+        check(terrainLeafDepth(600.0e3f) == 14, "md law: Kerbin gets the level its own formula says");
         check(terrainLeafDepth(100.0e3f) == 11, "md law: 6x smaller, 3 levels down");
         check(terrainLeafDepth(38.0f) == 8, "md law: an asteroid sits on the floor");
-        terrain_depth_override = 14;
-        check(terrainLeafDepth(600.0e3f) == 14, "md: --terrain-depth pins the law");
-        check(terrainLeafDepthLaw(600.0e3f) == 12,
+        terrain_depth_override = 16;
+        check(terrainLeafDepth(600.0e3f) == 16, "md: --terrain-depth pins the law");
+        check(terrainLeafDepthLaw(600.0e3f) == 14,
               "md law: the override moves the cap, never what the law says");
         terrain_depth_override = 0;
-        check(terrainLeafDepth(600.0e3f) == 12, "md: and leaving it alone restores it");
+        check(terrainLeafDepth(600.0e3f) == 14, "md: and leaving it alone restores it");
+        // The mesh deepened; Bullet did not. A collider patch is a body in the world and
+        // only the hulls that need it benefit -- docs/ground-contact.md 2.
+        check(terrainColliderDepthLaw(600.0e3f) == 12,
+              "collider law: Kerbin's ground stays two rungs under its mesh (#1568)");
+        check(terrainColliderDepthLaw(38.0f) == 8, "collider law: the floor is shared with the mesh");
     }
 
     // 11e. Where the hull lives. The collision rule is one line of math, and both

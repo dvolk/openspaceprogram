@@ -800,7 +800,7 @@ witness that stopped witnessing asserts nothing.
 | `render/1571-b-a-banded-world-refuses-the-biome-picture.txt` | invariant | A banded world's biome bake dashes its census, names why in the log, and says the same reason in one word under the cursor. |
 | `render/1572-a-the-free-camera-takes-a-place-not-a-world-coordinate.txt` | invariant | --free-cam-llh puts the free camera over a map point and --free-cam-look points it by compass, so a pose is a place rather than a world coordinate. |
 | `render/1572-b-a-compass-heading-without-a-place-refuses-the-boot.txt` | harness | A compass heading without the point it is a heading FROM refuses the boot. |
-| `render/1573-a-a-small-window-still-gets-ground-under-the-ship.txt` | invariant | A small window still gets depth-12 ground under the ship, not a 6-patch planet. |
+| `render/1573-a-a-small-window-still-gets-ground-under-the-ship.txt` | invariant | A small window still gets ground at the leaf cap under the ship, not a 6-patch planet. |
 | `render/1576-a-a-finer-visual-mesh-does-not-move-the-ground.txt` | invariant | Raising the terrain's visual cap on its own draws more mesh but hands a hull exactly as much ground as shipped. |
 | `render/1576-b-ground-is-built-where-the-camera-reaches.txt` | invariant | Pinning the collision level below the visual cap gives a far camera collision meshes under the ground it draws. |
 | `render/1583-a-the-sun-row-says-whether-a-place-is-lit.txt` | harness | --sun-place prints the star's elevation over the place a shot is taken at, so a terrain pose can be marked night instead of guessed from pixel luma. |

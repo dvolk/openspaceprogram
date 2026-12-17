@@ -1267,12 +1267,20 @@ inline int terrain_depth_override = 0;
    visual cap (#1576). 0 = the body's law depth, which is how it ships. */
 inline int terrain_collider_depth = 0;
 
-/* The leaf depth a body of this radius gets: one extra level per radius doubling.
-   The [8,12] cap is a cost cap, not the numerical one the skirt used to need -- the
-   per-level cost and the collider gate are in docs (terrain-quality 4.6). */
+/* The leaf depth a body of this radius gets: one extra level per radius doubling. The
+   formula's own value at 600 km is 14; the [8,14] cap is a cost cap, not the numerical one
+   the skirt used to need -- per-level cost and payoff are in terrain-quality 4.6. */
 inline int terrainLeafDepthLaw(float radius) {
     int md = 14 + (int)llround(std::log2((double)radius / 600.0e3));
     if (md < 8) { md = 8; }
+    if (md > 14) { md = 14; }
+    return md;
+}
+
+// Bullet's level ships two rungs under the mesh (#1355): a collider patch costs a body in
+// the world and only the hulls that need Bullet benefit. It moves by its own dial only.
+inline int terrainColliderDepthLaw(float radius) {
+    int md = terrainLeafDepthLaw(radius);
     if (md > 12) { md = 12; }
     return md;
 }

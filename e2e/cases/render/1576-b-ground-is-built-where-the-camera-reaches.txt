@@ -1,6 +1,6 @@
 # GROUND IS BUILT WHERE THE CAMERA REACHES, NOT ONLY AT THE CAP (#1576).
 # 20 km up over Tibet the LOD's ask stops at depth 10. Colliders used to exist only at the
-# cap (12), so the tree drew 214 patches of ground on screen and built ZERO collision
+# (12 then, 14 now), so the tree drew 214 patches of ground on screen and built ZERO collision
 # meshes -- the ground you see is not the ground a hull stands on. --terrain-collider-depth
 # 10 moves the collider to a level the ask actually reaches: same 214 patches, 24 meshes.
 # MUTATION, measured on this binary: the same ARGS without the dial report collision=0 with
@@ -23,7 +23,7 @@ EXPECT [terrain]
 EXPECT [freecam] place +90.00000 +27.29000 +20000 m
 FORBID error:
 CHECK last(terrain)["deepest"] == 10
-CHECK last(terrain)["max_depth"] == 12
+CHECK last(terrain)["max_depth"] == 14
 CHECK last(terrain)["collider"] == 10
 CHECK last(terrain)["collision"] == 24
 # Not vacuous: the screen is full of ground in the run that builds the meshes.

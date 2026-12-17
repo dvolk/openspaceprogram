@@ -2,14 +2,14 @@ NAME terrain-mesh-cell-law
 CLAIM The patch widths the live tree builds sit inside the bracket the depth law enumerates.
 KIND invariant
 # MUTATION that reddens: bias subdivideCorners' midpoints a few percent, or make
-# GeoPatch::width_m an arc instead of patchWidthUnit's mean edge chord, and the d=12 ratio at
+# GeoPatch::width_m an arc instead of patchWidthUnit's mean edge chord, and the deepest-row ratio at
 # the pad leaves 1.25..1.30; move root_angle off acos(1/3) and the d=1 row stops reading
 # 1.0000. No fudged tolerance: 1.0007/1.2810 are the exhaustive min/max of real-over-nominal
 # over one cube face at depth 10 (tests/test_terrain.cpp "cell law"), 1.2780 is this pad pose
 # sitting at the face-centre end of that spread, and the <1% agreement is what one pose sees.
 # BLIND TO: where the LOD places patches -- a pose samples a neighbourhood, so this bed pins
 # the ratio at one place while the unit test pins the range over a face -- the fade, and every
-# body but Kerbin at md=12. It bills geometry, not pixels: nothing here says the ground LOOKS
+# body but Kerbin at md=14. It bills geometry, not pixels: nothing here says the ground LOOKS
 # right, which is the half docs/terrain-quality.md 7 lists as missing.
 ARGS --startship racer,res/ships/racer.json,Kerbin,pad --width 1920 --height 1080
 ARGS --terrain-mesh --terrain-px 512 --terrain-sync --sim-steps 600 --time-accel 1 --orbit-interval 2
@@ -17,12 +17,12 @@ EXPECT [tmesh]
 FORBID error:
 CHECK len(tmeshpose) > 2
 CHECK len(tmesh) > 3
-CHECK all(p["body"] == "Kerbin" and p["md"] == 12 for p in tmeshpose)
-CHECK max(t["d"] for t in tmesh) == 12
-CHECK all(t["d"] <= 12 and t["n"] > 0 for t in tmesh)
+CHECK all(p["body"] == "Kerbin" and p["md"] == 14 for p in tmeshpose)
+CHECK max(t["d"] for t in tmesh) == 14
+CHECK all(t["d"] <= 14 and t["n"] > 0 for t in tmesh)
 CHECK all(abs(t["mean_over_nom"] - 1.0) < 0.001 for t in tmesh if t["d"] == 1)
 CHECK all(t["min_over_nom"] >= 1.0 and t["mean_over_nom"] <= 1.2811 for t in tmesh)
-CHECK all(1.25 < t["mean_over_nom"] < 1.30 for t in tmesh if t["d"] == 12)
+CHECK all(1.25 < t["mean_over_nom"] < 1.30 for t in tmesh if t["d"] == 14)
 CHECK all(t["spread"] < 0.01 for t in tmesh if t["d"] >= 6)
 CHECK all(t["w_min"] <= t["w_mean"] and t["w_mean"] <= t["w_max"] for t in tmesh)
 LIMIT 90

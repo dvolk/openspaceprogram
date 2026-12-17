@@ -26,9 +26,9 @@ how the same wrong theory gets re-proposed a month later.
 | `utils/terrain_audit.py DUMP...` | the reading of a **transect** dump: bands by wavelength (share and rms), 30 dB knee, spectral slope H, what a pilot sees at 1 m..100 km with field vs mesh side by side, the depth the LOD law asks for, land-only spectra for Flat-sea bodies, A/B tables when the same body appears twice | anything about shading, colour, skirts. It does not parse `--terrain-audit` rows — read those with grep/awk |
 | `python3 utils/test_terrain_audit.py` | whether the analyzer's own estimators still mean what §2 says: the band-rms convention, cuts not scaling the figure, the slope→H law on synthetic fBm, a partial band dashing | anything about the game — it feeds the estimators signals with known answers |
 | `./osp --terrain-mesh --terrain-sync` | the tree a live camera actually left standing: per depth, the patch count and the real min/mean/max patch width against the chord the depth law implies there | which patch a pixel belongs to, seams, frame-rate behaviour of the async builder (`--terrain-log` counts, `--terrain-mesh` geometry) |
-| `python3 e2e/run.py 1569-a` (`terrain-mesh-cell-law`) | whether that bracket still holds on the tree the game builds: the root row at 1.0000, every ratio inside 1.0007..1.2810, the pad's md row at 1.278 with <1% spread. Its teeth are proven — a 5% bias on the printed widths turns it red | anything about appearance; a pose away from the pad; any body but Kerbin at md=12 |
+| `python3 e2e/run.py 1569-a` (`terrain-mesh-cell-law`) | whether that bracket still holds on the tree the game builds: the root row at 1.0000, every ratio inside 1.0007..1.2810, the pad's md row at 1.278 with <1% spread. Its teeth are proven — a 5% bias on the printed widths turns it red | anything about appearance; a pose away from the pad; any body but Kerbin at its cap |
 | `./osp --ground-line "SITE,ALONG,AZ,LEN,STEP"` | the ground a **wheel** answers along a line through an authored site: `ana=` (the scalar `terrainHeight`) and `ray=` (the collision world) side by side, so a generator change can be priced against #1496's deck grading and #1535's higher-of-two law. Sweep `AZ` to find the flattest heading, which is what siting picks | anything off-site; the deck's whole 2 km x 60 m footprint (a line through it is not the footprint); what the mesh draws, which is anchor-relative and can be right while `ana=` is unusable |
-| `./osp --terrain-depth N` | pins every body's leaf depth past the radius law's `[8,12]` cap, so the ceiling is an A/B instead of an argument: the transect's baked depths, `--terrain-mesh`'s rows and `--terrain-log`'s `deepest`/`collision` all follow it | the cap's own law (0 = leave it alone); nothing stops a deep cap from outrunning the builder, which is the point of measuring (#1568) — and until #1576 it also moved the ground a hull stands on, which `--terrain-collider-depth` now separates |
+| `./osp --terrain-depth N` | pins every body's leaf depth past the radius law's `[8,12]` cap, so the ceiling is an A/B instead of an argument: the transect's baked depths, `--terrain-mesh`'s rows and `--terrain-log`'s `deepest`/`collision` all follow it (the law's own cap is [8,14] since #1568) | the cap's own law (0 = leave it alone); nothing stops a deep cap from outrunning the builder, which is the point of measuring (#1568) — and until #1576 it also moved the ground a hull stands on, which `--terrain-collider-depth` now separates |
 | `./osp --terrain-collider-depth L` | which patch depth holds the Bullet ground, apart from the visual cap: at `cap 16 + collider 12` Earth draws at 16 and keeps the collider coverage it ships with at 12, for the same wall cost. That is now also the **default** -- unset means the body's law depth clamped to the cap, so a deeper cap needs no second flag (#1576) | a tree that stopped above `L` (a 20 km camera asks only depth 10, so any deeper level logs `collision=0`); and whether the ground level should track the camera at all, which is #1355's question, not the dial's |
 | `./osp --sun-place LON LAT` | the star's elevation over one place, and the subsolar meridian beside it: `[sun] ... elev=-40.86 deg subsolar=+15.88,-23.03`. This is what says whether an appearance shot is lit at all — mean luma cannot, because a shadowed foreground measures as dark as a body turned away (a night ocean frame averaged 37.6 luma with a ground of 2.6) | the geometric horizon only: a hill shadows a frame this calls day, and the hull's own shadow test is `--sky-dim-log`'s `lit=`, taken at the ship (#1583) |
 | `./osp --terrain-site-floor M` | the metres an authored site's **core** stands above the datum, without re-authoring: `surface.relief_site_floor` holds the ground up under a deck whose map cell reads at or under the waterline — at 14.8 km texel pitch heathrow, schiphol, jfk and changi all do (#1602) | a floor is not a coastline: it rides the site's own `terrainSiteMask` core, so it cannot make the land around it dry. An *authored* floor on a body with no sites refuses the boot; the dial on such a body is zeroed out and the load summary says it landed on none (#1602) |
@@ -236,7 +236,8 @@ Budget (from `--terrain-audit`; 19 bodies in the default KSP-style system, 92 in
 | Eve | 700 000 | 5000 | 12 | 8.77 | 570 | 14.15 | 9 |
 | Earth (heightmap) | 6 371 000 | 8000 | 12 | 79.78 | 100 | 14.29 | 9 |
 
-`md = 14 + round(log2(R / 600 km))` clamped to [8,12] — a cost cap; the cap used to
+`md = 14 + round(log2(R / 600 km))` clamped to [8,12] — a cost cap, [8,14] since 2026-12-17
+(#1568, below); the cap used to
 be the skirt's float32 wall, which measured nothing from depth 14 on (fixed, and the
 ladder is pinned: docs/terrain.md §4), so leaf depth tracks radius and nothing else. **The
 fade at leaf depth reads 10.3-14.3 octaves against 9 authored: the band-limit
@@ -1899,6 +1900,44 @@ python3 utils/terrain_look.py run --poses tmp/appear/poses_dusk19.json \
 python3 utils/terrain_look.py split --poses tmp/appear/poses_dusk19.json \
     --base off --vs law
 ```
+
+### The leaf cap was a cost argument, and the cost turned out small (#1568, 2026-12-17)
+
+The shipped leaf depth went from `[8,12]` to `[8,14]` — the value the law's own formula gives a
+600 km body. Bullet did not follow: `terrainColliderDepthLaw` holds the collision level at 12
+by name, so this is a mesh change only. At a Kerbin pad the row reads `patches=898 deepest=14
+max_depth=14 collider=12 collision=84`, against `754 … collider=12 collision=84` before.
+
+The scoreboard is the audit's pilot table (`--terrain-transect Kerbin,4,len=2000,step=0.02,
+sites=4` + `utils/terrain_audit.py`), which bills mesh against the field the ground actually has:
+
+| camera | field | mesh renders at cap 12 | at 14 | at 16 |
+|---|---|---|---|---|
+| 100 m | 2.46 m | 1.16 m (soft) | 2.67 m (visible) | 2.86 m |
+| 10 m | 0.91 m | 0.00 m (nothing) | 0.00 m | 0.65 m |
+
+Cost at a camera parked 100 m / 20 m over the KSC pad, `--perf --perf-interval 0.5`, windows at
+t ≥ 3 s only (the startup window is 190-220 ms at every cap and says nothing):
+
+| camera | cap | patches | draws/frame | work ms | paint ms |
+|---|---|---|---|---|---|
+| 100 m | 12 / 14 / 16 | 754 / 890 / 974 | 394 / 475 / 520 | 1.84 / 2.00 / 2.12 | 0.54 / 0.61 / 0.67 |
+| 20 m | 12 / 14 / 16 | 754 / 890 / 1026 | 394 / 475 / 571 | 1.84 / 2.02 / 2.17 | 0.54 / 0.61 / 0.66 |
+
+Two levels costs +136 patches, +81 draws and +0.16 ms of work at a 100 m camera. No window went
+over frame budget at any cap.
+
+What it does **not** buy: Earth's near band. At cap 16 Earth's mesh renders 0.03 m of a 0.05 m
+field at 100 m — the cell stopped being the limit, the *field* is, which is what #1566/#1574
+author. Deepening Earth is cost without payoff. And Kerbin at 10 m still wants 16: its 0.2-1.8 m
+field sits under cap 14's 1.88-2.41 m cell.
+
+Blast radius measured rather than guessed: 19 cases that quote a depth or a patch count, run
+against the new law and, as a control, against the old. Three moved, all depth literals
+(`render/1569-a`, `render/1573-a`, `render/1576-b`); `render/1576-a` — a deeper visual mesh does
+not move the ground — stayed green at the new cap, which is the check that the collider level
+genuinely did not follow. The cap raise also left the frontier disagreement of `flight/1262-a`
+untouched, which is what "only the mesh got finer" should mean for physics.
 
 ## 5 · From symptom to code path
 
