@@ -1080,6 +1080,13 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                    " Rows split the colour into the height ramp, the latitude ramp and"
                    " the weight between them, plus the biome word. Repeatable.");
 
+    app.add_option("--terrain-hold-body", args.terrain_hold_body,
+                   "Hold one body's root terrain build: NAME,AFTER_S. The build is not"
+                   " posted at load but when the SIM clock reaches AFTER_S, so a scripted"
+                   " run can make 'a consumer looked first, the terrain landed later'"
+                   " happen the same way at --jobs 12 or under --pin-steps. Repeatable. Not"
+                   " for the body you start on: nothing holds the hull up until then.");
+
     app.add_option("--ground-mesh", args.ground_mesh,
                    "Paint one point the way the MESH does: BODY,LON,LAT[,LEVELS]. Rows"
                    " per detail level say what that patch actually baked, whether that"

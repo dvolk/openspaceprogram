@@ -10,10 +10,11 @@ NAME a colour picture redraws once its body's terrain is measured
 #once -- the unbaked sheet, washed to the top of the height ramp (docs/terrain-quality.md
 #quotes both albedos). Two bakes at the SAME body/map/level is the whole shape of the fix,
 #so a third from a Refresh or a body switch is not mistaken for it; the albedo gap is 0.12
-#measured against a 0.05 floor. Blind to: a body whose terrain lands before the map opens
-#(nothing to correct), WHEN the second bake happens (a few hundred ms of slack), and
-#--pin-steps, which runs the job runner inline so every body has terrain at frame 1 and the
-#pair cannot exist -- one row, measured.
+#measured against a 0.05 floor. The ordering is forced, not raced: --terrain-hold-body
+#Mars,3 parks that body's root build until the SIM clock reaches 3 s (#1642), so the map
+#bakes against an unmeasured Mars first and re-takes later at any --jobs width and under
+#--pin-steps. Blind to: a body whose terrain lands before the map opens (nothing to
+#correct), and WHEN the re-take happens -- t drifts by a few hundred ms, never the pair.
 KIND invariant
 
 CLAIM the Surface Map repaints a deferred body after its terrain is measured
@@ -21,6 +22,7 @@ CLAIM the Surface Map repaints a deferred body after its terrain is measured
 ARGS --timeout 12
 ARGS --system res/systems/solar_system.json
 ARGS --startship v,res/ships/skiff_trim.json,Earth,pad
+ARGS --terrain-hold-body Mars,3.0
 ARGS --surfmap-log --surfmap-n 64 --surfmap-map ground --surfmap-body Mars
 ARGS --ui-click 1500,"Windows/Surface Map"
 CHECK (lambda rows: len(rows) == 2)([r for r in surfmap if r["body"] == "Mars" and r["map"] == "ground" and r["level"] == "ground"])

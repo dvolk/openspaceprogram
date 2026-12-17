@@ -76,6 +76,9 @@ struct GameArgs {
     /* --ground-colour BODY,LON,LAT[,ASL], repeatable: one point's painted colour and the
        two ramps that made it (#1633). */
     std::vector<std::string> ground_colour;
+    /* --terrain-hold-body NAME,AFTER_S, repeatable: that body's root terrain build is not
+       posted at load but when the sim clock reaches AFTER_S (#1642). */
+    std::vector<std::string> terrain_hold_body;
     // --ground-mesh BODY,LON,LAT[,LEVELS]: the mesh's side of #1638's colour probes.
 
     std::vector<std::string> ground_mesh;

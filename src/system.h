@@ -67,12 +67,24 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
 // load_system re-runs UpdateOrbitRails(0) afterwards.
 double measureSolarDay(Frame *root, TerrainBody *body, TerrainBody *sun);
 
+/* #1642: one body's root build parked until the SIM clock reaches `after`, so a scripted
+   run can force "a consumer looked first, the terrain landed later" the same way at --jobs
+   12 or under --pin-steps, where the job runner would otherwise run it inline. */
+struct HeldHeavy {
+    TerrainBody *body;
+    double after;      // [s] sim time before which the build is not posted
+    bool posted = false;
+};
+
 // The heavy phase per body: `sync` builds synchronously (the player's bodies +
-// the star), the rest stream in on the JobRunner. Defined in main.cpp.
+// the star), the rest stream in on the JobRunner. `held` bodies are parked in
+// `pending` for the caller to post on its own clock. Defined in main.cpp.
 void postHeavyPhase(System &sys, const std::vector<TerrainBody *> &sync,
                     JobRunner &jobs, Shader *atmosphereshader,
                     Shader *cloudshader, Shader *oceanshader,
-                    Shader *ringshader, int cloudres);
+                    Shader *ringshader, int cloudres,
+                    const std::vector<HeldHeavy> &held = {},
+                    std::vector<HeldHeavy> *pending = nullptr);
 
 // Star-system slugs in `dir` (json stems, sorted); empty if missing/none.
 inline std::vector<std::string> list_systems(const std::string &dir) {
