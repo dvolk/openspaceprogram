@@ -73,14 +73,26 @@ struct SurfMapTypeSpec {
 
 /* A type with ONE level renders that level as a label rather than as a menu offering a
    single choice: a dropdown that cannot be taken up is a widget lying about a choice. */
+// Designated, not positional: six members in a row, and a transposed pair still compiles.
 inline constexpr SurfMapTypeSpec kSurfMapTypes[kMapTypeCount] = {
-    //              scalar field? law colours? do the pixels need the root build?
-    { "ground",         { kLevelGround }, 1, false, false, true  },
-    { "ground+ocean",   { kLevelGround }, 1, false, false, true  },
-    { "temperature",    { kLevelGround }, 1, true,  true,  false },
-    { "wind",           { kLevelGround }, 1, true,  true,  false },
-    { "biome",          { kLevelGround }, 1, false, true,  true  },
+    { .name = "ground",       .levels = { kLevelGround }, .n_levels = 1,
+      .scalar_field = false, .law_colours = false, .needs_build = true  },
+    { .name = "ground+ocean", .levels = { kLevelGround }, .n_levels = 1,
+      .scalar_field = false, .law_colours = false, .needs_build = true  },
+    { .name = "temperature",  .levels = { kLevelGround }, .n_levels = 1,
+      .scalar_field = true,  .law_colours = true,  .needs_build = false },
+    { .name = "wind",         .levels = { kLevelGround }, .n_levels = 1,
+      .scalar_field = true,  .law_colours = true,  .needs_build = false },
+    { .name = "biome",        .levels = { kLevelGround }, .n_levels = 1,
+      .scalar_field = false, .law_colours = true,  .needs_build = true  },
 };
+
+/* Does THIS body's sheet of this kind move when the root walk lands? The walk measures
+   max_height and the biome cuts, and terrainSurfaceColorH returns before either for a banded
+   body (#1641, measured on Jupiter: an identical picture and one wasted sweep). */
+inline bool surfmapReadsBuild(int type, const Surface &s) {
+    return kSurfMapTypes[type].needs_build && !s.bands;
+}
 inline constexpr const char *kSurfLevelNames[kLevelCount] = { "ground" };
 
 inline const char *surfMapTypeName(int t) {

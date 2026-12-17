@@ -1,0 +1,22 @@
+NAME a-banded-world-s-sheet-does-not-wait-for-its-terrain
+CLAIM A gas giant's colour sheet is not re-taken when its terrain lands, and is never called a guess.
+KIND invariant
+# needs_build is a property of the picture KIND, but whether the pixels move is also a property
+# of the BODY: terrainSurfaceColorH returns on the authored bands before reaching the height span
+# or the biome cuts, so a banded world's colours read nothing the root walk measures.
+# Measured on Jupiter with the gate keyed on type alone:
+#   [surfmap] t=1.5s  body="Jupiter" albedo=[0.6065 0.5630 0.5121] sweep_ms=0.1
+#   [surfmap] t=10.0s body="Jupiter" albedo=[0.6065 0.5630 0.5121] sweep_ms=0.1
+# an identical picture, one wasted sweep, and -- worst of it -- the window printing "this sheet
+# predates the terrain measurements" about pixels that never needed the measurements. So the
+# question is asked of (kind, body) together, in surfmapReadsBuild().
+# Red arm: drop `&& !s.bands` from that helper and this counts 2 sweeps plus one label.
+ARGS --timeout 16 --system res/systems/solar_system.json --startship v,res/ships/skiff_trim.json,Earth,pad
+ARGS --terrain-hold-body Jupiter,10.0 --surfmap-n 64 --surfmap-map ground --surfmap-body Jupiter --surfmap-log
+ARGS --ui-click 1500,"Windows/Surface Map"
+ARGS --ui-list 8000
+EXPECT [heavy] Jupiter: held root build posts
+CHECK len([r for r in surfmap if r["body"] == "Jupiter"]) == 1
+CHECK 'predates the terrain measurements' not in out
+FORBID error:
+FORBID FAILED

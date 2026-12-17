@@ -1186,15 +1186,18 @@ void drawUIReadouts(Game &g) {
         static ImVec2 sm_pan = ImVec2(0.0f, 0.0f);
         static float sm_scale = 1.0f;
 
+        // One spelling of "do these pixels answer to this body's root walk?", so the re-take
+        // and the line admitting the sheet does not yet cannot drift (#1637, #1641).
+        const bool sm_reads_build = surfmapReadsBuild(g.surfmap.baked_type, sm_body->surface);
+        const bool sm_stale_build = sm_reads_build
+            && g.surfmap.baked_attach != sm_body->measureStamp();
         // Auto-compute when there is no map, another body's map, the wrong PICTURE (#745),
-        // or pixels predating this body's measurements -- but gated BY PICTURE: a ramp field
-        // reads authored values, so re-taking it after the build buys nothing (#1637, #1641).
+        // or pixels predating this body's measurements.
         if(g.surfmap.in_flight == 0 &&
            (!g.surfmap.valid || g.surfmap.body_name != sm_body->name
             || g.surfmap.baked_type != g.surfmap.map_type
             || g.surfmap.baked_level != g.surfmap.level
-            || (kSurfMapTypes[g.surfmap.baked_type].needs_build
-                && g.surfmap.baked_attach != sm_body->measureStamp()))) {
+            || sm_stale_build)) {
             surfmapCompute(g);
         }
 
@@ -1261,10 +1264,11 @@ void drawUIReadouts(Game &g) {
             ImGui::SameLine();
             uiTextDisabled("   baked t=%.1fs", g.surfmap.baked_t);
         }
-        /* Two ways these colours are a guess: baked before anything was measured (stamp 0),
-           or measured by a walk this body has since replaced. One law with the re-take
-           above, which is what clears the 0 (#1641). */
-        if(g.surfmap.valid && kSurfMapTypes[g.surfmap.baked_type].needs_build
+        // Baked before anything was measured (stamp 0) or by a walk since replaced; and only
+        // about THIS body's pixels -- a body pick keeps drawing the old sheet (#1226). A biome
+        // bake that refused has its own words already. What clears the 0 is the re-take above.
+        if(g.surfmap.valid && sm_reads_build && g.surfmap.body_name == sm_body->name
+           && g.surfmap.baked_type != kMapBiome
            && (g.surfmap.baked_attach == 0
                || g.surfmap.baked_attach != sm_body->measureStamp())) {
             uiTextDisabled("this sheet predates the terrain measurements");

@@ -1,20 +1,22 @@
 NAME a-ramp-field-sheet-does-not-re-take-when-the-terrain-lands
-CLAIM A temperature sheet is baked once and left alone; a colour sheet of the same world is re-taken.
+CLAIM A temperature sheet is baked once and left alone, even when that world's terrain lands later.
 KIND invariant
 # The other half of #1641. #1637 re-took every picture when the root walk landed, which for a
-# ramp field (temperature, wind) buys nothing: those read the authored profile and heightAt, so
-# their pixels do not move. Measured on Mars with --terrain-hold-body Mars,3 --surfmap-map
-# temperature: relief -910..4311 m and temp 214.455K in BOTH the pre-build and post-build
-# sweep, byte-identical apart from the sun moving 0.02deg between them. The wind sheet is
-# likewise flat at 10.3m/s east either way.
-# So the type table now answers "do these pixels need the root build?" and the window gates the
-# re-take on the answer, by picture rather than by body. Exactly one row for the held body is
-# the claim: the sweep that used to be wasted. render/1641-a pins the colour half (two rows),
-# so the gate is seen to bite on one kind and not the other.
-# Red arm: set needs_build true for "temperature" in surfmap.h's table and this counts 2.
+# ramp field (temperature, wind) buys nothing: those read the authored profile and heightAt.
+# Measured by lifting the gate (needs_build=true on the temperature row) and running this bed's
+# command -- the two sweeps agree on every pixel field, and only the sun has moved between them:
+#   [surfmap] t=1.5s body="Mars" 64x32 peak_deg=6.29 temp=[179.02 209.37 250.30] relief=[-910 4311] sun_lon=134.33
+#   [surfmap] t=5.4s  body="Mars" 64x32 peak_deg=6.31 temp=[179.02 209.37 250.30] relief=[-910 4311] sun_lon=134.32
+# So the table answers "do these pixels need the root build?" and the window gates the re-take
+# by picture rather than by body. render/1641-a pins the colour half (two rows) and 1641-c the
+# banded-body half, so the gate is seen to bite where it should and not where it should not.
+# The EXPECT below is what proves the ordering actually happened -- an absence alone could also
+# mean "the build landed before the bake, so there was nothing to re-take".
+# Red arm: needs_build=true on the temperature row and this counts 2.
 ARGS --timeout 14 --system res/systems/solar_system.json --startship v,res/ships/skiff_trim.json,Earth,pad
 ARGS --terrain-hold-body Mars,5.0 --surfmap-n 64 --surfmap-map temperature --surfmap-body Mars --surfmap-log
 ARGS --ui-click 1500,"Windows/Surface Map"
+EXPECT [heavy] Mars: held root build posts
 CHECK len([r for r in surfmap if r["body"] == "Mars"]) == 1
 FORBID error:
 FORBID FAILED
