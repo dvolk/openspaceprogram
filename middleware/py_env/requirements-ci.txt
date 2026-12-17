@@ -9,4 +9,4 @@
 # numpy and Pillow (~118 MB), and the workflow says why they live in `make test-py`
 # locally instead. If that trade-off ever changes, change the workflow's header too --
 # it is where the reason lives.
-Pygments==2.19.2
+Pygments==2.20.0

@@ -17,15 +17,22 @@
 # Decide bytes. parts.json, the generated meshes, the Earth heightmap and the skyboxes
 # are drift-pinned by `make test-py`, so the version that wrote them is part of the
 # record (#1002's argument, one level down). Every version below is the one on the box
-# that generated the shipped art, not a version somebody guessed.
+# that generated the shipped art, not a version somebody guessed -- and when a pin moves
+# for a dependency alert, it moves only after the byte gates have re-run on it.
 numpy==2.3.5
 trimesh==4.5.1
-Pillow==12.1.1
+# 12.1.1 -> 13.0.0 (#1531): 80 of the 98 Pillow advisories are patched only in 13, so a
+# 12.3.0 pin would have cleared 18 of them. Re-run first, then pinned: gen_earth_hm
+# --verify, terrain_hypsometry --check, skybox --verify and gen_parts --check are all green
+# on 13.0.0, and check_mesh_pins --strict fails on the same 18 counts as under 12.1.1.
+Pillow==13.0.0
 
 # utils/git-hooks/pre-commit lexes the staged diff to tell an inline essay from a
 # header block; without it the gate refuses the commit rather than guess. Also what CI
 # installs, from requirements-ci.txt.
-Pygments==2.19.2
+# 2.19.2 -> 2.20.0 (#1531, two low-severity advisories). The gate's own --self-test reads
+# identically on both. This box keeps the apt 2.19.2 for /usr/bin/env python3 -- PEP 668
+# says so -- so the venv and CI get the patched copy while the local hook rides apt.
 
 # utils/qwenstats' tables. Imported lazily so `--self-test` still runs on the bare
 # python3 that test-gen uses; only the output needs it.
