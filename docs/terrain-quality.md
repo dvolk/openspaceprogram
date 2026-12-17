@@ -755,10 +755,11 @@ is the confound: since #1576 the collider defaults to the body's **law** depth, 
 `--terrain-depth 16` alone reads `collider=12 collision=24` at the pad -- shipped's
 ground with 434 patches of mesh instead of 314 -- where it used to read 32. The
 arrival half has since come off the machine too: tick.cpp drills the column under a
-non-railed hull on the sim clock, so a fast-forwarded start reports ground at t=0.2 s
-rather than 4.8, and a hull that arrives mid-run gets the same (`render/1570-a` and
-`1570-b`; docs/ground-contact.md §2 carries the measurements and the two ways the
-first attempt was wrong). One column under the COM, not a floor. What is not settled
+non-railed hull on the sim clock at a patch budget a tick, so a fast-forwarded start
+reports ground at t=0.2 s rather than 4.8, and a hull that arrives mid-run gets the same
+(`render/1570-a` and `1570-b`; docs/ground-contact.md §2 carries the measurements and the
+four things it took to get right, including the 176 ms frame an unbudgeted drill cost).
+One column under the COM, not a floor. What is not settled
 is whether ground should track the camera at all: a pose whose ask stops above the
 level still has no collider until the dial or #1355's hull-keyed floor puts one there.
 

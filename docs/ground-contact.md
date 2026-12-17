@@ -27,7 +27,7 @@ neither gear nor legs (vehicle.cpp:5862).
 
 ## 2 · What the collider set is
 
-`GeoPatch::Update` (terrain.cpp:406-427) subdivides a patch while it projects
+`GeoPatch::Update` (terrain.cpp:488) subdivides a patch while it projects
 wider than the px budget and **deletes its four children at half budget**;
 `~GeoPatch` removes the children's Bullet bodies with them. A collider exists
 only where `depth == collider_depth` -- the body's one collision level, which is
@@ -35,7 +35,7 @@ the body's **law** depth clamped to the visual cap, or `min(--terrain-collider-
 depth, cap)` when the dial is set. So raising `--terrain-depth` alone draws more
 mesh without moving the ground a hull stands on (#1576). The math is
 `terrainColliderDepth` (terragen.h), applied in `TerrainBody::AttachRoot` and
-read by `GeoPatch` (terrain.cpp:331); the old rule was `depth >= max_depth`. The
+read by `GeoPatch` (terrain.cpp:324); the old rule was `depth >= max_depth`. The
 set is therefore a function of the camera's *distance* — the measure is
 camera-to-patch-centroid, so view direction never prunes the tree (`patchCulled`
 is a render-side thing) — plus the half-budget hysteresis and whenever the
@@ -78,37 +78,53 @@ only the starved numbers as "six seconds of no ground"; that was wrong, and the
 distinction is the point: the delay is load-dependent, so it is a race a player
 meets on a busy frame, not a fixed grace period.
 
-#1570 took that case off the race, and one round of review took the second case with
-it. `seedGroundUnderHulls` (tick.cpp) drills the one column under a non-railed hull
-down to `collider_depth` inline, once per hull per body attach, and bills itself as
-`[groundseed] ... depth=12 built=44`. Two ways the first version was wrong, both
-measured since:
+#1570 took that case off the race, and two rounds of review took three more with it.
+`seedGroundUnderHulls` (tick.cpp) drills the one column under a non-railed hull toward
+`collider_depth` inline on the sim clock, once per hull per body attach, and bills each
+drilling tick as `[groundseed] t= hull= body= depth= levels= reached=`. The harness parses
+those rows (`groundseed`), which is what lets a bed pin the drill itself instead of "the
+tree got deep somewhere". Four things this took to get right, all measured:
 
 - It refused to drill a column a queued job already owned, and the caller latched
   "seeded" anyway. A hull arriving mid-run then flew 40 further sim seconds with
-  `collision=0` while the starved worker got around to it, and the #1559 tripwire
-  printed `[ground]` at t=62.4. `seedColumnTo` now takes the column over: build
-  inline, clear the flag, and the queued continuation lands and discards its grids --
-  which is what the collapse path already did.
+  `collision=0` while the starved worker got around to it, and the #1559 tripwire printed
+  `[ground]` at t=62.4. `seedColumnTo` now takes the column over: build inline, and
+  `buildKidsNow` clears the flag, so the queued continuation lands, finds it clear and
+  discards its grids -- what the collapse path already did. This does burn the worker's
+  work: 4 `GridGeom`s built and dropped in the 1570-b run, under gdb. Small, but not
+  "work it was going to do anyway".
 - It seeded from `b->frame`, the non-rotating one. The tree lives in the axes that spin
   *with* the body (`cameraInBodyFrame` undoes the render rotation; `GetTerrainHeight`
-  samples the rotating-frame position), so that seed drilled a column spin then moved
-  away from the hull: `built=44`, `collision=0`, and `deep_off` at 6200 km.
+  samples the rotating-frame position), so that seed drilled a column spin then moved away
+  from the hull: 44 patches built, `collision=0`, `deep_off` 6200 km.
+- Drilling the whole column at once is a hitch, not a free win: 44 patches in one frame,
+  and that frame was the worst of the run at **176 ms** against 65 ms everywhere else in
+  the same run. Total wall cost is nil (2.03 s either way, three runs each) -- the cost is
+  in the shape. The pass now spends 2 levels a tick, which measured 84 ms in the seed
+  window and completes an Earth column in 6 ticks (t=0.017→0.100 at a pad). The budget is
+  a patch count, not a deadline: a wall-clock budget would make the collider set depend on
+  machine speed, which is #1262's subject. `render/1570-a` pins the budget with
+  `max(levels) <= 2`.
+- Corners are float32, so deep splits leave hairline gaps inside a parent: a direction can
+  be in the parent and in none of its four children, and the drill stopped there. Two
+  independent reimplementations over 200k random directions stopped short on ~0.002% of
+  them. `seedColumnTo` now follows the nearest child centroid, and `SeedColumnUnder`
+  asserts a call either reached the level or built something -- restoring the bail trips
+  that assert rather than leaving a hull on the analytic field.
 
-Sampled at 0.2 s of sim at an Earth pad, the first `collision > 0` row is now
-t = **0.1 s** in real time and t = **0.2 s** under `--sim-steps` (it was 0.5 and 4.8),
-and `render/1570-a` pins the fast-forwarded half. For an arrival rather than a spawn
-(`flying-slow`: the hull crosses into the relief band at t=21.867) the seed prints
-there and the next sampled row reads `deepest=12 collision=4`, with the tripwire
-silent; `render/1570-b` pins that, and its mutation -- making the seed bail instead of
-take over -- reddens it twice. Wall cost over a 1200-step start: none measurable
-(2.03 s either way, three runs each) -- 44 patches built once is work the worker was
-going to do regardless. It is one column under the COM, not a floor: a pose whose px
-ask stops above the level still reclaims it, so the 20 km row above is unchanged, and a
-hull straddling a quadrant seam still waits on the LOD. `flight/1262-a` is still red --
-with the seed both boots report `deepest=12 collision=4` by t=0.7 s, but they go on
-disagreeing about how far the worker reached (54 vs 50 frontier patches at the same sim
-instant), which is #1262's subject rather than this one.
+Sampled at 0.2 s of sim at an Earth pad, the first `collision > 0` row is now t = **0.1 s**
+in real time and t = **0.2 s** under `--sim-steps` (it was 0.5 and 4.8), and `render/1570-a`
+pins the fast-forwarded half; deleting the seed call there moves that row to t = 9.8. For an
+arrival rather than a spawn (`flying-slow`) the hull crosses into the relief band around
+t = 19-22 -- the exact tick moves run to run, because the worker's arrival order feeds back
+into contacts (#1262) -- the column reads `reached=1` about 0.08 s of sim later, and the
+next sampled row is `deepest=12 collision=4` with the tripwire silent; `render/1570-b`
+pins that. It is still one column under the COM, not a floor: a pose whose px ask stops
+above the level still reclaims it, so the 20 km row above is unchanged, and a wide hull's
+other feet still ride the LOD. `flight/1262-a` is still red -- with the seed both boots
+report `deepest=12 collision=4` by t=0.7 s, but they go on disagreeing about how far the
+worker reached (54 vs 50 frontier patches at the same sim instant), which is #1262's
+subject rather than this one.
 
 ## 3 · Where it breaks
 
@@ -136,12 +152,13 @@ instant), which is #1262's subject rather than this one.
    close it either, and #1568's visual win (the 100 m band going from 0.35 to
    0.79 of the field, docs/terrain-quality.md finding 4.6) is now measurable
    without the ground moving under the ship.
-5. **Nothing repairs a collider lost mid-visit.** #1570 drills once per hull per
-   attach, which is why arrival stopped being a race, but
-   `reportMissingGround` (tick.cpp:267) still only prints one `[ground]` row and
-   latches `underGroundReported`: it does not re-drill the column, re-seat the hull,
-   or park it. #1561 covers its other blind spot: it samples the column straight down,
-   so a hull inside a cliff's side stays quiet.
+5. **Nothing repairs a collider lost mid-visit.** #1570 drills one column per hull per
+   attach, which is why arrival stopped being a race, but a hull that *rolls* across the
+   tree after that leaves its column behind: nothing re-drills, and the LOD only catches up
+   when the camera follows. And `reportMissingGround` (tick.cpp:301) still only prints one
+   `[ground]` row and latches `underGroundReported`: it does not re-drill the column,
+   re-seat the hull, or park it. #1561 covers its other blind spot: it samples the column
+   straight down, so a hull inside a cliff's side stays quiet.
 
 ## 4 · The model this suggests
 

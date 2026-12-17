@@ -261,10 +261,13 @@ static void reportImpacts(Game &g, double t) {
     }
 }
 
-/* #1570: a patch's collider is a job, and the one worker spends its instants where
-   the camera pushes the LOD, so a starved start runs seconds of physics with the
-   hull on the analytic field alone. Drill its column once per attach, sim clock. */
+/* #1570: a patch's collider is a job, and the one worker spends its instants where the
+   camera pushes the LOD, so a starved start runs physics with the hull on the analytic
+   field alone. The level budget and its cost are in docs/ground-contact.md 2. */
 static void seedGroundUnderHulls(Game &g) {
+    const int kSeedLevelBudget = 2;   // 8 patches; a count, not a deadline: machine
+                                      // speed must not choose the collider set (#1262)
+    int budget = kSeedLevelBudget;
     for(Vehicle *v : g.vehicles) {
         if(v->onRails || v->m_parent == nullptr) { continue; }
         TerrainBody *b = v->m_parent;
@@ -275,16 +278,17 @@ static void seedGroundUnderHulls(Game &g) {
             v->ground_seed_attach = -1;   // clear of any surface: arm again
             continue;
         }
-        if(!b->ready || v->ground_seed_attach == b->attach_seq) { continue; }
+        if(!b->ready || budget <= 0 || v->ground_seed_attach == b->attach_seq) { continue; }
         /* The tree lives in the axes that spin WITH the body (cameraInBodyFrame
            undoes the render rotation, GetTerrainHeight samples posRot): seeding off
            b->frame drills a column that spin then moves away from the hull. */
-        const int built = b->SeedColumnUnder(posRot);
-        v->ground_seed_attach = b->attach_seq;
-        if(g.args.terrain_log) {
-            printf("[groundseed] t=%.3f hull=%-24s body=%-8s depth=%d built=%d\n",
+        const TerrainBody::SeedReport seed = b->SeedColumnUnder(posRot, budget);
+        budget -= seed.levels;
+        if(seed.reached) { v->ground_seed_attach = b->attach_seq; }
+        if(g.args.terrain_log && seed.levels > 0) {
+            printf("[groundseed] t=%.3fs hull=\"%s\" body=\"%s\" depth=%d levels=%d reached=%d\n",
                    g.time, v->displayName().c_str(), b->name.c_str(),
-                   b->collider_depth, built);
+                   b->collider_depth, seed.levels, seed.reached ? 1 : 0);
         }
     }
 }

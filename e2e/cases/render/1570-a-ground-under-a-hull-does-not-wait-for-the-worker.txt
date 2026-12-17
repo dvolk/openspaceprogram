@@ -1,24 +1,25 @@
 # THE GROUND UNDER A HULL DOES NOT WAIT FOR THE JOB WORKER (#1570).
-# A collider is a job, and the one worker spends its instants wherever the camera pushes
-# the LOD. Sampled every 0.2 s of SIM time at an Earth pad: in real time the first collider
-# lands at t=0.5 s, and a --sim-steps fast-forward landed it at t=4.8 -- several sim seconds
-# of a hull with nothing under it but the analytic field, purely because the machine was
-# busy. tick.cpp drills the hull's own column down to collider_depth on the sim clock, once
-# per attach, and [groundseed] bills it (built=44 at t=0.017 in this run).
+# A collider is a job, and the one worker spends its instants wherever the camera pushes the
+# LOD. Sampled every 0.2 s of SIM time at an Earth pad: in real time the first collider
+# landed at t=0.5 s, and a --sim-steps fast-forward landed it at t=4.8 on the pre-fix binary
+# -- several sim seconds of a hull with nothing under it but the analytic field, purely
+# because the machine was busy. tick.cpp drills the hull's own column on the sim clock
+# instead; [groundseed] bills each drilling tick, and this run's last row (t=0.100) reached=1.
+# The drill spends 2 levels a tick, measured not styled: unbounded it built the whole column
+# (44 patches) in one frame, and that frame was the run's worst at 176 ms against 65 ms
+# elsewhere in the same run; budgeted, the seed window tops out at 84 ms. The levels CHECK
+# is what keeps it budgeted.
 # MUTATION, measured on this binary: delete the seedGroundUnderHulls() call and the first
-# collision>0 row moves from t=0.2 back to t=4.8. Real time hides the hole, which is why
-# #1559 had to manufacture one with --hold-jobs; the bed is the fast-forwarded case on
-# purpose, and the row clock is sim time so the pin does not ride the machine.
-# 0.5 s is the real-time arrival this replaces, not a measured threshold: a very idle
-# machine's own worker could satisfy it, which is the benign direction (the mutation below
-# is what makes the pin mean anything). The 12 in the deepest CHECK is the fixture Earth's
-# law depth, so a radius or law change reddens this bed for an unrelated reason; the law
-# itself is pinned by 1569-a.
-# Blind spots: one column under the COM, so a hull straddling a quadrant seam still waits on
-# the LOD; where the px ask stops above collider_depth the collapse reclaims the column,
-# which is 1576-b's pose. A hull that ARRIVES at the surface rather than spawning there is
-# 1570-b. --terrain-log counts tree patches, not Bullet manifolds, so a hull sinking or
-# floating stays 1535's and 1260's ground-force bed.
+# collision>0 row moves from t=0.2 to t=9.8 while both groundseed CHECKs raise (no rows).
+# Raise the budget to the whole column and only the levels CHECK reddens. Real time hides the
+# hole, which is why #1559 manufactures one with --hold-jobs; this bed is the fast-forwarded
+# case on purpose, and the row clock is sim time so the pin does not ride the machine.
+# 0.5 s is the real-time arrival this replaces, not a threshold: an idle machine's own worker
+# could satisfy it, which is the benign direction. The 12 in the deepest CHECK is the fixture
+# Earth's law depth, which 1569-a pins; a radius or law change reddens this bed for that.
+# Blind spots: one column under the COM; a pose whose px ask stops above collider_depth
+# reclaims it (1576-b); an arriving hull is 1570-b; --terrain-log counts tree patches, not
+# Bullet manifolds, so a hull sinking or floating stays 1535's and 1260's ground-force bed.
 NAME ground-under-a-hull-does-not-wait-for-the-worker
 CLAIM Under a fast-forwarded start, the tree reports a collision mesh under a pad-spawned hull within the first sampled half second of sim rather than after five.
 KIND invariant
@@ -29,8 +30,9 @@ EXPECT [groundseed]
 EXPECT [terrain]
 FORBID error:
 CHECK first([r for r in terrain if r["collision"] > 0])["t"] <= 0.5
-# Not vacuous: the drilled column is in the tree, and the level it stops at is the one that
-# carries the collider.
-CHECK max(r["deepest"] for r in terrain) >= 12
-CHECK any(r["body"] == "Earth" for r in terrain)
+# The drill's own rows: this hull's column reaches the collision level, and no tick spends
+# more than its budget.
+CHECK first([r for r in groundseed if r["reached"]])["t"] <= 0.5
+CHECK max(r["levels"] for r in groundseed) <= 2
+CHECK any(r["body"] == "Earth" and r["reached"] for r in groundseed)
 LIMIT 90

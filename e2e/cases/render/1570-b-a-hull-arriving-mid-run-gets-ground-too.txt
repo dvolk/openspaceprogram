@@ -1,25 +1,27 @@
 # A HULL ARRIVING MID-RUN GETS GROUND TOO (#1570).
 # 1570-a covers the spawn. This is the case that hid inside that fix: the hull arrives at
-# the surface seconds later, and the LOD has ALREADY queued a build for the column under it.
+# the surface seconds later and the LOD has ALREADY queued a build for the column under it.
 # The first version of the seed refused to drill a column a queued job owned, latched
 # "seeded" anyway, and the hull flew on the analytic field alone -- collision=0 at t=80 and
-# the #1559 tripwire printing [ground] at t=62.4. seedColumnTo now takes the column over: it
-# builds inline and clears subdivide_in_flight, so the queued continuation lands and discards
-# its grids, which is what the collapse path has always done.
-# Measured on this binary: the hull crosses into the relief band at t=21.867, the seed prints
-# built=44 there, and the next sampled row reads deepest=12 collision=4. MUTATION, also
+# the #1559 tripwire printing [ground] at t=62.4. seedColumnTo now takes the column over:
+# it builds inline and buildKidsNow clears subdivide_in_flight, so the queued continuation
+# lands, finds the flag clear, and discards its grids, as the collapse path always has.
+# Measured on this binary: the hull crosses into the relief band at t=18.6 (the exact tick
+# moves a few seconds run to run -- the worker's arrival order feeds back into contacts,
+# which is #1262), the seed spends 2 levels a tick and its last row says reached=1 about
+# 0.08 s of sim later, and the next sampled terrain row reads collision=4. MUTATION, also
 # measured: make the seed bail instead of taking the column over
-# (`if(subdivide_in_flight) { return this; }`) and the bed goes red twice -- the tripwire
-# prints and collision stays 0 past the bound.
-# The 2 s row grid is the wall-clock log gate x --time-accel 10. The bound is 40 s, not the
-# measured 22: a slower machine samples rows at coarser sim gaps, and 40 still sits far inside
-# the pre-fix answer (~100 s). The margin is the point. FORBID
-# [ground] is the player-facing half: Bullet finding nothing under a hull the authored
-# surface says is underground.
+# (`if(subdivide_in_flight) { return this; }` in seedColumnTo) and SeedColumnUnder's assert
+# fires -- built nothing, did not reach -- so the run dies at the crossing and the bed goes
+# red on the deepest CHECK. That assert is why the latch hole is worth writing down.
+# The terrain row grid is 2 s of sim: the wall-clock log gate times --time-accel 10. The
+# bound is 40 s, not the measured 20, because a slower machine samples rows at coarser sim
+# gaps; 40 still sits far inside the pre-fix answer of ~100 s. The margin is the point.
+# FORBID [ground] is the player-facing half: Bullet finding nothing under a hull the
+# authored surface says is underground.
 # Blind spots: Earth, one hull, and the deepest CHECK leans on the fixture's law depth (12).
 # It pins that the column exists, not that a hull bounces off it -- 1535/1260 stay the
-# ground-force beds. EXPECT [groundseed] alone does NOT witness the drill (built=0 satisfies
-# it); the bound and the FORBID carry this bed.
+# ground-force beds.
 NAME a-hull-arriving-mid-run-gets-ground-too
 CLAIM A hull that reaches the surface mid-run has collision meshes under it at the next sampled second rather than a minute later, and the missing-ground tripwire stays quiet.
 KIND invariant
@@ -30,6 +32,7 @@ EXPECT [groundseed]
 EXPECT [terrain]
 FORBID error:
 FORBID [ground] t=
+CHECK first([r for r in groundseed if r["reached"]])["t"] <= 40
 CHECK first([r for r in terrain if r["collision"] > 0])["t"] <= 40
 CHECK max(r["deepest"] for r in terrain) >= 12
 LIMIT 120

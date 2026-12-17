@@ -107,9 +107,10 @@ struct GeoPatch {
     void buildKidsNow();
 
     /* Drill the column holding `dir` (unit, in the tree's axes: the body's rotating
-       frame) down to collider_depth and return the patch it stops at; NULL only if
-       no root holds dir. Takes over a column a queued job owns. #1570. */
-    GeoPatch *seedColumnTo(const glm::dvec3 &dir);
+       frame) toward collider_depth, building at most `levels` of it, and return the
+       patch it stops at -- at collider_depth when the budget allowed the whole way.
+       Takes over a column a queued job owns. #1570. */
+    GeoPatch *seedColumnTo(const glm::dvec3 &dir, int levels);
 
     // True when the unit direction u falls inside this patch's corner quad on the
     // sphere -- the test footprintDist uses to call a patch "under the camera".
@@ -205,7 +206,10 @@ struct TerrainBody {
        (#1576), one level, so parent and child never both hold a hull. */
     int collider_depth = 14;
     bool ready = false;  // root terrain attached; Draw/Update skip until then
-    int attach_seq = 0;  // bumped by AttachRoot: a hull's #1570 seed latch keys on it
+    /* Bumped by AttachRoot; a hull's #1570 seed latch keys on it. Drawn from a
+       global so two bodies never hand out the same value to one hull's latch. */
+    int attach_seq = nextAttachSeq();
+    static int nextAttachSeq() { static int s = 0; return ++s; }
     Surface surface;
     Frame *frame = nullptr;       // owned; deleted by ~TerrainBody
     Frame *rot_frame = nullptr;
@@ -761,25 +765,36 @@ struct TerrainBody {
 
     /* #1570: the ground under a hull is the one thing this tree owes physics, and
        the worker reaches it by wall-clock luck. Drill that column inline, taking
-       over a column a queued job owns, and return the patches built. Main thread:
+       over a column a queued job owns, and spend at most `level_budget` levels of
+       it: the whole column measured 176 ms in one frame at touchdown. Main thread:
        a patch uploads its mesh. */
-    int SeedColumnUnder(glm::dvec3 posInTreeAxes) {
-        if(!ready) return 0;
+    struct SeedReport {
+        int levels = 0;    // levels built this call
+        bool reached = false;   // the column now carries a collider
+    };
+    SeedReport SeedColumnUnder(glm::dvec3 posInTreeAxes, int level_budget) {
+        SeedReport rep;
+        if(!ready || level_budget <= 0) return rep;
         const double r = glm::length(posInTreeAxes);
-        if(r < 1.0) return 0;
+        if(r < 1.0) return rep;
         const glm::dvec3 u = posInTreeAxes / r;
         const size_t before = alive.size();
         GeoPatch *stop = nullptr;
         for(GeoPatch *root : patches) {
             if(root != nullptr && root->holdsDir(u)) {
-                stop = root->seedColumnTo(u);
+                stop = root->seedColumnTo(u, level_budget);
                 break;
             }
         }
         assert(stop != nullptr);   // the six roots tile the sphere
         const size_t after = alive.size();
         assert(after >= before);   // a drill only ever adds patches
-        return (int)(after - before);
+        rep.levels = (int)((after - before) / 4);   // builds come in fours
+        rep.reached = stop->depth >= collider_depth;
+        /* Short of the level only if this call spent budget getting there: a call
+           that built nothing and did not reach is the seam hole #1570 closed. */
+        assert(rep.reached || rep.levels > 0);
+        return rep;
     }
 
     // LOD telemetry (--terrain-log): the live tree relative to the camera.

@@ -254,8 +254,7 @@ void GeoPatch::requestSubdivide(JobRunner &jobs, double px_width, bool sync) {
        two scripted runs match under a parked hull (#1262). No alive/flag guards
        needed: nothing else can touch this patch before the attach. */
     if(sync) {
-        buildKidsNow();
-        subdivide_in_flight = false;
+        buildKidsNow();   // clears subdivide_in_flight
         return;
     }
 
@@ -285,6 +284,9 @@ void GeoPatch::requestSubdivide(JobRunner &jobs, double px_width, bool sync) {
             glm::vec3 quad[4][4];
             subdivideCorners(parent->v0, parent->v1, parent->v2,
                              parent->v3, quad);
+            // The flag check above is what makes this true: a takeover built the kids
+            // inline and cleared the flag, so its grids were discarded instead.
+            assert(parent->kids[0] == NULL);
             for(int q = 0; q < 4; q++) {
                 parent->kids[q] = new GeoPatch(body, shader, child_depth,
                                                quad[q][0], quad[q][1],
@@ -409,6 +411,7 @@ bool GeoPatch::holdsDir(const glm::dvec3 &u) const {
 }
 
 void GeoPatch::buildKidsNow() {
+    assert(kids[0] == NULL);   // a patch is split once; the collapse frees it first
     glm::vec3 quad[4][4];
     subdivideCorners(v0, v1, v2, v3, quad);
     const TerrainParams tp = body->params();
@@ -422,26 +425,37 @@ void GeoPatch::buildKidsNow() {
                                quad[q][0], quad[q][1], quad[q][2], quad[q][3],
                                geom);
     }
+    // Owning the flag here is what makes the takeover safe: a queued continuation
+    // rechecks it on this thread and finds nothing to attach.
+    subdivide_in_flight = false;
 }
 
 /* #1570: the ground a hull stands on arrives when the one worker has spare
    instants, which fast-forward stretches to seconds of sim. One chain, in the asking
-   frame, down to the level that carries it -- the ground, not the mesh. */
-GeoPatch *GeoPatch::seedColumnTo(const glm::dvec3 &dir) {
+   frame, toward the level that carries it -- the ground, not the mesh. */
+GeoPatch *GeoPatch::seedColumnTo(const glm::dvec3 &dir, int levels) {
     if(depth >= body->collider_depth) { return this; }
     if(kids[0] == NULL) {
-        // A queued build may still be in the worker's hands. Build inline and
-        // clear the flag: its continuation rechecks the flag on this thread and
-        // discards its grids, as the collapse path does. Bailing left no ground.
-        subdivide_in_flight = false;
+        if(levels <= 0) { return this; }   // the caller's per-tick budget, not the tree's
+        // Take over a column a queued job owns: buildKidsNow clears the flag, so the
+        // continuation lands and discards its grids, as the collapse path already
+        // did. Bailing here left an arriving hull with nothing under it (#1570).
         buildKidsNow();
+        levels--;
     }
+    GeoPatch *near = NULL;
+    double near_dot = -2.0;
     for(int q = 0; q < 4; q++) {
-        if(kids[q] != NULL && kids[q]->holdsDir(dir)) {
-            return kids[q]->seedColumnTo(dir);
-        }
+        if(kids[q] == NULL) { continue; }
+        if(kids[q]->holdsDir(dir)) { return kids[q]->seedColumnTo(dir, levels); }
+        /* Corners are float32, so deep splits leave hairline gaps inside a parent:
+           a direction can be in the parent and in none of the four. Follow the
+           nearest centroid -- the drill owes the hull a level, not a quadrant. */
+        const double d = glm::dot((glm::dvec3)kids[q]->centroid, dir);
+        if(d > near_dot) { near_dot = d; near = kids[q]; }
     }
-    return this;   // dir on a quadrant seam: no child to follow, stop here
+    assert(near != NULL);   // kids[0] != NULL, so some centroid exists
+    return near->seedColumnTo(dir, levels);
 }
 
 /* Distance [m] to the nearest point of this patch's FOOTPRINT (#1573). The
