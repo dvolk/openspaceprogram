@@ -15,10 +15,11 @@ outside `reports/`. Renaming or moving a script breaks seam documentation, not j
   parseability, secret shapes), then a byte-compile pass over `utils` and `e2e`. `HYGIENE_SKIP`
   inside `ci_lint.py` is hygiene-only: the size gate and the secret scan still see every tracked
   file.
-- `make test-gen` -- `lint`, then the pins that need only stdlib: `sci_phase`, `sci_dist
-  --self-test` and `--check res/systems/*.json`, `sysdiff`, `gen_systems --check`,
-  `make_solar_system --check`, `ground_model --self-test`, `check_atmo_band` x2,
-  `check_ship_skin` x2, `e2e/index.py --check`, `e2e/run.py --self-test`.
+- `make test-gen` -- `lint`, then the pins that need only stdlib: `audit_cli_dials
+  --check`, `sci_phase`, `sci_dist --self-test` and `--check res/systems/*.json`,
+  `sysdiff`, `gen_systems --check`, `make_solar_system --check`, `ground_model
+  --self-test`, `check_atmo_band` x2, `check_ship_skin` x2, `e2e/index.py --check`,
+  `e2e/run.py --self-test`.
 - `make test-py` -- `test-gen`, then the four that import third-party modules: `art/gen_parts
   --check`, `art/check_mesh_pins.py`, `heightmaps/gen_earth_hm.py --verify`, `skybox/make_skybox.py
   --verify --out res/skybox/dsm_1024_g3_ds2`. Without trimesh/numpy/PIL they are reported as
@@ -29,6 +30,11 @@ outside `reports/`. Renaming or moving a script breaks seam documentation, not j
 (`.gitea/workflows/lint.yml`) runs exactly `make test-gen` -- so a gate that fails CI is a gate
 you can reproduce here. Packaging: `make appimage` / `make deb`, which build first and then call
 `make_appimage.sh`, `make_deb.sh` and `debian/`.
+
+Two scripts are reports you read rather than gates that stop you: `fixture_drift.py`
+(how far the frozen e2e world trails `res/systems`, and `e2e/run.py` prints its count
+once per run) and `audit_cli_dials.py --dump` (every numeric dial with its validator
+and its shipped default).
 
 ## Trimming comments by hand
 

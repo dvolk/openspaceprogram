@@ -10,7 +10,9 @@ say it -- so this says it, in one command.
 
   fixture_drift.py            report the drift; exit 0 (drift is the design)
   fixture_drift.py --refresh  copy the shipped world into the fixture and print what
-                              moved, for when the substrate is meant to follow
+                              moved, for when the substrate is meant to follow. This
+                              fills an overlay hole too, which is the one refresh that
+                              cannot redden a case: that file was flying shipped anyway.
 
 Exits nonzero only on a structural surprise: a shipped system file with no fixture
 counterpart (an overlay hole -- the case would silently fly the shipped world while
@@ -20,8 +22,9 @@ import json
 import os
 import sys
 
-REPO = 'res/systems'
-FIXTURE = 'e2e/fixtures/world/res/systems'
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REPO = os.path.join(ROOT, 'res', 'systems')
+FIXTURE = os.path.join(ROOT, 'e2e', 'fixtures', 'world', 'res', 'systems')
 
 
 def leaf_paths(a, b, prefix=''):
@@ -46,18 +49,31 @@ def leaf_paths(a, b, prefix=''):
     return [] if a == b else [prefix]
 
 
+def copy_in(repo_p, fix_p):
+    """Raw bytes, so the fixture keeps whatever formatting the generator wrote."""
+    with open(repo_p) as src, open(fix_p, 'w') as dst:
+        dst.write(src.read())
+
+
 def main():
     refresh = '--refresh' in sys.argv
     if not os.path.isdir(FIXTURE):
         print(f'error: no fixture at {FIXTURE}')
         return 1
-    problems, total = [], 0
+    problems, holes_fixed, total, files = [], [], 0, 0
     for name in sorted(os.listdir(REPO)):
         if not name.endswith('.json'):
             continue
         repo_p, fix_p = os.path.join(REPO, name), os.path.join(FIXTURE, name)
         if not os.path.exists(fix_p):
-            problems.append(f'{name}: no fixture counterpart -- this file flies SHIPPED')
+            if refresh:
+                # The hole is the one drift that cannot redden a case: with no
+                # counterpart the overlay never applied and the case already flew
+                # shipped. Freezing it is the fix, so refresh does it.
+                copy_in(repo_p, fix_p)
+                holes_fixed.append(name)
+            else:
+                problems.append(f'{name}: no fixture counterpart -- this file flies SHIPPED')
             continue
         try:
             repo_j, fix_j = json.load(open(repo_p)), json.load(open(fix_p))
@@ -90,10 +106,13 @@ def main():
                 shown = paths[:8] + ([f'... +{len(paths) - 8} more'] if len(paths) > 8 else [])
                 print(f'  {body}: ' + ', '.join(shown))
         if refresh and rows:
-            with open(repo_p) as src, open(fix_p, 'w') as dst:
-                dst.write(src.read())
+            copy_in(repo_p, fix_p)
+            files += 1
     if refresh:
-        print(f'refreshed: {total} disagreeing paths copied from {REPO} into {FIXTURE}')
+        if holes_fixed:
+            print('filled overlay holes: ' + ', '.join(holes_fixed))
+        print(f'refreshed {files} file(s), {total} disagreeing path(s)'
+              if files else f'nothing to copy: {REPO} and {FIXTURE} already agree')
     else:
         print(f'{total} disagreeing path(s); the bed flies the fixture for these files')
     for p in problems:

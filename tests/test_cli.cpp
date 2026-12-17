@@ -553,7 +553,9 @@ int main() {
     }
     // Widening the floor to the sentinel must not have widened the ceiling.
     const char *over[][2] = {{"--terrain-dusk", "1.5"}, {"--terrain-colour-wash", "1.5"},
-                             {"--terrain-site-floor", "5001"}, {"--terrain-sea-shelf", "50001"}};
+                             {"--terrain-site-floor", "5001"}, {"--terrain-sea-shelf", "50001"},
+                             {"--terrain-skylight", "1.5"}, {"--terrain-residual", "4001"},
+                             {"--terrain-relief-site", "100001"}};
     for(auto &o : over) {
         GameArgs args;
         const char *argv[] = {"osp", o[0], o[1]};

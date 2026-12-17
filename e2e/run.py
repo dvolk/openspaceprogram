@@ -4335,12 +4335,17 @@ def world_fixture_drift():
         p = subprocess.run([sys.executable,
                             os.path.join(REPO_ROOT, "utils", "fixture_drift.py")],
                            cwd=REPO_ROOT, capture_output=True, text=True, timeout=60)
-    except (OSError, subprocess.SubprocessError):
-        return None, None
+    except (OSError, subprocess.SubprocessError) as e:
+        return None, "drift check could not run: %s" % e
     count = next((l.split(";")[0].strip() for l in p.stdout.splitlines()
                   if "disagreeing path" in l), None)
-    holes = [l for l in p.stdout.splitlines() if l.startswith("PROBLEM")]
-    return count, ("; ".join(holes) if holes else None)
+    notes = [l for l in p.stdout.splitlines() if l.startswith("PROBLEM")]
+    if count is None and not notes:
+        # No report at all -- the util broke or the fixture directory is gone, and
+        # the second means every case is about to fly the live world quietly.
+        notes.append("no drift report (rc %d) %s"
+                     % (p.returncode, " ".join((p.stderr or "").split())[:200]))
+    return count, ("; ".join(notes) if notes else None)
 
 
 def new_run_dir():
