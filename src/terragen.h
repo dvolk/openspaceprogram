@@ -532,6 +532,10 @@ struct Surface {
     float palette_lat_w = 0.0f;      // [0,1] share from latitude; 0 = height only
     float palette_lat_alt = 0.0f;    // [m ASL] the height ramp rules above this
     float palette_lat_alt_polar = 0.0f;   // [m ASL] that line at |lat| 90; 0 = flat
+    /* [m ASL] What stands UNDER that line: the law floors it at `biome_high_m`, the height
+       where the biome buckets stop naming a climate for this ground (#1634). Not authored:
+       --terrain-pal-floor resolves onto it at load; -1 = the measured floor stands. */
+    float palette_lat_floor = -1.0f;
     /* The share of this body's colour that washes toward that colour's own grey, on
        BOTH colour paths -- palette land and banded giants (#1623). Not authored:
        --terrain-colour-wash resolves onto it at load, like every other dial. */
@@ -812,6 +816,9 @@ inline int shelf_tint_bodies = 0;
 inline float terrain_palette_lat_w = -1.0f;
 inline float terrain_palette_lat_alt = -1.0f;
 inline float terrain_palette_lat_alt_polar = -1.0f;
+/* --terrain-pal-floor METRES: what stands under that line. Absent = the body's measured
+   biome cut (#1634); 0 = no floor (the pre-#1634 arm); >0 pins it. <0 = not given. */
+inline float terrain_palette_lat_floor = -1.0f;
 inline int palette_lat_bodies = 0;  // bodies whose ramp the dial reached
 
 /* --terrain-colour-wash: overrides every body's Surface::colour_wash. <0 = dial not
@@ -1050,17 +1057,18 @@ inline glm::vec3 colourWash(const COLOUR &c, float W) {
 }
 
 /* How much of the latitude ramp paints this ground: the authored weight at the sea, none
-   at the fade line, which rises with |lat| because a flat one put Earth's 2-4 km ice sheets
-   under the height ramp and painted them green (#1633). latk^4, not ^2: a square still let a
-   3.4 km Alpine slope at |lat| 45 take temperate green, which is not what lives there. */
+   at the fade line. That line rises as latk^4 toward palette_lat_alt_polar and never sits
+   below the biome law's own mountain cut -- see "Colour" in docs/terrain.md (#1599, #1633). */
 inline float paletteLatWeight(const Surface &s, float latk, float asl,
                               float *fade_top = nullptr) {
     if(s.palette_lat.empty() || s.palette_lat_w <= 0.0f) { return 0.0f; }
     if(s.palette_lat_alt <= 0.0f) { return s.palette_lat_w; }   // no fade line: always blends
     const float k2 = latk * latk;
-    const float top = s.palette_lat_alt_polar > 0.0f
+    const float rise = s.palette_lat_alt_polar > 0.0f
         ? s.palette_lat_alt + (s.palette_lat_alt_polar - s.palette_lat_alt) * k2 * k2
         : s.palette_lat_alt;
+    const float top = std::max(rise, s.palette_lat_floor >= 0.0f
+                                    ? s.palette_lat_floor : s.biome_high_m);
     if(fade_top) { *fade_top = top; }
     return s.palette_lat_w * (1.0f - std::clamp(asl / top, 0.0f, 1.0f));
 }

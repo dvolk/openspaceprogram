@@ -344,6 +344,20 @@ int main() {
                temperate green at 3.4 km. The fourth power is what keeps that honest. */
             check(paletteLatWeight(f.surface, 0.70710678f, 3400.0f) == 0.0f,
                   "polar fade: a 3.4 km slope at |lat| 45 is still rock, not green");
+            /* The line cannot sit under the height at which the biome buckets stop naming a
+               climate for this ground: the cursor said desert, the paint said grass. */
+            f.surface.biome_high_m = 2500.0f;
+            paletteLatWeight(f.surface, 0.4f, 0.0f, &lo);
+            check(lo == 2500.0f, "biome floor: the cut lifts the tropical line");
+            check(paletteLatWeight(f.surface, 0.4f, 2000.0f) > 0.1f,
+                  "biome floor: a 2 km dry plateau reads the climate ramp");
+            paletteLatWeight(f.surface, 1.0f, 0.0f, &hi);
+            check(hi == 8000.0f, "biome floor: a higher authored line stands");
+            f.surface.palette_lat_floor = 0.0f;
+            paletteLatWeight(f.surface, 0.4f, 0.0f, &lo);
+            check(lo > 1600.0f && lo < 1700.0f,
+                  "biome floor: pinning 0 is the pre-#1634 arm, cut and all");
+            f.surface.palette_lat_floor = -1.0f;
             /* The painter follows the line, and the parts the probe reads rebuild it. */
             const glm::vec3 pol(0, 1, 0), eqp(1, 0, 0);
             const double h3 = f.seaLevelRadius() + 3000.0;

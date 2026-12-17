@@ -329,6 +329,10 @@ struct TerrainBody {
         // surface.max_height stays at its default until AttachRoot applies it.
         TerrainParams tp = params();
         tp.surface.max_height = maxh;
+        // The cuts land here too: the latitude law floors at biome_high_m, so the root's
+        // own vertices must see the cut its child patches will (#1634).
+        tp.surface.biome_mid_m = bmid;
+        tp.surface.biome_high_m = bhigh;
         const glm::vec3 p1 = glm::normalize(glm::vec3( 1, 1, 1));
         const glm::vec3 p2 = glm::normalize(glm::vec3(-1, 1, 1));
         const glm::vec3 p3 = glm::normalize(glm::vec3(-1,-1, 1));

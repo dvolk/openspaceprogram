@@ -650,6 +650,9 @@ int main(int argc, char **argv)
             terrain_palette_lat_alt_polar = (float)args.terrain_pal_lat[2];
         }
     }
+    if(args.terrain_pal_floor >= 0.0f) {
+        terrain_palette_lat_floor = args.terrain_pal_floor;
+    }
     /* A NaN GLINT reaches the shader as a NaN multiplier, and every water pixel
        reads NaN: the same trap --terrain-rough had, and the same finite gate. */
     if(!args.terrain_water.empty()) {

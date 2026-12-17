@@ -134,7 +134,9 @@ and paints water with a shell (section 6).
 blended over that with weight `palette_lat_w`, faded to none by `palette_lat_alt`
 metres ASL — a line that rises as |sin(lat)|⁴ to `surface.palette_lat_alt_polar` at
 |lat| 90, since a
-flat one ends below an ice sheet and paints it the height ramp's green (#1633). Flat-
+flat one ends below an ice sheet and paints it the height ramp's green (#1633), and floored
+at `biome_high_m`, because the same line sat at 1678 m under a belt the biome buckets call
+`desert` up to 2948 m: the cursor named a climate the ground wasn't painted with (#1634). Flat-
 sea bodies paint `sea_color` at FULL-detail height while the
 clamp runs at band-limited height (#193 — a coarse patch otherwise gets an
 inland palette on a sea-level plain). The `H` spelling's `height` argument MUST
@@ -145,7 +147,9 @@ it (#841).
 `desert`, `midlands`, `lowlands` — the height buckets cut at the measured percentiles
 `biome_mid_m` / `biome_high_m` (p75/p95 of the land a root build walked) and the two climate words
 read off the body's own latitude colour ramp at FULL weight — not the painter's height-faded
-blend, which is what made a named-but-green ice sheet possible (#1607, #1633). Stars
+blend, which is what made a named-but-green ice sheet possible (#1607, #1633). That p95 cut
+is also the floor under the painter's fade line, so below `biome_high_m` the word and the
+colour are the same claim (#1634). Stars
 and banded giants answer `None`. Classify only a `ready` body (#54).
 
 ## 4 · The patch tree and LOD (GeoPatch)

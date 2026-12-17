@@ -361,6 +361,9 @@ struct GameArgs {
     // -1 = as authored, which is off.
     float terrain_sea_shelf = -1.0f;
     std::vector<double> terrain_pal_lat;   // WEIGHT [ALT [POLAR_ALT]], #1599 #1633
+    // Debug: [m ASL] floor under that fade line (#1634). -1 = the law's own, which is the
+    // body's measured biome cut; 0 = no floor, the pre-#1634 look.
+    float terrain_pal_floor = -1.0f;
     // Debug: W in [0..1] -- the share of every land colour's chroma mixed toward that
     // colour's own grey (#1623). -1 = as shipped, which is 0.5.
     float terrain_colour_wash = -1.0f;

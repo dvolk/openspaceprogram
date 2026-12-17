@@ -1656,6 +1656,16 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                    " only (as shipped). A body with no authored ramp refuses to load.")
         ->expected(1, 3);
 
+    app.add_option("--terrain-pal-floor", args.terrain_pal_floor,
+                   "Debug: [m ASL] -- what stands UNDER that fade line. The law floors"
+                   " it at the body's measured biome cut, the height where the biome"
+                   " buckets stop naming a climate for this ground, so the word under"
+                   " the cursor and the colour under it cannot disagree: Earth held a"
+                   " desert at 2 km under a fade line at 1678 m, and called the same"
+                   " ground mountains from 3037 m (#1634). 0 = no floor, the pre-#1634"
+                   " look; -1 = the measured cut, which is what ships.")
+        ->check(CLI::Range(-1.0, 50000.0));
+
     app.add_option("--terrain-colour-wash", args.terrain_colour_wash,
                    "Debug: W [0..1] -- the share of every land colour that"
                    " terrainSurfaceColorH washes toward that colour's own grey, where"

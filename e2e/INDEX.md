@@ -8,11 +8,11 @@ world (`e2e/fixtures/world`), uniformly (#1542); content correctness is
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 637 |
+| `invariant` | a behaviour or a player route the game must keep | 638 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 92 |
 | `harness` | CLI/test-engine plumbing, not game spec | 27 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **760** |
+| | **total** | **761** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -675,7 +675,7 @@ witness that stopped witnessing asserts nothing.
 | `ui/1510-hub-surface-cam-steerable.txt` | invariant | The surface-mode hub accepts an RMB drag and keeps the dragged angle. |
 | `ui/1554-a-engine-switch-in-the-part-window.txt` | invariant | Clicking Thrust in an engine's part window arms and disarms that engine: throttle on a switched-off engine drains nothing and pushes nothing, and clicking it again lights the burn. |
 
-## render (130)
+## render (131)
 
 | case | kind | pins |
 |---|---|---|
@@ -809,6 +809,7 @@ witness that stopped witnessing asserts nothing.
 | `render/1611-a-boot-never-asks-for-a-uniform-no-stage-names.txt` | invariant | A default boot prints no "which no stage names" line: every uniform the C++ side names appears in some shader stage's source. |
 | `render/1615-a-no-draw-site-asks-for-a-name-that-was-never-registered.txt` | invariant | Every uniform a draw site asks for by name is registered on the program it binds, so no draw silently skips setting one. |
 | `render/1633-a-the-ice-sheet-keeps-its-colour-above-the-fade-line.txt` | invariant | the latitude colour reaches a 2 km polar upland and leaves a 3.4 km slope alone |
+| `render/1634-a-the-biome-word-and-the-ground-colour-agree-below-the-cut.txt` | invariant | the ground under a biome word takes that word's colour, to the height where mountains start |
 
 ## harness (24)
 

@@ -2273,12 +2273,28 @@ static void check_body_claims() {
                        kerbin->surface.palette_lat_alt, palette_lat_bodies);
                 g_failures++;
             }
+            terrain_palette_lat_w = terrain_palette_lat_alt = -1.0f;
+            terrain_palette_lat_alt_polar = -1.0f;
+            // ... and --terrain-pal-floor lands by itself: it is the law's own floor
+            // (the measured biome cut) that needs replacing for a look arm (#1634).
+            terrain_palette_lat_floor = 4000.0f;
+            const System floored = load_system(ok.c_str(), nullptr, nullptr);
+            for(TerrainBody *b : floored.bodies) {
+                if(b->name == "Kerbin") { kerbin = b; }
+            }
+            if(kerbin->surface.palette_lat_floor != 4000.0f || palette_lat_bodies != 1) {
+                printf("  pal_floor_cli: the floor dial did not land on its own"
+                       " (floor=%g billed=%d)\n",
+                       kerbin->surface.palette_lat_floor, palette_lat_bodies);
+                g_failures++;
+            }
         } catch(const std::exception &e) {
             printf("  pal_lat_authored: refused legal data: %s\n", e.what());
             g_failures++;
         }
         terrain_palette_lat_w = terrain_palette_lat_alt = -1.0f;
         terrain_palette_lat_alt_polar = -1.0f;
+        terrain_palette_lat_floor = -1.0f;
     }
     /* #1602: an authored site's floor is data, so the dead combinations refuse the
        boot: a floor standing on cores that do not exist, and a negative one. */

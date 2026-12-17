@@ -1186,6 +1186,14 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                        body->name.c_str(), (int)s.palette_lat.size(),
                        s.palette_lat_w, s.palette_lat_alt, s.palette_lat_alt_polar);
             }
+            // --terrain-pal-floor pins what stands under that line; absent, the body's
+            // measured biome cut does (#1634).
+            if(terrain_palette_lat_floor >= 0.0f && !s.palette_lat.empty()) {
+                s.palette_lat_floor = terrain_palette_lat_floor;
+                palette_lat_bodies++;
+                printf("[terrain] %s: latitude fade line floored at %.0f m ASL\n",
+                       body->name.c_str(), s.palette_lat_floor);
+            }
             /* Weight or fade without stops is a knob pointed at nothing: the colour path
                asks the stops first, so it silently changes nothing. Refused like the sea
                shelf refuses its own dead combinations (#1584), and refused AFTER the dial
@@ -2913,10 +2921,11 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                " (#1584)\n");
     }
     if((terrain_palette_lat_w >= 0.0f || terrain_palette_lat_alt >= 0.0f
-        || terrain_palette_lat_alt_polar >= 0.0f)
+        || terrain_palette_lat_alt_polar >= 0.0f || terrain_palette_lat_floor >= 0.0f)
        && palette_lat_bodies == 0) {
-        printf("[terrain] --terrain-pal-lat applied to NO body: none of them authors"
-               " a surface.palette_lat ramp to blend over its height colours (#1599)\n");
+        printf("[terrain] --terrain-pal-lat / --terrain-pal-floor applied to NO body:"
+               " none of them authors a surface.palette_lat ramp to blend over its"
+               " height colours (#1599, #1634)\n");
     }
     if((terrain_water_glint >= 0.0f || terrain_water_wave >= 0.0f)
        && sea_look_bodies == 0) {

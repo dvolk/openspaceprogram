@@ -10,9 +10,10 @@ NAME the ice sheet keeps its colour above the fade line
 #painted != height means the latitude ramp moved the ground, painted == height means it
 #kept its hands off. Measured here (latk^4, polar 8000): polar latw 0.576 fade 7158 m,
 #painted 0.559,0.590,0.511 over height 0.427,0.474,0.302; |lat| 45 at 3.4 km latw 0.000
-#fade 3125; tropical |lat| 25 at 3 km latw 0.000 fade 1707. Blind to: how pale the pole
-#looks (a call on the authored stops), and to any body that authors no latitude ramp --
-#which is every body of the frozen e2e world.
+#fade 3125; tropical |lat| 25 at 3 km latw 0.000 fade 2791 -- that fade is #1634's
+#biome floor, not the authored 1707 m, and 3 km still stands above it. Blind to:
+#how pale the pole looks (a call on the authored stops), and to any body that
+#authors no latitude ramp -- which is every body of the frozen e2e world.
 
 KIND invariant
 

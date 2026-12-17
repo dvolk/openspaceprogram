@@ -18,8 +18,9 @@ the residual and near-field band, which this cannot replay. So the counts are a
 FLOOR on what the player sees, not a measurement of it: the engine adds up to
 detail+micro metres more spread on top. `--check` asserts the #1599 law: a body
 with a sea authors a latitude ramp, and the ramp raises the land's colour count
-and its entropy. Earth reads 24 colours / 3.27 bits with no ramp, 54 / 4.07 at
-the authored weight 0.8.
+and its entropy. Earth reads 24 colours / 3.27 bits with no ramp, 54 / 4.39 at
+the authored weight 0.8 -- one of those colours and 0.14 bits of that is #1634's
+floor under the fade line.
 """
 import json
 import struct
@@ -168,6 +169,23 @@ LAT = np.broadcast_to(90.0 - (np.arange(h)[:, None] + 0.5) * 180.0 / h, (h, w))
 latk = np.abs(np.sin(np.deg2rad(LAT)))[s > sea]
 wt = np.cos(np.deg2rad(LAT))[s > sea]
 
+# BuildRootGeoms cuts the biome buckets at percentiles of an area-uniform walk of the land,
+# and paletteLatWeight floors its fade line at the p95 of that walk (#1634). On this grid
+# area-uniform means cos-weighted, so the cut is taken the same way.
+_osrt = np.argsort(land - sea)
+_cum = np.cumsum(wt[_osrt]) / wt.sum()
+biome_high = float((land - sea)[_osrt][min(int(np.searchsorted(_cum, 0.95)),
+                                           _osrt.size - 1)])
+print(f"\nbiome cut [m ASL]: p95 of the land, cos-weighted = {biome_high:.0f}")
+
+
+def fade_top(floor_v):
+    """paletteLatWeight()'s fade line [m ASL]: authored at the equator, climbing as
+    latk^4 to lat_polar at |lat| 90, floored at `floor_v` (0 = no floor, #1634)."""
+    rise = (np.full_like(latk, lat_alt) if lat_polar <= 0.0 else
+            lat_alt + (lat_polar - lat_alt) * latk ** 4)
+    return np.maximum(rise, floor_v)
+
 
 def landcolours(w_lat, wash=WASH):
     c = ramp(stops, (land - sea) / mh)
@@ -176,11 +194,9 @@ def landcolours(w_lat, wash=WASH):
     b = c.sum(axis=1, keepdims=True) / 6.0
     c = (1.0 - wash) * c + np.repeat((2.0 * wash) * b, 3, axis=1)
     if lats and w_lat > 0.0:
-        # paletteLatWeight(): the fade line climbs to lat_polar at |lat| 90 as latk^4, so
-        # a mid-latitude 3.4 km peak stays the height ramp's while a polar sheet does not
-        # (#1633). Mirror it here or this bill describes a world the engine doesn't paint.
-        top = (lat_alt if lat_polar <= 0.0 else
-               lat_alt + (lat_polar - lat_alt) * latk ** 4)
+        # paletteLatWeight() as the engine runs it, biome floor and all (#1633, #1634):
+        # fade_top() is this file's one copy, so that a drifting bill cannot quietly lie.
+        top = fade_top(biome_high)
         fade = 1.0 if lat_alt <= 0.0 else np.clip(1.0 - (land - sea) / top, 0.0, 1.0)
         wl = (w_lat * fade)[:, None]
         c = c * (1.0 - wl) + ramp(lats, latk) * wl
@@ -212,6 +228,26 @@ for wl in sorted({0.0, lat_w, 0.25, 0.5, 0.75}):
           + ("   <- authored" if wl == lat_w and lat_w > 0 else ""))
 if not lats:
     print("   (no surface.palette_lat authored: every row above is the same look)")
+
+
+def disagree(floor_v):
+    """(share of the land the height ramp paints alone, share of that which is still
+    under the mountain cut). Under the cut the buckets print a climate word, so that
+    second number is a cursor and a ground disagreeing over one point (#1634)."""
+    w = np.clip(1.0 - (land - sea) / fade_top(floor_v), 0.0, 1.0) * lat_w
+    gap = np.linalg.norm(landcolours(0.0) - ramp(lats, latk), axis=1)
+    above = w <= 0.0
+    lie = above & ((land - sea) <= biome_high) & (gap > 0.15)
+    return (100.0 * wt[above].sum() / wt.sum(), 100.0 * wt[lie].sum() / wt.sum())
+
+
+if lats and lat_w > 0.0:
+    floored, unfl = disagree(biome_high), disagree(0.0)
+    print(f"\npainter / biome agreement: the height ramp paints {floored[0]:.2f}% of the"
+          f" land alone and {floored[1]:.2f}% of that under a climate word; with no floor"
+          f" under the fade line it is {unfl[0]:.2f}% and {unfl[1]:.2f}% -- the cut is"
+          f" where the buckets stop naming a climate, so a fade line under it is the"
+          f" cursor disagreeing with the ground under it (#1634).")
 
 # The trust anchor (#1623): this pipeline's whole-map mean, unweighted like the
 # engine's albedo=[...], so it tracks that row as the wash moves; the offset is
