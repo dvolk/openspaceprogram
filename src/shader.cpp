@@ -183,6 +183,14 @@ void Shader::setUniform_vec4(int index, const glm::vec4 & v4) {
     glUniform4f(m_uniforms[index], v4.x, v4.y, v4.z, v4.w);
 }
 
+void Shader::setUniform_vec4Array(int index, const glm::vec4 *v, int count) {
+    if(index < 0 || index >= (int)uniformNames.size()
+       || m_uniforms[index] == GL_INVALID_INDEX || count <= 0) {
+        return;
+    }
+    glUniform4fv(m_uniforms[index], count, &v[0].x);
+}
+
 void Shader::setUniform_mat3(int index, const glm::mat3 & m3) {
     if(index < 0 || index >= (int)uniformNames.size() || m_uniforms[index] == GL_INVALID_INDEX) {
         return;
@@ -383,7 +391,7 @@ WorldShaders get_world_shaders() {
     };
     WorldShaders w;
     w.terrain = load("res/shaders/terrainShader",
-                     { "position", "normal", "color" },
+                     { "position", "normal", "color", "aux" },
                      uniformsOf(TerrainU::NAMES));
     w.sun = load("res/shaders/sunShader",
                  { "position", "normal", "color" },

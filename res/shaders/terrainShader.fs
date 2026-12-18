@@ -5,6 +5,7 @@ in vec4 color0;
 in vec3 up0;
 in vec3 bodyPos0;
 in vec3 bodyNormal0;
+in vec4 aux0;   // (palette key tt, full height ASL, concavity, sea shelf factor)
 
 out vec4 fragColor;
 
@@ -26,15 +27,82 @@ uniform vec4 waterParams;  // surface.sea_glint / sea_waves, --terrain-water ove
                            // reach oceanShader.fs, so this is how Earth's sea shimmers.
 uniform float waterTime;
 
+/* Per-pixel colour law (src/terragen.h owns the C++ twin for probes). Ramps are
+   (t, r, g, b); 16 == kMaxPaletteStops. */
+uniform vec4 palette[16];
+uniform vec4 paletteLat[16];
+uniform int paletteCount;
+uniform int paletteLatCount;
+uniform vec4 colourParams;   // max_height, sea_level_radius, colour_wash, palette_lat_w
+uniform vec4 colourParams2;  // palette_lat_alt, palette_lat_alt_polar, palette_lat_floor, biome_high_m
+uniform vec4 colourParams3;  // band_count, bands, flat_sea, unused
+uniform vec3 seaColour;
+
 #include "common/daylight.glsl"
 #include "common/haze.glsl"
 #include "common/water.glsl"
 
+vec3 paletteAtH(float t) {
+    if (paletteCount <= 0) return vec3(1.0);
+    if (t <= palette[0].x) return palette[0].yzw;
+    if (t >= palette[paletteCount - 1].x) return palette[paletteCount - 1].yzw;
+    for (int i = 1; i < paletteCount; i++) {
+        if (t <= palette[i].x) {
+            float f = (t - palette[i - 1].x) / (palette[i].x - palette[i - 1].x);
+            return mix(palette[i - 1].yzw, palette[i].yzw, f);
+        }
+    }
+    return vec3(1.0);
+}
+
+vec3 paletteAtLat(float t) {
+    if (paletteLatCount <= 0) return vec3(1.0);
+    if (t <= paletteLat[0].x) return paletteLat[0].yzw;
+    if (t >= paletteLat[paletteLatCount - 1].x) return paletteLat[paletteLatCount - 1].yzw;
+    for (int i = 1; i < paletteLatCount; i++) {
+        if (t <= paletteLat[i].x) {
+            float f = (t - paletteLat[i - 1].x)
+                    / (paletteLat[i].x - paletteLat[i - 1].x);
+            return mix(paletteLat[i - 1].yzw, paletteLat[i].yzw, f);
+        }
+    }
+    return vec3(1.0);
+}
+
+vec3 colourWash(vec3 c, float W) {
+    float brightness = (c.r + c.g + c.b) / 6.0;
+    return (1.0 - W) * c + (2.0 * W) * vec3(brightness);
+}
+
+bool climatePolar(float latk) {
+    vec3 c = paletteAtLat(clamp(latk, 0.0, 1.0));
+    return c.r > 0.55 && c.g > 0.55 && abs(c.r - c.g) < 0.08
+        && abs(c.g - c.b) < 0.08;
+}
+
+float paletteLatFloor(float latk) {
+    if (colourParams2.z >= 0.0) return colourParams2.z;
+    if (climatePolar(latk)) return colourParams.x;
+    return colourParams2.w;
+}
+
+float paletteLatWeight(float latk, float asl) {
+    if (paletteLatCount <= 0 || colourParams.w <= 0.0) return 0.0;
+    float latAlt = colourParams2.x;
+    if (latAlt <= 0.0) return colourParams.w;
+    float k2 = latk * latk;
+    float rise = colourParams2.y > 0.0
+               ? latAlt + (colourParams2.y - latAlt) * k2 * k2
+               : latAlt;
+    float top = max(rise, paletteLatFloor(latk));
+    return colourParams.w * (1.0 - clamp(asl / top, 0.0, 1.0));
+}
+
 // Triplanar projection: sample the detail map on the three body-space planes and
 // blend by the normal's dominant axis; the torus-wrapped map tiles seamlessly.
-// Scales: 512 m landed (the ground read) and 65536 m flying (regional tonal patches).
+// One 512 m landed tile. The old 65536 m flying layer turned the map's value-noise
+// lattice into visible 128 m dots from altitude, so it is gone.
 const float texScaleLanded = 1.0 / 512.0;
-const float texScaleFlying = 1.0 / 65536.0;
 
 vec3 triplanar(vec3 pos, vec3 norm, float scale) {
     vec3 blend = abs(norm);
@@ -50,9 +118,7 @@ vec3 triplanar(vec3 pos, vec3 norm, float scale) {
 
 // Body-space height gradient from the dominant projection only (2 extra
 // texture samples). Adjacent terrain fragments almost always share the
-// same dominant axis, so the branch is warp-coherent. Driven by the
-// LANDED scale only: at the flying scale the eps step is sub-texel and
-// the finite difference would read as noise.
+// same dominant axis, so the branch is warp-coherent.
 vec3 detailGradient(vec3 pos, vec3 norm, float scale) {
     vec3 blend = abs(norm);
     const float eps = 0.5;
@@ -91,11 +157,50 @@ void main()
     vec3 N = normalize(normal0);
     vec3 up = normalize(up0);
     vec3 bNorm = normalize(bodyNormal0);
+    float slope = clamp(1.0 - dot(N, up), 0.0, 1.0);
+
+    // Per-pixel colour law: the C++ terrainSurfaceColorH twin, evaluated from the
+    // interpolated palette key (aux0), body direction, slope and concavity.
+    vec3 pdir = normalize(bodyPos0);
+    bool bands = colourParams3.y > 0.5;
+    vec3 base;
+    if (bands) {
+        float y = clamp(pdir.y, -1.0, 1.0);
+        float u = 0.5 + 0.5 * y;
+        float x = u * colourParams3.x;
+        float v = 1.0 - abs(2.0 * (x - floor(x)) - 1.0);
+        base = colourWash(paletteAtH(v), colourParams.z);
+    } else if (paletteCount > 0) {
+        base = colourWash(paletteAtH(aux0.x), colourParams.z);
+        if (paletteLatCount > 0 && colourParams.w > 0.0) {
+            float latk = clamp(abs(pdir.y), 0.0, 1.0);
+            float w = paletteLatWeight(latk, aux0.y);
+            if (w > 0.0) {
+                base = mix(base, paletteAtLat(latk), w);
+            }
+        }
+        if (colourParams3.z > 0.5 && aux0.y <= 0.0) {
+            base = seaColour * aux0.w;
+        }
+    } else {
+        base = color0.rgb;   // fallback default colour_func already baked
+    }
+
+    // Slope/curvature material, the shader twin of terrainMaterialColor().
+    vec3 albedo;
+    if (bands || paletteCount > 0) {
+        float lumaB = dot(base, vec3(0.299, 0.587, 0.114));
+        vec3 rockCol = mix(base, vec3(lumaB), 0.62) * 0.80
+                     + vec3(0.035, 0.030, 0.025);
+        float rockW = smoothstep(0.12, 0.42, slope);
+        float ao = 1.0 - 0.40 * clamp(aux0.z * 1.2, 0.0, 1.0);
+        albedo = clamp(mix(base, rockCol, rockW) * ao, vec3(0.0), vec3(1.0));
+    } else {
+        albedo = base;
+    }
 
     vec3 dl = triplanar(bodyPos0, bNorm, texScaleLanded);
-    vec3 df = triplanar(bodyPos0, bNorm, texScaleFlying);
-    // Fragment slope picks rock detail per pixel; G noise breaks the threshold edge.
-    float slope = clamp(1.0 - dot(N, up), 0.0, 1.0);
+    // G noise breaks the rock detail threshold edge.
     float rock = smoothstep(0.12, 0.42, slope + (dl.g - 0.5) * 0.10);
 
     // Detail normal: the R height gradient, stronger on rock faces.
@@ -136,11 +241,11 @@ void main()
 
     // Detail map: R mottle/grain (darken-only, two scales), G soil clumps, B rock
     // grain. Snow/ice (bright, neutral base) skips soil variation.
-    float detail = dl.r * df.r;
-    vec3 albedo = color0.rgb * mix(1.0, detail, 0.4 * detailMix);
-    float luma = dot(color0.rgb, vec3(0.299, 0.587, 0.114));
-    float mx = max(color0.r, max(color0.g, color0.b));
-    float mn = min(color0.r, min(color0.g, color0.b));
+    vec3 flatAlbedo = albedo;
+    albedo *= mix(1.0, dl.r, 0.4 * detailMix);
+    float luma = dot(flatAlbedo, vec3(0.299, 0.587, 0.114));
+    float mx = max(flatAlbedo.r, max(flatAlbedo.g, flatAlbedo.b));
+    float mn = min(flatAlbedo.r, min(flatAlbedo.g, flatAlbedo.b));
     float snowish = smoothstep(0.55, 0.82, luma)
                   * (1.0 - clamp((mx - mn) * 3.0, 0.0, 1.0));
     float soilGain = 0.55 * detailMix * (1.0 - rock) * (1.0 - 0.75 * snowish);

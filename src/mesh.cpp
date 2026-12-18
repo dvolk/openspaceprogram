@@ -200,7 +200,7 @@ void Mesh::InitMesh(const PosNorIndColInterface& model, bool copyData)
     glGenVertexArrays(1, &m_vertexArrayObject);
     glBindVertexArray(m_vertexArrayObject);
 
-    num_VABs = 4;
+    num_VABs = 5;
     m_vertexArrayBuffers = (GLuint*)malloc(sizeof(GLuint) * num_VABs);
 
     glGenBuffers(num_VABs, m_vertexArrayBuffers);
@@ -222,6 +222,14 @@ void Mesh::InitMesh(const PosNorIndColInterface& model, bool copyData)
     glBufferData(GL_ARRAY_BUFFER, sizeof(model.colors[0]) * model.colors.size(), model.colors.data(), GL_STATIC_DRAW);
     glEnableVertexAttribArray(2);
     glVertexAttribPointer(2, 3, GL_FLOAT, GL_FALSE, 0, 0);
+
+    /* The terrain shader's per-pixel colour-law scalars; all-zero for callers that
+       leave aux unused (atmosphere, ring shells). */
+    assert(model.auxs.size() == model.positions.size());
+    glBindBuffer(GL_ARRAY_BUFFER, m_vertexArrayBuffers[4]);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(model.auxs[0]) * model.auxs.size(), model.auxs.data(), GL_STATIC_DRAW);
+    glEnableVertexAttribArray(3);
+    glVertexAttribPointer(3, 4, GL_FLOAT, GL_FALSE, 0, 0);
 
     glBindVertexArray(0);
 }
@@ -348,15 +356,18 @@ void Mesh::FromData(const PosNorColVertex* vertices, unsigned int numVertices, c
     model.positions.reserve(numVertices);
     model.normals.reserve(numVertices);
     model.colors.reserve(numVertices);
+    model.auxs.reserve(numVertices);
     model.indices.reserve(numIndices);
 
     for(unsigned int i = 0; i < numVertices; i++) {
         model.positions.push_back(vertices[i].pos);
         model.normals.push_back(vertices[i].normal);
         model.colors.push_back(vertices[i].color);
+        model.auxs.push_back(vertices[i].aux);
     }
 
     assert(model.positions.size() == model.colors.size());
+    assert(model.positions.size() == model.auxs.size());
 
     for(unsigned int i = 0; i < numIndices; i++) {
         model.indices.push_back(indices[i]);

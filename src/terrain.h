@@ -752,6 +752,39 @@ struct TerrainBody {
             : glm::vec4(0.0f));
         shader->setUniform_vec1(TerrainU::WaterTime, (float)time);
 
+        /* Per-pixel colour law uniforms (terrainShader.fs): ramp stops as arrays,
+           scalar inputs packed into vec4s. */
+        std::array<glm::vec4, kMaxPaletteStops> pal{}, pal_lat{};
+        const int pal_n = (int)std::min(surface.palette.size(),
+                                        (size_t)kMaxPaletteStops);
+        const int pal_lat_n = (int)std::min(surface.palette_lat.size(),
+                                            (size_t)kMaxPaletteStops);
+        for(int i = 0; i < pal_n; i++) {
+            pal[i] = glm::vec4(surface.palette[i].t, surface.palette[i].color);
+        }
+        for(int i = 0; i < pal_lat_n; i++) {
+            pal_lat[i] = glm::vec4(surface.palette_lat[i].t,
+                                   surface.palette_lat[i].color);
+        }
+        shader->setUniform_vec4Array(TerrainU::Palette, pal.data(), kMaxPaletteStops);
+        shader->setUniform_vec4Array(TerrainU::PaletteLat, pal_lat.data(),
+                                     kMaxPaletteStops);
+        shader->setUniform_i(TerrainU::PaletteCount, pal_n);
+        shader->setUniform_i(TerrainU::PaletteLatCount, pal_lat_n);
+        shader->setUniform_vec4(TerrainU::ColourParams,
+            glm::vec4(surface.max_height, (float)seaLevelRadius(),
+                      surface.colour_wash, surface.palette_lat_w));
+        shader->setUniform_vec4(TerrainU::ColourParams2,
+            glm::vec4(surface.palette_lat_alt, surface.palette_lat_alt_polar,
+                      surface.palette_lat_floor, surface.biome_high_m));
+        const bool flat_sea = surface.has_sea
+                            && surface.ocean_mode == OceanMode::Flat;
+        shader->setUniform_vec4(TerrainU::ColourParams3,
+            glm::vec4((float)surface.band_count,
+                      surface.bands ? 1.0f : 0.0f,
+                      flat_sea ? 1.0f : 0.0f, 0.0f));
+        shader->setUniform_vec3(TerrainU::SeaColour, surface.sea_color);
+
         static Texture *detail_tex = get_texture("res/textures/terrain_detail.png");
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, detail_tex->id);

@@ -40,6 +40,10 @@ struct PaletteStop {
     glm::vec3 color = glm::vec3(0.0f);
 };
 
+/* The fragment shader evaluates the ramp per pixel from uniform arrays; the loader
+   refuses a ramp longer than this so a stop cannot be silently dropped. */
+inline constexpr int kMaxPaletteStops = 16;
+
 /* [0,1] ramp over authored stops: the colour between its neighbours, and their end
    colour beyond the ends. A linear scan: a body's ramp is a handful of stops. */
 inline glm::vec3 paletteAt(const std::vector<PaletteStop> &stops, float t) {
@@ -1079,11 +1083,14 @@ inline double terrainHeight(const glm::vec3& p, const TerrainParams& t) {
 /* One Flat-sea colour for both the 3D bake and the atlas picture (#1584).
    One-sided: 1.9% of earth_hm.i16 sits EXACTLY at the datum (a shoal mask in
    the source DEM), so a cue bright at depth 0 paints 45 km artefact plateaus. */
-inline glm::vec3 seaColorAt(const Surface &s, const glm::vec3 &dir) {
-    if (s.sea_shelf_depth <= 0.0f || !s.heightmap) { return s.sea_color; }
+inline float seaShelfFactor(const Surface &s, const glm::vec3 &dir) {
+    if (s.sea_shelf_depth <= 0.0f || !s.heightmap) { return 1.0f; }
     const float depth = std::max(0.0f, s.sea_level - s.heightmap->sample(dir));
-    return s.sea_color * (1.0f - 0.45f * std::clamp(depth / s.sea_shelf_depth,
-                                                    0.0f, 1.0f));
+    return 1.0f - 0.45f * std::clamp(depth / s.sea_shelf_depth, 0.0f, 1.0f);
+}
+
+inline glm::vec3 seaColorAt(const Surface &s, const glm::vec3 &dir) {
+    return s.sea_color * seaShelfFactor(s, dir);
 }
 
 /* The chroma mix both colour paths apply. `2W*(sum/6)` is `W*mean`, so W = 0.5 keeps
@@ -1467,10 +1474,13 @@ inline double terrainNominalPatchChord(int depth, double radius) {
 }
 
 // One terrain-grid vertex (the GL-free half of Mesh's PosNorColVertex).
+// aux: (palette key tt, full height ASL [m], concavity, sea shelf factor) for
+// the fragment-shader colour law; color stays the baked probe/fallback colour.
 struct TerrVert {
     glm::vec3 pos;
     glm::vec3 normal;
     glm::vec3 color;
+    glm::vec4 aux = glm::vec4(0.0f);
 
     TerrVert() {}
     TerrVert(const glm::vec3& p, const glm::vec3& n, const glm::vec3& c)
@@ -1578,6 +1588,8 @@ inline GridGeom buildGridGeom(const TerrainParams& t, bool has_skirt,
     };
     const double cell_m = std::max(1e-6, patchWidthUnit(p1, p2, p3, p4)
                                           * (double)t.radius / (double)(size - 1));
+    const Surface &surf = t.surface;
+    const float sea_r = (float)t.seaLevelRadius();
     for (int i = off; i < off + size; i++) {
         for (int j = off; j < off + size; j++) {
             const int pi = i - off, pj = j - off;
@@ -1608,11 +1620,17 @@ inline GridGeom buildGridGeom(const TerrainParams& t, bool has_skirt,
                                  + h_cell(pi, pj - 1) + h_cell(pi, pj + 1))
                          - h0) / cell_m);
             const glm::vec3 d = dirs[(size_t)pi * size + pj];
-            const glm::vec3 base = terrainSurfaceColorH(d, t,
-                                                        terrainHeight(d, t),
-                                                        jitter_scale);
-            geom.verts[(size_t)j + (size_t)edge * (size_t)i].color =
-                terrainMaterialColor(base, slope, concavity);
+            const double full_h = terrainHeight(d, t);
+            ColourTrace ctr;
+            const glm::vec3 base = terrainSurfaceColorH(d, t, full_h,
+                                                        jitter_scale, &ctr);
+            const bool sea = surf.ocean_mode == OceanMode::Flat && surf.has_sea
+                          && full_h <= (double)sea_r;
+            const float shelf = sea ? seaShelfFactor(surf, d) : 1.0f;
+            TerrVert &v = geom.verts[(size_t)j + (size_t)edge * (size_t)i];
+            v.color = terrainMaterialColor(base, slope, concavity);
+            v.aux = glm::vec4(ctr.tt, (float)(full_h - (double)sea_r),
+                              concavity, shelf);
         }
     }
 
@@ -1648,6 +1666,7 @@ inline GridGeom buildGridGeom(const TerrainParams& t, bool has_skirt,
                                 - drop * (glm::vec3)d_edge;
             geom.verts[(size_t)j + (size_t)edge * (size_t)i] =
                 TerrVert(pos, src.normal, src.color);
+            geom.verts[(size_t)j + (size_t)edge * (size_t)i].aux = src.aux;
         };
         for (int j = off; j < off + size; j++) {
             skirt_vertex(off - 1, j, -frac, (j - off)*frac, off, j);

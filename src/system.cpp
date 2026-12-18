@@ -1136,6 +1136,12 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                           [](const PaletteStop &a, const PaletteStop &b) {
                               return a.t < b.t;
                           });
+                if((int)out.size() > kMaxPaletteStops) {
+                    throw std::runtime_error("system: '" + body->name + "': surface."
+                                             + key + " has " + std::to_string(out.size())
+                                             + " stops; the shader carries at most "
+                                             + std::to_string(kMaxPaletteStops));
+                }
             };
             readStops("palette", s.palette);
             readStops("palette_lat", s.palette_lat);

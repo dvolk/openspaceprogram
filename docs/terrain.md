@@ -160,11 +160,20 @@ it (#841).
 mesh bake and by the analytic `--ground-colour`/`--ground-mesh` law. Steep ground
 (`slope` = 1 - cos tilt, measured from the patch's own band-limited cells; the
 probes sample `terrainHeight` at ±2 m) blends toward a desaturated warm rock
-colour; concave ground (`(4-neighbour mean - h)/step`) is darkened as AO. In the
-fragment shader the same slope is re-derived per pixel to pick rock grain vs
-soil mottling from the 3-channel `terrain_detail.png` (R = darken-only mottle and
-the normal gradient, G = soil clumps, B = rock grain) and to strengthen the
-detail normal on steep faces; `--terrain-texture 0` still removes all carriers.
+colour; concave ground (`(4-neighbour mean - h)/step`) is darkened as AO.
+
+**Per-pixel colour** (`terrainShader.fs`): the palette, latitude ramp, wash,
+Flat-sea override and slope/curvature material above are evaluated per fragment,
+not interpolated from baked vertex colours — the vertex `aux` attribute carries
+`(tt, full height ASL, concavity, sea shelf factor)` and the ramps ride uniform
+arrays (`kMaxPaletteStops` = 16, enforced by the loader). Only a body with no
+palette and no bands falls back to the vertex-baked colour. The shader's slope
+comes from the interpolated normal (`1 - dot(N, up)`), so the material follows
+geometry rather than 2–49 m cells, and the 3-channel `terrain_detail.png`
+(R = mottle/normal gradient, G = soil clumps, B = rock grain) rides on top;
+`--terrain-texture 0` still removes all carriers. The tangent-space detail normal
+is stronger on rock faces, and the bake's `.color` is kept as the probe/fallback
+witness.
 
 **Biomes** (`biomeFromAltitude(asl, latk, surface)`): Ocean by asl; then `polar`, `mountains`,
 `desert`, `midlands`, `lowlands` — the height buckets cut at the measured percentiles

@@ -50,11 +50,15 @@ constexpr bool noHoles(const auto &names) {
 
 namespace TerrainU {
 enum Slot : int { MVP, Normal, LightDirection, Anchor, CamRel, HazeColor,
-                  HazeParams, SkyParams, DetailMix, WaterParams, WaterTime, COUNT };
+                  HazeParams, SkyParams, DetailMix, WaterParams, WaterTime,
+                  Palette, PaletteLat, PaletteCount, PaletteLatCount,
+                  ColourParams, ColourParams2, ColourParams3, SeaColour, COUNT };
 inline constexpr std::array<const char *, COUNT> NAMES = {
     "MVP", "Normal", "lightDirection", "anchor", "camRel",
     "hazeColor", "hazeParams", "skyParams", "detailMix",
-    "waterParams", "waterTime" };
+    "waterParams", "waterTime",
+    "palette[0]", "paletteLat[0]", "paletteCount", "paletteLatCount",
+    "colourParams", "colourParams2", "colourParams3", "seaColour" };
 static_assert(noHoles(NAMES), "terrainShader: NAMES has a hole, COUNT is wrong");
 }
 
@@ -153,6 +157,8 @@ public:
     void setUniform_vec2(int index, const glm::vec2 & v2);
     void setUniform_vec3(int index, const glm::vec3 & v3);
     void setUniform_vec4(int index, const glm::vec4 & v4);
+    /* Uploads `count` vec4s to a uniform array (index from its "name[0]" slot). */
+    void setUniform_vec4Array(int index, const glm::vec4 *v, int count);
     void setUniform_mat3(int index, const glm::mat3 & m3);
     void setUniform_mat4(int index, const glm::mat4 & m4);
 
@@ -166,7 +172,7 @@ public:
 protected:
 private:
     static const unsigned int NUM_SHADERS = 2;
-    static const unsigned int MAX_NUM_UNIFORMS = 16;
+    static const unsigned int MAX_NUM_UNIFORMS = 32;
 
     void CheckShaderError(GLuint shader, GLuint flag, bool isProgram, const std::string& errorMessage);
     GLuint CreateShader(const std::string& text, unsigned int type);

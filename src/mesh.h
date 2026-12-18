@@ -26,6 +26,7 @@ struct PosNorIndColInterface {
     std::vector<glm::vec3> normals;
     std::vector<unsigned int> indices;
     std::vector<glm::vec3> colors;
+    std::vector<glm::vec4> auxs;
 };
 
 struct PosInterface {
@@ -46,6 +47,7 @@ struct PosNorColVertex {
     glm::vec3 pos;
     glm::vec3 normal;
     glm::vec3 color;
+    glm::vec4 aux = glm::vec4(0.0f);   // terrain colour-law scalars; unused elsewhere
 
     PosNorColVertex() {
     }
@@ -54,6 +56,14 @@ struct PosNorColVertex {
         this->pos = pos;
         this->normal = normal;
         this->color = color;
+    }
+
+    PosNorColVertex(const glm::vec3& pos, const glm::vec3& normal,
+                    const glm::vec3& color, const glm::vec4& aux) {
+        this->pos = pos;
+        this->normal = normal;
+        this->color = color;
+        this->aux = aux;
     }
 
     PosNorColVertex(const glm::vec3& pos, const glm::vec3& normal) {

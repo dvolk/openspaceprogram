@@ -3,12 +3,14 @@
 in vec3 position;
 in vec3 normal;
 in vec3 color;
+in vec4 aux;
 
 out vec3 normal0;
 out vec4 color0;
 out vec3 up0;
 out vec3 bodyPos0;
 out vec3 bodyNormal0;
+out vec4 aux0;
 
 uniform mat4 MVP;
 uniform mat4 Normal;
@@ -25,4 +27,5 @@ void main()
     // (fixed to the planet surface, doesn't shift with rotation).
     bodyPos0 = position + anchor;
     bodyNormal0 = normal;
+    aux0 = aux;
 }

@@ -101,23 +101,25 @@ def main():
         warps.append((wx, wy))
     _ = wrng
 
-    # R: mottle/grain, features ~85 m down to ~2.6 m at the 512 m landed tile.
+    # Grain only: no broad blobs (>~20 m at the 512 m tile) that read as the
+    # repeat motif on small bodies or from altitude.
+    # R: mottle/grain, ~16 m down to ~1 m at the 512 m landed tile.
     r_acc = fbm(np.random.default_rng(a.seed + 1), n, [
-        (6, 0.35), (12, 0.45), (24, 0.45), (48, 0.35),
-        (96, 0.25), (192, 0.15)], warps[0][0], warps[0][1], a.warp)
-    r = shape(r_acc, 0.72, 0.11, 0.40, 1.0)
+        (32, 0.22), (64, 0.30), (128, 0.30),
+        (256, 0.24), (512, 0.14)], warps[0][0], warps[0][1], a.warp)
+    r = shape(r_acc, 0.71, 0.088, 0.46, 0.96)
 
-    # G: soil/vegetation clumps, soft and broad.
+    # G: soil/vegetation grain, ~32 m down to ~4 m.
     g_acc = fbm(np.random.default_rng(a.seed + 2), n, [
-        (4, 0.50), (8, 0.50), (16, 0.40), (32, 0.25), (64, 0.15)],
+        (16, 0.25), (32, 0.35), (64, 0.35), (128, 0.25)],
         warps[1][0], warps[1][1], a.warp)
-    g = shape(g_acc, 0.50, 0.20, 0.04, 0.96)
+    g = shape(g_acc, 0.50, 0.17, 0.06, 0.94)
 
-    # B: rock grain, ridged and crisp (~21 m down to ~1.3 m).
+    # B: rock grain, ridged and crisp (~11 m down to ~1.3 m).
     b_acc = fbm(np.random.default_rng(a.seed + 3), n, [
-        (24, 0.40), (48, 0.45), (96, 0.40), (192, 0.30), (384, 0.20)],
+        (48, 0.35), (96, 0.40), (192, 0.35), (384, 0.25)],
         warps[2][0], warps[2][1], a.warp, ridged=True)
-    b = shape(b_acc, 0.50, 0.22, 0.04, 0.96)
+    b = shape(b_acc, 0.50, 0.19, 0.06, 0.94)
 
     rgb = np.stack([r, g, b], axis=-1)
     arr = np.clip(np.round(rgb * 255.0), 0, 255).astype(np.uint8)

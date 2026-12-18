@@ -327,7 +327,7 @@ GeoPatch::GeoPatch(TerrainBody *body, Shader *shader, int depth, glm::vec3 v0, g
     std::vector<PosNorColVertex> pv(geom.verts.size());
     for(size_t i = 0; i < pv.size(); i++) {
         pv[i] = PosNorColVertex(geom.verts[i].pos, geom.verts[i].normal,
-                                geom.verts[i].color);
+                                geom.verts[i].color, geom.verts[i].aux);
     }
     Mesh *grid_mesh = new Mesh;
     grid_mesh->FromData(pv.data(), (unsigned int)pv.size(),
