@@ -167,6 +167,10 @@ mesh bake and by the analytic `--ground-colour`/`--ground-mesh` law. Steep groun
 (`slope` = 1 - cos tilt, measured from the patch's own band-limited cells; the
 probes sample `terrainHeight` at ±2 m) blends toward a desaturated warm rock
 colour; concave ground (`(4-neighbour mean - h)/step`) is darkened as AO.
+The rock ramp is `smoothstep(0.045, 0.18, slope)`, retuned from `0.12..0.42`
+against Kerbin's measured slope distribution (p90 0.0345, p95 0.066, p99 0.16;
+the old band put rock on 1.8% of the planet and full rock on 0.1%). The shader
+uses the same ramp.
 
 **Per-pixel colour** (`terrainShader.fs`): the palette, latitude ramp, wash,
 Flat-sea override and slope/curvature material above are evaluated per fragment,
@@ -180,6 +184,35 @@ geometry rather than 2–49 m cells, and the 3-channel `terrain_detail.png`
 `--terrain-texture 0` still removes all carriers. The tangent-space detail normal
 is stronger on rock faces, and the bake's `.color` is kept as the probe/fallback
 witness.
+
+**Climate and geology** (`terrainShader.fs`, `common/noise.glsl`): per-fragment
+material layers between the base colour and lighting; the C++ twins do not
+carry them (like the detail map and specular, they are screen-space effects).
+
+- *Moisture*: three seamless 3-D value-noise octaves on the body-space direction
+  (~2.2 / 7.3 / 19 on the unit sphere), stretched to full range, biased +0.22
+  within 600 m ASL of any sea and ±0.16 by tangent aspect (pole-facing wetter,
+  sun-facing drier). `dry = 1 - smoothstep(0.40, 0.56)`, `lush = smoothstep(0.52, 0.72)`;
+  only green-ish base colour moves (`g - max(r,b)`), dry toward straw
+  `(0.55, 0.47, 0.26)` scaled by luma and lush deeper toward `(0.78, 1.14, 0.76)`.
+- *Aspect snow*: the tangent normal projected onto poleward/sunward. When the
+  palette's top stop is snow-like, the ramp key shifts ±0.12 over `tt` 0.55..0.85
+  so gentle/pole-facing ground holds snow lower and steep sun-facing faces show
+  rock.
+- *Rock hue + strata*: rock colour varies warm/cool with a 4.7-frequency noise,
+  and altitude bands (`period = max(6, max_height * 0.0035)` m, noise-warped,
+  ±16% plus dark seams) fade out via `fwidth(alt)` once a pixel spans a few
+  periods.
+- *Scree*: concave slope toes (`aux.z` 0.012..0.10, slope 0.02..0.08 fading by
+  0.30) blend toward a light rock-derived grey with `dl.b` grain, skipping
+  snow, water and banded bodies.
+- *Coast*: `has_sea` bodies approximate horizontal distance to the sea line as
+  `alt / max(sqrt(2*slope), 0.02)` — raw altitude turns flat coastal lowlands
+  into beach. Sand blends on `alt >= 0`, gentle slopes, sea-distance 25..70 m
+  and altitude below 20..60 m; a wet strip (sea-distance 0.8..6 m) darkens
+  albedo ×0.62 and lowers roughness. Flat-sea bodies add a shallow-shelf tint
+  toward `(0.30, 0.56, 0.56)` where `aux.w` is 0.74..1, gated by the
+  `seaShelfDepth` uniform so a body with no shelf stays flat.
 
 **Ground lighting** (`terrainShader.fs`): terrain cast shadows come from a
 per-frame 2048x2048 sun-depth map (`terrainShadow.vs/.fs`, built in
@@ -201,7 +234,9 @@ by up to 0.65 of cover. Ground specular is a GGX lobe whose roughness is soil
 which keeps its own wave-normal glint. The Mesh-sea and Flat-sea shells
 (`oceanShader.fs` / terrain water) read the same cloud shadow through
 `common/cloudshadow.glsl`, so a deck crossing a coast darkens both sides
-(#1501); the Mesh-sea shell does not yet take the terrain shadow map.
+(#1501); the Mesh-sea shell does not yet take the terrain shadow map. The
+Mesh-sea shell is a 128x128 UV sphere, which sags ~45 m inside a 600 km planet
+and lets shallow seabed show through near coasts (#1645).
 
 **Biomes** (`biomeFromAltitude(asl, latk, surface)`): Ocean by asl; then `polar`, `mountains`,
 `desert`, `midlands`, `lowlands` — the height buckets cut at the measured percentiles

@@ -1219,7 +1219,7 @@ inline glm::vec3 terrainMaterialColor(const glm::vec3 &base, float slope,
     const float luma = glm::dot(base, glm::vec3(0.299f, 0.587f, 0.114f));
     const glm::vec3 rock = glm::mix(base, glm::vec3(luma), 0.62f) * 0.80f
                          + glm::vec3(0.035f, 0.030f, 0.025f);
-    const float rock_w = glm::smoothstep(0.12f, 0.42f, slope);
+    const float rock_w = glm::smoothstep(0.045f, 0.18f, slope);
     const float ao = 1.0f
         - 0.40f * glm::clamp(concavity * 1.2f, 0.0f, 1.0f);
     return glm::clamp(glm::mix(base, rock, rock_w) * ao,

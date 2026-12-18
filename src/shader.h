@@ -54,14 +54,15 @@ enum Slot : int { MVP, Normal, LightDirection, Anchor, CamRel, HazeColor,
                   Palette, PaletteLat, PaletteCount, PaletteLatCount,
                   ColourParams, ColourParams2, ColourParams3, SeaColour,
                   CloudParams, CloudTex, ShadowVP, ShadowParams, ShadowTex,
-                  COUNT };
+                  SeaShelf, COUNT };
 inline constexpr std::array<const char *, COUNT> NAMES = {
     "MVP", "Normal", "lightDirection", "anchor", "camRel",
     "hazeColor", "hazeParams", "skyParams", "detailMix",
     "waterParams", "waterTime",
     "palette[0]", "paletteLat[0]", "paletteCount", "paletteLatCount",
     "colourParams", "colourParams2", "colourParams3", "seaColour",
-    "cloudParams", "cloudTex", "shadowVP", "shadowParams", "shadowTex" };
+    "cloudParams", "cloudTex", "shadowVP", "shadowParams", "shadowTex",
+    "seaShelfDepth" };
 static_assert(noHoles(NAMES), "terrainShader: NAMES has a hole, COUNT is wrong");
 }
 

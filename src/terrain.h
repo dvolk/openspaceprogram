@@ -817,6 +817,8 @@ struct TerrainBody {
                       flat_sea ? 1.0f : 0.0f,
                       surface.has_sea ? 1.0f : 0.0f));
         shader->setUniform_vec3(TerrainU::SeaColour, surface.sea_color);
+        shader->setUniform_vec1(TerrainU::SeaShelf,
+                                surface.sea_shelf_depth);
 
         static Texture *detail_tex = get_texture("res/textures/terrain_detail.png");
         glActiveTexture(GL_TEXTURE0);

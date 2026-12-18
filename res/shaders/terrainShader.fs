@@ -42,11 +42,13 @@ uniform vec4 colourParams;   // max_height, sea_level_radius, colour_wash, palet
 uniform vec4 colourParams2;  // palette_lat_alt, palette_lat_alt_polar, palette_lat_floor, biome_high_m
 uniform vec4 colourParams3;  // band_count, bands, flat_sea, has_sea
 uniform vec3 seaColour;
+uniform float seaShelfDepth; // [m] Flat-sea bathymetry fade; 0 = no shelf tint
 
 #include "common/daylight.glsl"
 #include "common/haze.glsl"
 #include "common/water.glsl"
 #include "common/cloudshadow.glsl"
+#include "common/noise.glsl"
 
 float sunShadow(float NoL) {
     if (shadowParams.x <= 0.0) return 1.0;
@@ -63,6 +65,12 @@ float sunShadow(float NoL) {
               + step(texture(shadowTex, p.xy + vec2(-o.x,  o.y)).r, ref)
               + step(texture(shadowTex, p.xy + vec2( o.x,  o.y)).r, ref);
     return vis * 0.25;
+}
+
+bool snowStop(vec3 c) {
+    float l = dot(c, vec3(0.299, 0.587, 0.114));
+    float s = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
+    return l > 0.55 && s < 0.22;
 }
 
 vec3 paletteAtH(float t) {
@@ -181,10 +189,36 @@ void main()
     vec3 up = normalize(up0);
     vec3 bNorm = normalize(bodyNormal0);
     float slope = clamp(1.0 - dot(N, up), 0.0, 1.0);
+    vec3 sunDir = -lightDirection;          // towards the sun
 
     // Per-pixel colour law: the C++ terrainSurfaceColorH twin, evaluated from the
     // interpolated palette key (aux0), body direction, slope and concavity.
     vec3 pdir = normalize(bodyPos0);
+    // Tangent aspect: pole-facing vs sun-facing slope in the local horizontal plane.
+    vec3 hN = bNorm - pdir * dot(bNorm, pdir);
+    float hNl = length(hN);
+    hN = hNl > 1e-4 ? hN / hNl : vec3(0.0);
+    vec3 poleAxis = vec3(0.0, pdir.y >= 0.0 ? 1.0 : -1.0, 0.0);
+    vec3 pw = poleAxis - pdir * dot(poleAxis, pdir);
+    float pwl = length(pw);
+    float aspectPole = pwl > 1e-4 ? dot(hN, pw / pwl) : 0.0;
+    vec3 sunH = sunDir - pdir * dot(sunDir, pdir);
+    float sHl = length(sunH);
+    float sunFace = sHl > 1e-4 ? dot(hN, sunH / sHl) : 0.0;
+
+    // Biome-scale moisture: low-frequency body-space field, wetter near the coast
+    // and on pole-facing ground, drier on sun-facing slopes.
+    float alt = length(bodyPos0) - colourParams.y;
+    float moist = (terrNoise(pdir * 2.2 + vec3(4.1, 2.3, 7.7)) * 0.50
+                 + terrNoise(pdir * 7.3 + vec3(9.4, 1.6, 3.2)) * 0.30
+                 + terrNoise(pdir * 19.0 + vec3(2.8, 8.1, 5.5)) * 0.20
+                 - 0.5) * 2.2 + 0.5;
+    float coast = colourParams3.w > 0.5 ? 1.0 - smoothstep(0.0, 600.0, alt) : 0.0;
+    moist = clamp(moist + 0.22 * coast + (aspectPole - 0.5 * sunFace) * 0.16,
+                  0.0, 1.0);
+    float dry = 1.0 - smoothstep(0.40, 0.56, moist);
+    float lush = smoothstep(0.52, 0.72, moist);
+
     bool bands = colourParams3.y > 0.5;
     vec3 base;
     if (bands) {
@@ -194,7 +228,22 @@ void main()
         float v = 1.0 - abs(2.0 * (x - floor(x)) - 1.0);
         base = colourWash(paletteAtH(v), colourParams.z);
     } else if (paletteCount > 0) {
-        base = colourWash(paletteAtH(aux0.x), colourParams.z);
+        float tt = aux0.x;
+        base = colourWash(paletteAtH(tt), colourParams.z);
+        // Aspect-driven snow: near the cold end of the ramp, gentle/pole-facing
+        // ground holds snow lower while sun-facing steep faces strip to rock.
+        if (snowStop(palette[paletteCount - 1].yzw)) {
+            float cold = smoothstep(0.55, 0.85, tt);
+            float steep = smoothstep(0.14, 0.42, slope);
+            float bias = (0.55 * aspectPole * (1.0 - 0.6 * steep)
+                        + 0.35 * (0.5 - steep)
+                        - 0.40 * max(sunFace, 0.0) * steep) * 0.12;
+            if (cold > 0.0 && abs(bias) > 1e-4) {
+                base = colourWash(
+                    paletteAtH(clamp(tt + bias * cold, 0.0, 1.0)),
+                    colourParams.z);
+            }
+        }
         if (paletteLatCount > 0 && colourParams.w > 0.0) {
             float latk = clamp(abs(pdir.y), 0.0, 1.0);
             float w = paletteLatWeight(latk, aux0.y);
@@ -203,28 +252,99 @@ void main()
             }
         }
         if (colourParams3.z > 0.5 && aux0.y <= 0.0) {
-            base = seaColour * aux0.w;
+            float shelf = clamp(aux0.w, 0.0, 1.0);
+            vec3 shallow = mix(seaColour, vec3(0.30, 0.56, 0.56), 0.45);
+            base = mix(seaColour * shelf, shallow,
+                       smoothstep(0.74, 1.0, shelf)
+                       * 0.55 * step(0.5, seaShelfDepth));
         }
     } else {
         base = color0.rgb;   // fallback default colour_func already baked
     }
 
+    // Vegetation responds to moisture: dry patches warm toward straw, wet ones
+    // deepen toward green. Only green-ish ground moves; rock, snow and sea stay.
+    if (!bands) {
+        float lumaBase = dot(base, vec3(0.299, 0.587, 0.114));
+        float vegness = clamp((base.g - max(base.r, base.b)) * 5.0, 0.0, 1.0);
+        vec3 dryCol = mix(base, vec3(0.55, 0.47, 0.26)
+                        * (0.65 + 0.55 * lumaBase), 0.85);
+        vec3 lushCol = base * vec3(0.78, 1.14, 0.76);
+        vec3 veg = mix(base, lushCol, lush * 0.8);
+        veg = mix(veg, dryCol, dry * 0.8);
+        base = mix(base, veg, vegness);
+    }
+
+    vec3 dl = triplanar(bodyPos0, bNorm, texScaleLanded);
+    float water = waterMask();
+
     // Slope/curvature material, the shader twin of terrainMaterialColor().
+    vec3 rockCol = base;
     vec3 albedo;
     if (bands || paletteCount > 0) {
         float lumaB = dot(base, vec3(0.299, 0.587, 0.114));
-        vec3 rockCol = mix(base, vec3(lumaB), 0.62) * 0.80
-                     + vec3(0.035, 0.030, 0.025);
-        float rockW = smoothstep(0.12, 0.42, slope);
+        rockCol = mix(base, vec3(lumaB), 0.62) * 0.80
+                + vec3(0.035, 0.030, 0.025);
+        // Regional rock hue: warm/cool geology fixed in body space.
+        float hueN = terrNoise(pdir * 4.7 + vec3(9.2, 1.4, 3.7));
+        float warm = smoothstep(0.45, 0.80, hueN);
+        float cool = 1.0 - smoothstep(0.20, 0.55, hueN);
+        rockCol *= mix(vec3(1.0), vec3(1.14, 1.02, 0.88), warm * 0.55);
+        rockCol *= mix(vec3(1.0), vec3(0.90, 0.97, 1.10), cool * 0.45);
+        // Sedimentary strata: altitude bands warped a little, faded out once a
+        // pixel covers more than a few periods.
+        float period = max(6.0, colourParams.x * 0.0035);
+        float warp = terrNoise(pdir * 5.5 + vec3(1.7, 4.3, 8.1));
+        float band = sin(alt * (6.28318530718 / period) + warp * 3.0);
+        float seam = smoothstep(0.55, 0.95, band);
+        float strataFade = smoothstep(1.5, 4.0, period / max(fwidth(alt), 1e-4));
+        rockCol *= 1.0 + 0.16 * band * strataFade;
+        rockCol *= mix(1.0, 0.78, seam * strataFade);
+
+        float rockW = smoothstep(0.045, 0.18, slope);
         float ao = 1.0 - 0.40 * clamp(aux0.z * 1.2, 0.0, 1.0);
         albedo = clamp(mix(base, rockCol, rockW) * ao, vec3(0.0), vec3(1.0));
     } else {
         albedo = base;
     }
 
-    vec3 dl = triplanar(bodyPos0, bNorm, texScaleLanded);
+    vec3 flatAlbedo = albedo;
+    float luma = dot(flatAlbedo, vec3(0.299, 0.587, 0.114));
+    float mx = max(flatAlbedo.r, max(flatAlbedo.g, flatAlbedo.b));
+    float mn = min(flatAlbedo.r, min(flatAlbedo.g, flatAlbedo.b));
+    float snowish = smoothstep(0.55, 0.82, luma)
+                  * (1.0 - clamp((mx - mn) * 3.0, 0.0, 1.0));
+
+    // Talus/scree at slope toes: concave ground on a slope apron gets loose gravel.
+    float toe = smoothstep(0.012, 0.10, aux0.z)
+              * smoothstep(0.02, 0.08, slope)
+              * (1.0 - smoothstep(0.30, 0.55, slope))
+              * (1.0 - water) * (1.0 - snowish) * (bands ? 0.0 : 1.0);
+    vec3 screeCol = mix(vec3(0.52, 0.48, 0.42), rockCol, 0.35)
+                  * (0.86 + 0.28 * dl.b);
+    albedo = mix(albedo, screeCol, toe * 0.55);
+
+    // Coast sand + wet swash band. Approximate horizontal distance to the sea
+    // line as alt / tan(tilt) so flat lowlands far from water stay land.
+    float wet = 0.0;
+    if (colourParams3.w > 0.5) {
+        float tanTilt = max(sqrt(2.0 * max(slope, 0.0)), 0.02);
+        float seaLap = alt > 0.0 ? alt / tanTilt : 0.0;
+        wet = (1.0 - water) * (1.0 - smoothstep(0.8, 6.0, seaLap))
+            * step(0.0, alt);
+        float sand = (1.0 - smoothstep(25.0, 70.0, seaLap))
+                   * (1.0 - smoothstep(20.0, 60.0, max(alt, 0.0)))
+                   * (1.0 - smoothstep(0.10, 0.30, slope))
+                   * (1.0 - water) * (1.0 - snowish)
+                   * step(0.0, alt);
+        vec3 sandCol = mix(vec3(0.76, 0.70, 0.54), base, 0.20)
+                     * (0.88 + 0.24 * dl.g);
+        albedo = mix(albedo, sandCol, sand * 0.72);
+    }
+    albedo *= mix(1.0, 0.62, wet);
+
     // G noise breaks the rock detail threshold edge.
-    float rock = smoothstep(0.12, 0.42, slope + (dl.g - 0.5) * 0.10);
+    float rock = smoothstep(0.045, 0.18, slope + (dl.g - 0.5) * 0.10);
 
     // Detail normal: the R height gradient, stronger on rock faces.
     vec3 grad = mat3(Normal) * detailGradient(bodyPos0, bNorm, texScaleLanded);
@@ -233,7 +353,6 @@ void main()
 
     // Water rides the rest of the lighting, so its waves perturb the shading
     // normal here rather than only the glint below.
-    float water = waterMask();
     if(water > 0.0 && waterParams.z > 0.0) {
         // WAVE is a slope now, and 1.0 is the shell's authored 0.035 m/m: one unit
         // for both sea paths, which is the point of sharing the field. It rode the
@@ -243,8 +362,6 @@ void main()
         wn -= dot(wn, N) * N;
         Nd = normalize(Nd + wn * (waterParams.z * 0.035));
     }
-
-    vec3 sunDir = -lightDirection;          // towards the sun
 
     vec3 sunB = normalize(transpose(mat3(Normal)) * sunDir);
     float sunVis = sunShadow(max(dot(Nd, sunDir), 0.0));
@@ -279,13 +396,7 @@ void main()
 
     // Detail map: R mottle/grain (darken-only, two scales), G soil clumps, B rock
     // grain. Snow/ice (bright, neutral base) skips soil variation.
-    vec3 flatAlbedo = albedo;
     albedo *= mix(1.0, dl.r, 0.4 * detailMix);
-    float luma = dot(flatAlbedo, vec3(0.299, 0.587, 0.114));
-    float mx = max(flatAlbedo.r, max(flatAlbedo.g, flatAlbedo.b));
-    float mn = min(flatAlbedo.r, min(flatAlbedo.g, flatAlbedo.b));
-    float snowish = smoothstep(0.55, 0.82, luma)
-                  * (1.0 - clamp((mx - mn) * 3.0, 0.0, 1.0));
     float soilGain = 0.55 * detailMix * (1.0 - rock) * (1.0 - 0.75 * snowish);
     albedo *= mix(1.0, 0.78 + 0.44 * dl.g, soilGain);
     float rockGain = 0.85 * detailMix * rock;
@@ -296,8 +407,6 @@ void main()
     vec3 Vview = normalize(camRel - up0);   // fragment -> camera
     float NoL = max(dot(Nd, sunDir), 0.0);
     float NoV = max(dot(Nd, Vview), 1e-3);
-    float wet = (1.0 - water) * colourParams3.w * smoothstep(0.0, 1.0, 1.0 - aux0.y / 4.0);
-    wet = mix(0.0, wet, step(0.0, aux0.y));
     float rough = mix(0.90, 0.66, rock);
     rough = mix(rough, 0.46, snowish);
     rough = mix(rough, 0.28, wet * 0.8);
