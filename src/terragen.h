@@ -1007,27 +1007,57 @@ inline float terrainRelief(const glm::vec3& p, const TerrainParams& t,
     float h = 0.7f * continents;
     if (octaves > 2) {
         const float mask = glm::smoothstep(0.0f, 0.6f, continents);
+        /* Orogenic belts (read only when the mountain loop runs, so nz[0..2]
+           exist): octave 0's zero contour selects chains, nz[1] adds saddles,
+           nz[2] gives the local uplift proxy for roughness and ridge skew. */
+        float belt = 1.0f, skew = 0.5f, crest = 1.0f;
+        if (nrun > 2) {
+            const float ridge0 = 1.0f - std::fabs(nz[0]);
+            const float along = 0.55f
+                              + 0.45f * glm::smoothstep(-0.35f, 0.45f, nz[1]);
+            belt = glm::smoothstep(0.15f, 0.60f, ridge0) * along;
+            skew = glm::smoothstep(-0.5f, 0.5f, nz[1]);
+            crest = glm::clamp(1.0f - std::fabs(nz[2]), 0.0f, 1.0f);
+        }
         /* Broad massif from the summed-fBm fold, sharp crests from the ridged
            multifractal ((1 - |n|)^2, weight feeds high octaves to crests).
            Pure ridged read as wrinkled dunes: it has no uplift. */
         float msum = 0.0f, mnorm = 0.0f;
         float rsum = 0.0f, rnorm = 0.0f, weight = 1.0f;
+        const float sPos = 0.72f + 0.56f * skew;   // > 1 narrows/stiffens a flank
+        const float sNeg = 1.28f - 0.56f * skew;
+        const float altW = glm::smoothstep(-0.05f, 0.5f, continents);
         for (int i = 2; i < nrun; i++) {
-            const float a = am[i] * wv[i];
-            msum += a * nz[i];
+            const float fadeW = am[i] * wv[i];
+            msum += fadeW * nz[i];
             mnorm += am[i];
-            float r = 1.0f - std::fabs(nz[i]);
+            /* High ridged octaves stay full on crests and thin out in basins/floors:
+               roughness follows local uplift, not a uniform amplitude. */
+            const float roughW = (i >= 4)
+                ? (0.30f + 0.50f * crest + 0.20f * altW)
+                : 1.0f;
+            /* Asymmetric ridge profile: the same ridge is steep on one flank and
+               a gentle dip slope on the other. */
+            const float n = nz[i] * (nz[i] >= 0.0f ? sPos : sNeg);
+            float r = std::clamp(1.0f - std::fabs(n), 0.0f, 1.0f);
             r *= r;
-            rsum += a * r * weight;
-            rnorm += a;
+            rsum += fadeW * roughW * r * weight;
+            rnorm += fadeW;
             weight = glm::clamp(r * 2.0f, 0.0f, 1.0f);
         }
         const float fold = (mnorm > 0.0f) ? 1.0f - glm::pow(msum / mnorm, 2.0f) : 0.0f;
         const float ridges = (rnorm > 0.0f) ? rsum / rnorm : 0.0f;
         /* Bounded to 1 so the model still normalizes its max to `amplitude`
            (0.7*1 + 1.4*1 + 0.18*1 = 2.28). */
-        const float mountains = std::min(1.0f, 0.55f * fold + 1.05f * ridges);
-        h += 1.4f * mask * mountains;
+        float mountains = std::min(1.0f, 0.55f * fold + 1.05f * ridges);
+        /* Soft valley floors: quadratic near zero flattens catchments/alluvial
+           bottoms into broad floors; peaks stay at 1 (f(m) <= m, f(1) = 1). */
+        const float kSoft = 0.10f;
+        if (mountains > 0.0f) {
+            mountains = mountains * mountains * (1.0f + kSoft)
+                      / (mountains + kSoft);
+        }
+        h += 1.4f * mask * belt * mountains;
     }
     /* Plain fBm over octaves 4..N: rolling 1-30 km detail so lowlands are not
        the smooth 6-octave continent field alone. Rounded, never ridged. */

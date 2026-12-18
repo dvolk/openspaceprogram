@@ -100,19 +100,29 @@ Both go through `terrainRelief`, which has three shapes:
    low-frequency simplex channels shift it by up to 0.35 noise units, so
    coastlines and ridges meander). Continents = octaves `[0, min(octaves,6))`;
    mountains = octaves `[2, octaves)`, gated by `smoothstep(0, 0.6, continents)`
-   and a bounded mix of the summed-fBm fold (`1 - m*m`, broad massif) and a
-   ridged multifractal (`(1 - |n|)^2` with weight feedback, sharp crests).
-   Hills = plain fBm over octaves `[4, octaves)` on a soft land mask
-   (`0.35..1.0`), so lowlands carry rolling detail without crags.
-   `relief = amplitude/2.28 * (0.7*continents + 1.4*mask*min(1, 0.55*fold +
-   1.05*ridges) + 0.18*hills_mask*hills)`. The denominator is the sum of the
-   three maxima, so the model still normalizes its max to `amplitude`. One
-   simplex per octave is computed once and summed three ways (ranges overlap on
-   2..5); tests pin drift-tolerance relief literals. `persistence` scales octave
-   amplitudes; `frequency` scales the noise domain; `seed` becomes `seed_rot`,
-   a ROTATION — an additive offset tiles the surface in lattice stripes (float
-   quantization at high octaves). Default `octaves` is 15 (the leaf fade on
-   Kerbin is ~16; a mapped body authors 9 because its residual is macro-only).
+   and an orogenic belt mask. The belt spans octave 0's zero contour
+   (`smoothstep(0.15, 0.60, 1 - |nz[0]|)`), modulated along the chain by nz[1]
+   (`0.55 + 0.45*smoothstep(-0.35, 0.45, nz[1])`) for saddles and passes.
+   Mountains mix the summed-fBm fold (`1 - m*m`, broad massif, unweighted) with
+   a ridged multifractal (`(1 - |n|)^2` with weight feedback, sharp crests):
+   the ridged term scales the noise sign asymmetrically by a smooth nz[1] field
+   (0.72..1.28, steep scarp vs gentle dip slope), and its octaves `i >= 4` are
+   weighted by local uplift (`roughW = 0.30 + 0.50*crest + 0.20*altW`, crest
+   `= 1 - |nz[2]|`, altW `= smoothstep(-0.05, 0.5, continents)`), so crests
+   stay craggy and basins stay smoother. A soft valley-floor remap
+   (`m*m*(1+k)/(m+k)`, `k = 0.10`, bounded `<= m`, `f(1) = 1`) flattens
+   catchments into broad floors. Hills = plain fBm over octaves `[4, octaves)`
+   on a soft land mask (`0.35..1.0`), so lowlands carry rolling detail without
+   crags. `relief = amplitude/2.28 * (0.7*continents + 1.4*mask*belt*mountains
+   + 0.18*hills_mask*hills)`. The denominator is the sum of the three maxima
+   (belt <= 1, mountains <= 1), so the model still normalizes its max to
+   `amplitude`. One simplex per octave is computed once and summed three ways
+   (ranges overlap on 2..5); tests pin drift-tolerance relief literals.
+   `persistence` scales octave amplitudes; `frequency` scales the noise domain;
+   `seed` becomes `seed_rot`, a ROTATION — an additive offset tiles the surface
+   in lattice stripes (float quantization at high octaves). Default `octaves` is
+   15 (the leaf fade on Kerbin is ~16; a mapped body authors 9 because its
+   residual is macro-only).
 2. **Heightmap body** (Earth): authored metres from the HM16 file (int16,
    metres vs sea level, bilinear, lon wraps / lat clamps, `seed_rot` NOT
    applied) plus a fine FBM residual over octaves `[2, octaves)` scaled by
