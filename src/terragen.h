@@ -1150,7 +1150,14 @@ inline glm::vec3 terrainSurfaceColorH(const glm::vec3& p, const TerrainParams& t
     }
     const float jitter =
         glm::simplex((s.seed_rot * p) * jitter_scale + terrain_noise_off) * 50.0f;
-    const float h = (float)height + jitter;
+    /* Regional drift: two coarse octaves on the palette key (fixed in body space,
+       depth-independent) so a flat lowland reads as patches of nearby colours rather
+       than one band. A share of max_height, so it scales with the body's relief. */
+    const float drift =
+        (glm::simplex((s.seed_rot * p) * 64.0f + 1.7f * terrain_noise_off) * 0.050f
+         + glm::simplex((s.seed_rot * p) * 192.0f - 0.9f * terrain_noise_off) * 0.020f)
+        * std::max(1.0f, s.max_height);
+    const float h = (float)height + jitter + drift;
 
     COLOUR c;
     float tt = -1.0f;

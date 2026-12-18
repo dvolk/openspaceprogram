@@ -139,8 +139,14 @@ rendering agree by construction. `OceanMode::Mesh` keeps true relief everywhere
 and paints water with a shell (section 6).
 
 **Colour** (`terrainSurfaceColorH`): palette stops (authored, or a type-based
-`colour_func` default) sampled at `(height + jitter)` vs sea level over
-`max_height`, then a second ramp `surface.palette_lat` keyed on `latk = |sin(lat)|`
+`colour_func` default) sampled at `(height + jitter + drift)` vs sea level over
+`max_height` — `jitter` is the ±50 m band-limited vertex speckle, `drift` two coarse
+simplex octaves (wavelengths ~R/64 and ~R/192, ±7% of `max_height` together) fixed in
+body space and depth-independent, so a flat lowland breaks into soft patches of
+neighbouring palette stops instead of one band and every LOD paints the same ground.
+The stops themselves keep the authored art: an earlier pass that re-spaced Kerbin's
+stops onto the height histogram read as painted contour bands. Then a second ramp
+`surface.palette_lat` keyed on `latk = |sin(lat)|`
 blended over that with weight `palette_lat_w`, faded to none by `palette_lat_alt`
 metres ASL — a line that rises as |sin(lat)|⁴ to `surface.palette_lat_alt_polar` at |lat| 90
 (a flat one ends below an ice sheet and paints it the height ramp's green, #1633) and is
