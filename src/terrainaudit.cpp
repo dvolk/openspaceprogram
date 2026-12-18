@@ -26,6 +26,16 @@ static const char *kindOf(const TerrainBody *b) {
     return "procedural";
 }
 
+/* glibc's flockfile/funlockfile have no mingw spelling; UCRT's _lock_file is the
+   same per-FILE critical section, so other threads' printf still blocks. */
+#if defined(_WIN32)
+static void lockStdout()   { _lock_file(stdout); }
+static void unlockStdout() { _unlock_file(stdout); }
+#else
+static void lockStdout()   { flockfile(stdout); }
+static void unlockStdout() { funlockfile(stdout); }
+#endif
+
 // A "-" where the law refuses the number, the #726 doctrine: no fake zero.
 static const char *ratio(char *buf, size_t n, double num, double den) {
     if(!(den > 0.0) || !std::isfinite(den)) { return "-"; }
@@ -376,7 +386,7 @@ int runTerrainTransect(System &sys, const std::string &spec) {
        procedural body has nothing there today (#1566, and det= is heightmap-only). */
     /* One lock per row: the surfmap and mesh workers printf to the same stdout, and a
        row spliced mid-number parses as a plausible wrong height. */
-    flockfile(stdout);
+    lockStdout();
     for(int c = 0; c < (int)cuts.size(); c++) {
         const glm::vec3 &u = cuts[c].first;
         const glm::vec3 &v = cuts[c].second;
@@ -459,7 +469,7 @@ int runTerrainTransect(System &sys, const std::string &spec) {
             }
         }
     }
-    funlockfile(stdout);
+    unlockStdout();
     return 0;
 }
 
