@@ -68,6 +68,14 @@
       "seed": 1,
       "has_sea": false,
       "surface": {
+        "craters": {
+          "count": 48000,
+          "min_radius": 300,
+          "max_radius": 12000,
+          "depth": 0.16,
+          "rim": 0.22,
+          "peak": 0.5
+        },
         "amplitude": 800,
         "palette": [
           [
@@ -241,6 +249,15 @@
       "seed": 3,
       "has_sea": false,
       "surface": {
+        "craters": {
+          "count": 24000,
+          "min_radius": 25,
+          "max_radius": 1100,
+          "depth": 0.2,
+          "rim": 0.24,
+          "peak": 0.4,
+          "rim_width": 0.6
+        },
         "amplitude": 400,
         "palette": [
           [
@@ -458,6 +475,14 @@
       "seed": 5,
       "has_sea": false,
       "surface": {
+        "craters": {
+          "count": 60000,
+          "min_radius": 250,
+          "max_radius": 14000,
+          "depth": 0.18,
+          "rim": 0.22,
+          "peak": 0.55
+        },
         "amplitude": 2500,
         "persistence": 0.7,
         "frequency": 1.2,
@@ -507,6 +532,15 @@
       "seed": 6,
       "has_sea": false,
       "surface": {
+        "craters": {
+          "count": 5000,
+          "min_radius": 180,
+          "max_radius": 5000,
+          "depth": 0.14,
+          "rim": 0.18,
+          "peak": 0.4,
+          "rim_width": 0.7
+        },
         "amplitude": 2000,
         "palette": [
           [
@@ -785,6 +819,12 @@
       "seed": 8,
       "has_sea": false,
       "surface": {
+        "craters": {
+          "count": 30000,
+          "min_radius": 200,
+          "max_radius": 8000,
+          "depth": 0.17
+        },
         "amplitude": 1000,
         "palette": [
           [
@@ -836,6 +876,12 @@
       "seed": 9,
       "has_sea": false,
       "surface": {
+        "craters": {
+          "count": 32000,
+          "min_radius": 200,
+          "max_radius": 9000,
+          "depth": 0.17
+        },
         "amplitude": 2000,
         "palette": [
           [
@@ -1140,6 +1186,12 @@
       "seed": 12,
       "has_sea": false,
       "surface": {
+        "craters": {
+          "count": 60000,
+          "min_radius": 300,
+          "max_radius": 14000,
+          "depth": 0.16
+        },
         "amplitude": 2000,
         "palette": [
           [
@@ -1189,6 +1241,12 @@
       "seed": 13,
       "has_sea": false,
       "surface": {
+        "craters": {
+          "count": 120000,
+          "min_radius": 400,
+          "max_radius": 22000,
+          "depth": 0.15
+        },
         "palette": [
           [
             0.0,
@@ -1238,6 +1296,12 @@
       "seed": 14,
       "has_sea": false,
       "surface": {
+        "craters": {
+          "count": 34000,
+          "min_radius": 90,
+          "max_radius": 4000,
+          "depth": 0.22
+        },
         "amplitude": 800,
         "palette": [
           [
@@ -1290,6 +1354,12 @@
       "seed": 15,
       "has_sea": false,
       "surface": {
+        "craters": {
+          "count": 27000,
+          "min_radius": 70,
+          "max_radius": 3000,
+          "depth": 0.22
+        },
         "amplitude": 600,
         "palette": [
           [
@@ -1342,6 +1412,12 @@
       "seed": 16,
       "has_sea": false,
       "surface": {
+        "craters": {
+          "count": 47000,
+          "min_radius": 250,
+          "max_radius": 12000,
+          "depth": 0.16
+        },
         "amplitude": 5000,
         "palette": [
           [

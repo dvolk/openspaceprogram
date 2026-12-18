@@ -217,8 +217,11 @@ static const char *const kSurfaceKeys[]
         "sea_glint", "sea_waves", "ocean", "bands",
         "band_count", "temperature", "temperature_src", "albedo", "albedo_src",
         "even_share", "even_share_src", "lag_tau", "lag_tau_src", "atmosphere",
-        "clouds", "rings", "hub_camera" };
+        "clouds", "rings", "hub_camera", "craters" };
 static const char *const kHubCamKeys[] = { "pos", "fwd", "up", "fov" };
+static const char *const kCraterKeys[]
+    = { "count", "min_radius", "max_radius", "size_power", "depth", "rim",
+        "rim_width", "peak", "peak_radius" };
 static const char *const kAtmoKeys[]
     = { "color", "thickness", "power", "intensity", "sea_level_pressure",
         "scale_height", "height", "air_follow", "composition", "layers", "wind",
@@ -257,6 +260,8 @@ static const KeyLevel kRingLevel{ "surface.rings entry", kRingKeys,
                                   std::size(kRingKeys) };
 static const KeyLevel kHubCamLevel{ "surface.hub_camera", kHubCamKeys,
                                     std::size(kHubCamKeys) };
+static const KeyLevel kCraterLevel{ "surface.craters", kCraterKeys,
+                                    std::size(kCraterKeys) };
 static const KeyLevel kInertialLevel{ "inertial", kInertialKeys,
                                       std::size(kInertialKeys) };
 static const KeyLevel kRotatingLevel{ "rotating", kRotatingKeys,
@@ -264,7 +269,7 @@ static const KeyLevel kRotatingLevel{ "rotating", kRotatingKeys,
 static const KeyLevel *const kAllLevels[] = {
     &kRootLevel, &kBeltLevel, &kBodyLevel, &kSurfaceLevel, &kAtmoLevel,
     &kGasLevel, &kLayerLevel, &kCloudLevel, &kRingLevel, &kHubCamLevel,
-    &kInertialLevel, &kRotatingLevel,
+    &kCraterLevel, &kInertialLevel, &kRotatingLevel,
 };
 
 /* Levenshtein, unrolled over a fixed row: these are short author-written words and the
@@ -2268,6 +2273,66 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                 s.clouds.coverage = cnum("coverage", 0.6f, 0.0, 1.0);
                 s.clouds.freq = cnum("freq", 10.0f, 0.01, 1000.0);
                 s.clouds.drift = cnum("drift", 0.0f, -1.0, 1.0);
+            }
+            if(sv.contains("craters")) {
+                expectObjectBlock(sv["craters"], body->name, "surface.craters");
+                const nlohmann::json &cv = sv["craters"];
+                expectKnownKeys(cv, kCraterLevel, body->name);
+                auto qnum = [&](const char *key, double dflt, double lo,
+                                double hi, bool required) {
+                    if(!cv.contains(key)) {
+                        if(required) {
+                            throw std::runtime_error("system: '" + body->name
+                                + "': surface.craters needs numeric \"" + key + "\"");
+                        }
+                        return dflt;
+                    }
+                    const double v = cv[key].is_number() ? cv[key].get<double>()
+                                                         : std::numeric_limits<double>::quiet_NaN();
+                    if(!std::isfinite(v) || v < lo || v > hi) {
+                        char lb[32], hb[32];
+                        std::snprintf(lb, sizeof lb, "%g", lo);
+                        std::snprintf(hb, sizeof hb, "%g", hi);
+                        throw std::runtime_error("system: '" + body->name
+                            + "': surface.craters \"" + key
+                            + "\" must be a finite number in [" + lb + ", " + hb + "]");
+                    }
+                    return v;
+                };
+                CraterParams cp;
+                const double count = qnum("count", 0.0, 1.0, 200000.0, true);
+                if(std::floor(count) != count) {
+                    throw std::runtime_error("system: '" + body->name
+                        + "': surface.craters \"count\" must be a whole number");
+                }
+                cp.count = (int)count;
+                cp.min_radius = (float)qnum("min_radius", 0.0, 1.0, 1.0e7, true);
+                cp.max_radius = (float)qnum("max_radius", 0.0, 1.0, 1.0e7, true);
+                if(!(cp.max_radius > cp.min_radius)) {
+                    throw std::runtime_error("system: '" + body->name
+                        + "': surface.craters needs max_radius > min_radius");
+                }
+                if(cp.max_radius > 0.5f * body->radius) {
+                    throw std::runtime_error("system: '" + body->name
+                        + "': surface.craters max_radius must be <= 0.5 x body radius");
+                }
+                cp.size_power = (float)qnum("size_power", cp.size_power, 0.2, 8.0, false);
+                cp.depth = (float)qnum("depth", cp.depth, 0.0, 1.0, false);
+                cp.rim = (float)qnum("rim", cp.rim, 0.0, 2.0, false);
+                cp.rim_width = (float)qnum("rim_width", cp.rim_width, 0.05, 2.0, false);
+                cp.peak = (float)qnum("peak", cp.peak, 0.0, 1.5, false);
+                cp.peak_radius = (float)qnum("peak_radius", cp.peak_radius,
+                                             0.05, 0.95, false);
+                s.craters = buildCraterField(body->seed, cp, body->radius);
+                if(!s.craters) {
+                    throw std::runtime_error("system: '" + body->name
+                        + "': surface.craters generated no catalogue");
+                }
+                printf("[terrain] %s: %d craters %.0f..%.0f m, %zu levels,"
+                       " max depth %.0f m / rim %.0f m\n",
+                       body->name.c_str(), cp.count, cp.min_radius,
+                       cp.max_radius, s.craters->levels.size(),
+                       s.craters->max_depth, s.craters->max_lift);
             }
             if(sv.contains("rings")) {
                 expectArrayBlock(sv["rings"], body->name, "surface.rings");

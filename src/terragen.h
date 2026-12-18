@@ -1,7 +1,8 @@
 // terragen.h -- terrain generation as pure math (glm + STL only: no GL, no Bullet,
 // no game state), so tests can pin it. The game-side half is terrain.h.
-// Relief = amplitude/2.28 * (0.7*continents + 1.4*mask*mountains + 0.18*hills)
-// on the UNIT SPHERE; buildGridGeom() band-limits octaves shorter than ~2 cells.
+// Relief = amplitude/2.28 * (0.7*continents + 1.4*mask*belt*mountains
+//        + 0.18*hills) + optional surface.craters delta [m] on the UNIT SPHERE;
+// buildGridGeom() band-limits octaves shorter than ~2 cells.
 
 #pragma once
 
@@ -473,6 +474,168 @@ struct ReliefSite {
 constexpr float kSiteCoreApronM = 300.0f;
 constexpr float kSiteCoreMarginFrac = 0.9f;
 
+/* Impact craters ("surface.craters"): a seeded catalogue built once at load,
+   evaluated analytically in terrainRelief (bowl + rim + optional peak, in
+   metres), and faded by LOD wavelength so sharp rims never alias. */
+struct CraterParams {
+    int count = 0;
+    float min_radius = 0.0f;    // [m]
+    float max_radius = 0.0f;    // [m]
+    float size_power = 2.2f;    // cumulative N(>r) ~ r^-size_power
+    float depth = 0.26f;        // bowl depth / crater radius
+    float rim = 0.22f;          // rim height / bowl depth
+    float rim_width = 0.50f;    // outer ejecta decay / crater radius
+    float peak = 0.55f;         // central peak height / bowl depth (large only)
+    float peak_radius = 0.32f;  // central peak extent / crater radius
+};
+
+struct CraterField {
+    struct Crater {
+        glm::vec3 center = glm::vec3(0.0f);
+        float r_chord = 0.0f;    // crater radius as chord on the unit sphere
+        float depth_m = 0.0f;
+        float rim_m = 0.0f;
+        float peak_m = 0.0f;
+        int32_t next = -1;       // next crater in this level's cell chain
+    };
+    struct CellEntry {
+        int32_t x = 0, y = 0, z = 0;
+        uint32_t head = 0xFFFFFFFFu;   // 0xFFFFFFFF = empty cell
+    };
+    struct Level {
+        float cell = 0.0f;           // hash cell edge in unit-chord space
+        float max_influence = 0.0f;  // max chord reach including rim
+        float max_r_chord = 0.0f;    // for skipping levels fully below LOD fade
+        uint32_t table_mask = 0;
+        std::vector<CellEntry> table;
+    };
+    CraterParams params;
+    std::vector<Crater> craters;
+    std::vector<Level> levels;
+    float max_depth = 0.0f;
+    float max_lift = 0.0f;
+};
+
+inline uint64_t craterHash64(uint64_t x) {
+    x += 0x9E3779B97F4A7C15ULL;
+    x = (x ^ (x >> 30)) * 0xBF58476D1CE4E5B9ULL;
+    x = (x ^ (x >> 27)) * 0x94D049BB133111EBULL;
+    return x ^ (x >> 31);
+}
+
+inline uint64_t craterCellHash(int32_t x, int32_t y, int32_t z) {
+    return craterHash64((uint64_t)(uint32_t)x * 0x9E3779B97F4A7C15ULL
+                        ^ craterHash64((uint64_t)(uint32_t)y + 0x632BE59BD9B4E019ULL)
+                        ^ craterHash64((uint64_t)(uint32_t)z + 0x8CB92BA72F3D8DD7ULL));
+}
+
+struct CraterRng {
+    uint64_t s = 0;
+    explicit CraterRng(uint64_t seed) : s(seed) {}
+    uint32_t nextU32() {
+        s += 0x9E3779B97F4A7C15ULL;
+        return (uint32_t)craterHash64(s);
+    }
+    float next01() { return (float)(nextU32() >> 8) * (1.0f / 16777216.0f); }
+};
+
+inline std::shared_ptr<const CraterField> buildCraterField(
+        double body_seed, const CraterParams &cp, float body_radius) {
+    if(cp.count <= 0 || !(body_radius > 0.0f)
+       || !(cp.min_radius > 0.0f) || !(cp.max_radius > cp.min_radius)) {
+        return nullptr;
+    }
+    auto field = std::make_shared<CraterField>();
+    field->params = cp;
+    const double rmin = (double)cp.min_radius;
+    const double rmax = (double)cp.max_radius;
+    const double alpha = std::max(0.05, (double)cp.size_power);
+    const double a_min = std::pow(rmin, -alpha);
+    const double a_max = std::pow(rmax, -alpha);
+    const int nlevels = std::clamp(
+        (int)std::ceil(std::log(rmax / rmin) / std::log(4.0)), 1, 10);
+    const double level_step = std::log(4.0);
+    const int64_t iseed = (int64_t)std::llround(body_seed);
+    CraterRng rng(craterHash64((uint64_t)iseed * 0x9E3779B97F4A7C15ULL
+                               ^ 0x51A7C0DE9E3779B9ULL));
+    field->craters.reserve((size_t)cp.count);
+    std::vector<std::vector<int>> buckets((size_t)nlevels);
+    for(int i = 0; i < cp.count; i++) {
+        const double u = rng.next01();
+        const double inv = a_min - u * (a_min - a_max);
+        double rm = std::pow(std::max(inv, 1e-300), -1.0 / alpha);
+        rm = std::clamp(rm, rmin, rmax);
+        const double z = 2.0 * (double)rng.next01() - 1.0;
+        const double phi = 2.0 * glm::pi<double>() * (double)rng.next01();
+        const double rr = std::sqrt(std::max(0.0, 1.0 - z * z));
+        const glm::vec3 c((float)(rr * std::cos(phi)), (float)z,
+                          (float)(rr * std::sin(phi)));
+        const double theta = std::min(rm / (double)body_radius,
+                                      glm::pi<double>() * 0.95);
+        CraterField::Crater cr;
+        cr.center = c;
+        cr.r_chord = (float)(2.0 * std::sin(theta * 0.5));
+        cr.depth_m = (float)(cp.depth * rm);
+        cr.rim_m = cr.depth_m * cp.rim;
+        cr.peak_m = cr.depth_m * cp.peak
+                  * glm::smoothstep(0.30f, 0.75f, (float)(rm / rmax));
+        const int li = std::clamp(
+            (int)std::floor(std::log(rmax / rm) / level_step), 0, nlevels - 1);
+        buckets[(size_t)li].push_back((int)field->craters.size());
+        field->max_depth = std::max(field->max_depth, cr.depth_m);
+        field->max_lift = std::max(field->max_lift, cr.rim_m);
+        field->craters.push_back(cr);
+    }
+    for(int l = 0; l < nlevels; l++) {
+        const std::vector<int> &ids = buckets[(size_t)l];
+        if(ids.empty()) { continue; }
+        CraterField::Level lv;
+        for(int idx : ids) {
+            const CraterField::Crater &c = field->craters[(size_t)idx];
+            lv.max_influence = std::max(lv.max_influence,
+                                        c.r_chord * (1.0f + cp.rim_width));
+            lv.max_r_chord = std::max(lv.max_r_chord, c.r_chord);
+        }
+        lv.cell = std::max(4.0f * lv.max_influence, 1e-5f);
+        size_t cap = 8;
+        while(cap < ids.size() * 2) { cap <<= 1; }
+        lv.table_mask = (uint32_t)cap - 1;
+        lv.table.assign(cap, CraterField::CellEntry{});
+        for(int idx : ids) {
+            CraterField::Crater &c = field->craters[(size_t)idx];
+            const int32_t ix = (int32_t)std::floor(c.center.x / lv.cell);
+            const int32_t iy = (int32_t)std::floor(c.center.y / lv.cell);
+            const int32_t iz = (int32_t)std::floor(c.center.z / lv.cell);
+            uint32_t h = (uint32_t)craterCellHash(ix, iy, iz) & lv.table_mask;
+            while(lv.table[h].head != 0xFFFFFFFFu
+                  && !(lv.table[h].x == ix && lv.table[h].y == iy
+                       && lv.table[h].z == iz)) {
+                h = (h + 1) & lv.table_mask;
+            }
+            if(lv.table[h].head == 0xFFFFFFFFu) {
+                lv.table[h].x = ix;
+                lv.table[h].y = iy;
+                lv.table[h].z = iz;
+            }
+            c.next = (int32_t)lv.table[h].head;
+            lv.table[h].head = (uint32_t)idx;
+        }
+        field->levels.push_back(std::move(lv));
+    }
+    return field;
+}
+
+inline const CraterField::CellEntry *craterFindCell(
+        const CraterField::Level &lv, int32_t x, int32_t y, int32_t z) {
+    uint32_t h = (uint32_t)craterCellHash(x, y, z) & lv.table_mask;
+    for(;;) {
+        const CraterField::CellEntry &e = lv.table[h];
+        if(e.head == 0xFFFFFFFFu) { return nullptr; }
+        if(e.x == x && e.y == y && e.z == z) { return &e; }
+        h = (h + 1) & lv.table_mask;
+    }
+}
+
 struct Surface {
     float amplitude = 2500.0f;   // [m] tallest relief above the base radius
     /* noise octaves: continents 0..5, mountains 2..N-1. Default 15 reaches the
@@ -484,6 +647,9 @@ struct Surface {
     /* Authored macro relief ("surface.heightmap"): replaces the continents FBM;
        `detail_amplitude` [m] is the fine residual on top. No mountain fold. */
     std::shared_ptr<const Heightmap> heightmap;
+    /* Impact-crater catalogue ("surface.craters"); null = none. Built at load,
+       read-only so terrainRelief stays a pure function. */
+    std::shared_ptr<const CraterField> craters;
     float detail_amplitude = 250.0f;
     /* [m] Radius around an authored site at which the FBM terms return to full
        size. Decouples "the world has shape" from "the shipped strips grade": on
@@ -560,9 +726,10 @@ struct Surface {
         }
         if(heightmap) {
             return heightmap->maxMetres()
-                 + std::max(0.0f, detail_amplitude + micro_amplitude);
+                 + std::max(0.0f, detail_amplitude + micro_amplitude)
+                 + (craters ? craters->max_lift : 0.0f);
         }
-        return amplitude;
+        return amplitude + (craters ? craters->max_lift : 0.0f);
     }
     /* [m ASL] Where the biome buckets sit, measured from a walk of this body's own
        ground (TerrainBody::BuildRootGeoms). 0 = never measured, which is all lowland. */
@@ -645,6 +812,67 @@ struct Surface {
         return PaletteColor(v);
     }
 };
+
+/* Summed crater displacement [m] at unit direction p: each radius level's
+   neighbouring hash cells, skipping levels below the LOD wavelength; individual
+   craters fade with that same wavelength so sharp rims do not alias. */
+inline float terrainCraterDelta(const Surface &s, const glm::vec3 &p,
+                                float fade) {
+    const CraterField *cf = s.craters.get();
+    if(!cf || cf->craters.empty()) { return 0.0f; }
+    const float lambda = (fade < 90.0f)
+        ? std::exp2(-fade) / std::max(s.frequency, 0.01f) : 0.0f;
+    const float fadeLo = 0.5f * lambda;
+    const float fadeHi = 1.5f * lambda;
+    float delta = 0.0f;
+    for(const CraterField::Level &lv : cf->levels) {
+        if(lambda > 0.0f && lv.max_r_chord <= fadeLo) { continue; }
+        const float inv = 1.0f / lv.cell;
+        const int32_t x0 = (int32_t)std::floor((p.x - lv.max_influence) * inv);
+        const int32_t x1 = (int32_t)std::floor((p.x + lv.max_influence) * inv);
+        const int32_t y0 = (int32_t)std::floor((p.y - lv.max_influence) * inv);
+        const int32_t y1 = (int32_t)std::floor((p.y + lv.max_influence) * inv);
+        const int32_t z0 = (int32_t)std::floor((p.z - lv.max_influence) * inv);
+        const int32_t z1 = (int32_t)std::floor((p.z + lv.max_influence) * inv);
+        for(int32_t ix = x0; ix <= x1; ix++) {
+            for(int32_t iy = y0; iy <= y1; iy++) {
+                for(int32_t iz = z0; iz <= z1; iz++) {
+                    const CraterField::CellEntry *cell =
+                        craterFindCell(lv, ix, iy, iz);
+                    if(!cell) { continue; }
+                    for(uint32_t ci = cell->head; ci != 0xFFFFFFFFu;
+                        ci = (uint32_t)cf->craters[ci].next) {
+                        const CraterField::Crater &c = cf->craters[ci];
+                        const glm::vec3 d = p - c.center;
+                        const float dc = glm::dot(d, d);
+                        const float rr = c.r_chord * (1.0f + cf->params.rim_width);
+                        if(dc >= rr * rr) { continue; }
+                        const float w = (lambda > 0.0f)
+                            ? glm::smoothstep(fadeLo, fadeHi, c.r_chord) : 1.0f;
+                        if(!(w > 0.0f)) { continue; }
+                        const float x = std::sqrt(dc) / c.r_chord;
+                        float prof;
+                        if(x < 1.0f) {
+                            const float x2 = x * x;
+                            prof = -c.depth_m * (1.0f - x2) + c.rim_m * x2 * x2;
+                            if(c.peak_m > 0.0f && x < cf->params.peak_radius) {
+                                const float u = x / cf->params.peak_radius;
+                                const float q = 1.0f - u * u;
+                                prof += c.peak_m * q * q;
+                            }
+                        } else {
+                            const float t = (x - 1.0f) / cf->params.rim_width;
+                            const float q = 1.0f - t * t;
+                            prof = c.rim_m * q * q;
+                        }
+                        delta += prof * w;
+                    }
+                }
+            }
+        }
+    }
+    return glm::clamp(delta, -cf->max_depth, cf->max_lift);
+}
 
 /* Where a ray from a point towards the star could meet a body's solid sphere, and how
    coarsely the shadow march samples that span. Pure, so the march's degenerate answers can
@@ -966,6 +1194,7 @@ inline float terrainRelief(const glm::vec3& p, const TerrainParams& t,
                 h = std::max(h, s.sea_level + s.relief_site_floor * inside);
             }
         }
+        if (s.craters) { h += terrainCraterDelta(s, p, fade); }
         return h;
     }
 
@@ -1072,7 +1301,9 @@ inline float terrainRelief(const glm::vec3& p, const TerrainParams& t,
             + 0.65f * glm::smoothstep(-0.1f, 0.45f, continents);
         h += 0.18f * hillsMask * hills;
     }
-    return h * (s.amplitude / 2.28f);
+    float relief = h * (s.amplitude / 2.28f);
+    if (s.craters) { relief += terrainCraterDelta(s, p, fade); }
+    return relief;
 }
 
 /* Height (m, from the body center) at a unit direction, band-limited by `fade`.

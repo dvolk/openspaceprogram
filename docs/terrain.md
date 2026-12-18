@@ -143,6 +143,28 @@ fade and shared-edge heights/normals agree. Heights must be a pure function of
 (position, depth) or neighbours disagree — that is the seam invariant. Colour
 jitter is band-limited the same way; the palette itself is not.
 
+**Impact craters** (`surface.craters`, airless bodies): an optional authored
+block builds a read-only `CraterField` at load from the body seed. `count`
+craters get uniform unit-sphere centres and power-law radii between
+`min_radius` and `max_radius` (cumulative `N(>r) ~ r^-size_power`, default
+2.2); each has bowl depth `depth * R` (default 0.26), rim height `rim * depth`
+(default 0.22) decaying out to `rim_width * R` (0.50), and for the largest
+craters (`R/max_radius` smoothstepped 0.30..0.75) a central peak
+`peak * depth` over `peak_radius * R` (defaults 0.55, 0.32). Profiles are
+added in metres in `terrainRelief` and clamped to the field's own
+`[-max_depth, +max_lift]`; `Surface::authoredPeak()` adds `max_lift`.
+Craters are grouped by radius level (factor 4), each with an open-addressed
+3-D spatial hash querying the cell range covering that level's
+`max_influence` (cell edge = 4x that). With LOD wavelength
+`lambda = 2^-fade / max(frequency, 0.01)`, a level whose largest radius is
+<= `lambda/2` is skipped and each crater fades in over
+`smoothstep(0.5*lambda, 1.5*lambda, r_chord)` — small sharp rims do not alias
+and shared edges resolve the same fade. Shipped on the airless worlds (Moho,
+Gilly, Mun, Minmus, Ike, Dres, Vall, Tylo, Bop, Pol, Eeloo), counts tuned to
+roughly 8-12% crater-area coverage. The loader accepts whole `count` 1..200000,
+requires `min_radius`/`max_radius` with `max_radius <= 0.5 x body radius`, and
+refuses unknown keys like every other surface block.
+
 **Sea clamp.** `OceanMode::Flat` clamps `relief < sea_level` up to `sea_level`
 inside `terrainHeightFade` — the clamp IS the sea, so physics, spawning and
 rendering agree by construction. `OceanMode::Mesh` keeps true relief everywhere
