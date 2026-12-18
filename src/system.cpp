@@ -217,7 +217,8 @@ static const char *const kSurfaceKeys[]
         "sea_glint", "sea_waves", "ocean", "bands",
         "band_count", "temperature", "temperature_src", "albedo", "albedo_src",
         "even_share", "even_share_src", "lag_tau", "lag_tau_src", "atmosphere",
-        "clouds", "rings", "hub_camera", "craters", "valleys", "terrace" };
+        "clouds", "rings", "hub_camera", "craters", "valleys", "terrace",
+        "shelf" };
 static const char *const kHubCamKeys[] = { "pos", "fwd", "up", "fov" };
 static const char *const kCraterKeys[]
     = { "count", "min_radius", "max_radius", "size_power", "depth", "rim",
@@ -225,6 +226,7 @@ static const char *const kCraterKeys[]
 static const char *const kValleyKeys[]
     = { "depth", "levels", "scale", "width" };
 static const char *const kTerraceKeys[] = { "step", "strength", "warp" };
+static const char *const kShelfKeys[] = { "height", "strength" };
 static const char *const kAtmoKeys[]
     = { "color", "thickness", "power", "intensity", "sea_level_pressure",
         "scale_height", "height", "air_follow", "composition", "layers", "wind",
@@ -269,6 +271,8 @@ static const KeyLevel kValleyLevel{ "surface.valleys", kValleyKeys,
                                     std::size(kValleyKeys) };
 static const KeyLevel kTerraceLevel{ "surface.terrace", kTerraceKeys,
                                      std::size(kTerraceKeys) };
+static const KeyLevel kShelfLevel{ "surface.shelf", kShelfKeys,
+                                   std::size(kShelfKeys) };
 static const KeyLevel kInertialLevel{ "inertial", kInertialKeys,
                                       std::size(kInertialKeys) };
 static const KeyLevel kRotatingLevel{ "rotating", kRotatingKeys,
@@ -276,8 +280,8 @@ static const KeyLevel kRotatingLevel{ "rotating", kRotatingKeys,
 static const KeyLevel *const kAllLevels[] = {
     &kRootLevel, &kBeltLevel, &kBodyLevel, &kSurfaceLevel, &kAtmoLevel,
     &kGasLevel, &kLayerLevel, &kCloudLevel, &kRingLevel, &kHubCamLevel,
-    &kCraterLevel, &kValleyLevel, &kTerraceLevel, &kInertialLevel,
-    &kRotatingLevel,
+    &kCraterLevel, &kValleyLevel, &kTerraceLevel, &kShelfLevel,
+    &kInertialLevel, &kRotatingLevel,
 };
 
 /* Levenshtein, unrolled over a fixed row: these are short author-written words and the
@@ -2394,6 +2398,34 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                 printf("[terrain] %s: terrace step %.0f m strength %.2f warp %.2f\n",
                        body->name.c_str(), s.terrace_step, s.terrace_strength,
                        s.terrace_warp);
+            }
+            if(sv.contains("shelf")) {
+                expectObjectBlock(sv["shelf"], body->name, "surface.shelf");
+                const nlohmann::json &sh = sv["shelf"];
+                expectKnownKeys(sh, kShelfLevel, body->name);
+                auto snum = [&](const char *key, double dflt, double lo,
+                                double hi) {
+                    if(!sh.contains(key)) { return dflt; }
+                    const double v = sh[key].is_number() ? sh[key].get<double>()
+                                                         : std::numeric_limits<double>::quiet_NaN();
+                    if(!std::isfinite(v) || v < lo || v > hi) {
+                        char lb[32], hb[32];
+                        std::snprintf(lb, sizeof lb, "%g", lo);
+                        std::snprintf(hb, sizeof hb, "%g", hi);
+                        throw std::runtime_error("system: '" + body->name
+                            + "': surface.shelf \"" + key
+                            + "\" must be a finite number in [" + lb + ", " + hb + "]");
+                    }
+                    return v;
+                };
+                s.shelf_height = (float)snum("height", 0.0, 1.0, 5000.0);
+                s.shelf_strength = (float)snum("strength", s.shelf_strength, 0.0, 1.0);
+                if(s.shelf_height > 0.0f && !s.has_sea) {
+                    throw std::runtime_error("system: '" + body->name
+                        + "': surface.shelf needs a sea (has_sea)");
+                }
+                printf("[terrain] %s: shelf height %.0f m strength %.2f\n",
+                       body->name.c_str(), s.shelf_height, s.shelf_strength);
             }
             if(sv.contains("rings")) {
                 expectArrayBlock(sv["rings"], body->name, "surface.rings");

@@ -175,7 +175,7 @@ amp geometric sum so `v` stays continuous as LOD fade changes. Carve is
 (denominator 2.28, so depth 0.20 tops out ~440 m on Kerbin). On a `has_sea`
 body the carve is multiplied by `smoothstep(0, 80 m, relief - (sea_level +
 0.5 m))` and clamped to that room, so valley floors taper to the coast and
-never dip under the sea surface (which would also expose the #1645 shell sag).
+never dip under the sea surface.
 The block takes `depth` [0..2], `levels` [1..8], `scale` [0.05..16], `width`
 [0.05..1]. No weight feedback between levels: with feedback higher octaves
 only wiggle the lowest crease and read as one broad swale, without it they
@@ -200,6 +200,17 @@ warp 0.35`. The terrain shader reads `terraceStep` as a uniform and, when
 nonzero, uses `period = max(6, terraceStep*0.12)` m for the cliff strata
 bands instead of the `max_height*0.0035` default, tying layers to bench
 height.
+
+**Coastal shelf** (`surface.shelf`, sea worlds): an optional authored block
+eases relief toward the sea line so the coast is a deliberate gentle low-lying
+shelf rather than random noise flats. For `r = relief - sea_level`, a =
+|r|, `eased = a * (1 - exp(-a / shelf_height))`; `relief' = sea_level + r +
+(copysign(eased, r) - r) * strength`. Near the datum the height and slope go to
+zero quadratically (gentle beach/shelf), while terrain a few `shelf_height`s
+up is nearly unchanged; the same easing raises the shallow seabed toward the
+surface. `shelf_height` [1..5000 m, 0 = off via absent block], `strength`
+[0..1]; requires a sea. Authored on Kerbin, Laythe and Shay with height 80 m,
+strength 1.0. Cost is one exp per height call.
 
 **Sea clamp.** `OceanMode::Flat` clamps `relief < sea_level` up to `sea_level`
 inside `terrainHeightFade` — the clamp IS the sea, so physics, spawning and
@@ -304,8 +315,9 @@ which keeps its own wave-normal glint. The Mesh-sea and Flat-sea shells
 (`oceanShader.fs` / terrain water) read the same cloud shadow through
 `common/cloudshadow.glsl`, so a deck crossing a coast darkens both sides
 (#1501); the Mesh-sea shell does not yet take the terrain shadow map. The
-Mesh-sea shell is a 128x128 UV sphere, which sags ~45 m inside a 600 km planet
-and lets shallow seabed show through near coasts (#1645).
+Mesh-sea shell is a 128x128 UV sphere whose facets sag inside the true sphere;
+the ocean fragment shader now intersects the exact `oceanRadius` sphere and
+writes that hit depth (#1645), so shallow seabed no longer shows through.
 
 **Biomes** (`biomeFromAltitude(asl, latk, surface)`): Ocean by asl; then `polar`, `mountains`,
 `desert`, `midlands`, `lowlands` — the height buckets cut at the measured percentiles
@@ -478,15 +490,20 @@ the loader prints rather than refuses.
 `seaLevelRadius() + 0.1 m` (the 0.1 is a z-fight offset at the coastline),
 `TerrainBody::BuildOcean`, built on demand in `Finish`. Land pokes through via
 the depth test. Drawn after opaque terrain, blended, depth-write OFF, face
-culling flipped when the camera is inside the shell. The shader
+culling flipped when the camera is inside the shell. Because the 128-grid
+mesh is inscribed and sags below the true sphere, the fragment shader
+intersects the view ray with the exact `oceanRadius` sphere in body space,
+writes that hit's clip depth (`gl_FragDepth = clip.z/clip.w`, zero-to-one
+reverse-Z), and shades/waves from the exact hit point (#1645). The shader
 (`oceanShader.fs`) does body-space sine wave normals from `common/water.glsl` — three
 bands (swell ~153-294 m, chop ~34-37 m, ripple ~4.6-5.5 m), each faded across its own
 `length(fwidth(bodyPos0))` window, i.e. metres of surface per pixel, opening at half its
 wavelength where it would alias (#1590) — plus Fresnel, a tight sun glint, and alpha
 0.82..0.98. Gains come from `seaParams` = the body's `sea_glint` / `sea_waves`.
 
-Known problems (#1494): the shell disappears when the camera is near it, and on
-Earth (huge radius, coarse sphere) terrain pokes through. An analytic
+Known problems (#1494): the shell disappears when the camera is near it. The
+facet sag that let shallow seabed poke through was fixed by the exact-sphere
+depth above (#1645). An analytic
 ray-sphere sea (plus land mask, depth bias, tests, generator changes) was built
 once and PARKED: the coastline degenerates to terrain error measured at the
 datum. The whole experiment lives in `stash@{0}` and is exported to

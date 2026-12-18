@@ -316,6 +316,10 @@
       "seed": 1,
       "has_sea": true,
       "surface": {
+        "shelf": {
+          "height": 80,
+          "strength": 1.0
+        },
         "valleys": {
           "depth": 0.20,
           "levels": 4,
@@ -598,6 +602,10 @@
       "seed": 0,
       "has_sea": true,
       "surface": {
+        "shelf": {
+          "height": 80,
+          "strength": 1.0
+        },
         "valleys": {
           "depth": 0.20,
           "levels": 4,
@@ -1053,6 +1061,10 @@
       "seed": 11,
       "has_sea": true,
       "surface": {
+        "shelf": {
+          "height": 80,
+          "strength": 1.0
+        },
         "valleys": {
           "depth": 0.20,
           "levels": 4,

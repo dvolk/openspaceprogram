@@ -662,6 +662,10 @@ struct Surface {
     float terrace_step = 0.0f;
     float terrace_strength = 0.7f;
     float terrace_warp = 0.35f;
+    /* Coastal shelf ("surface.shelf"): height scale [m] over which relief is
+       eased toward the sea line, and blend strength [0..1]; 0 = off. */
+    float shelf_height = 0.0f;
+    float shelf_strength = 1.0f;
     float detail_amplitude = 250.0f;
     /* [m] Radius around an authored site at which the FBM terms return to full
        size. Decouples "the world has shape" from "the shipped strips grade": on
@@ -1376,6 +1380,13 @@ inline float terrainRelief(const glm::vec3& p, const TerrainParams& t,
     }
     float relief = h * (s.amplitude / 2.28f);
     if (s.craters) { relief += terrainCraterDelta(s, p, fade); }
+    if (s.shelf_height > 0.0f && s.has_sea) {
+        const float r = relief - s.sea_level;
+        const float a = std::fabs(r);
+        const float eased = a * (1.0f - std::exp(-a / s.shelf_height));
+        const float target = std::copysign(eased, r);
+        relief = s.sea_level + r + (target - r) * s.shelf_strength;
+    }
     return relief;
 }
 
