@@ -15,6 +15,7 @@
 #include "physics.h"
 
 #include <glm/gtc/quaternion.hpp>   // quat_cast: collision placement rotation
+#include <glm/ext/matrix_clip_space.hpp>
 
 #include "vehicle.h"   // Vehicle (Part::owner is a Vehicle*)
 #include "part.h"      // Part (complete type: ~StaticBuilding deletes parked suits)
@@ -413,6 +414,164 @@ void GeoPatch::Draw(const Camera* camera, bool skirt_pass) {
         kids[2]->Draw(camera, skirt_pass);
         kids[3]->Draw(camera, skirt_pass);
     }
+}
+
+
+/* ---- Sun shadow map (terrain cast shadows; docs/terrain.md section 7) ---- */
+static constexpr int kTerrainShadowSize = 2048;
+static GLuint s_shadow_fbo = 0;
+static GLuint s_shadow_tex = 0;
+
+GLuint terrainShadowTexture() { return s_shadow_tex; }
+
+static Shader *terrain_shadow_shader() {
+    static Shader *s = get_shader("res/shaders/terrainShadow", { "position" },
+                                  uniformsOf(ShadowU::NAMES));
+    return s;
+}
+
+static bool terrain_shadow_target() {
+    if(s_shadow_fbo != 0) { return true; }
+    glGenTextures(1, &s_shadow_tex);
+    glBindTexture(GL_TEXTURE_2D, s_shadow_tex);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT32F,
+                 kTerrainShadowSize, kTerrainShadowSize, 0,
+                 GL_DEPTH_COMPONENT, GL_FLOAT, nullptr);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE,
+                    GL_COMPARE_REF_TO_TEXTURE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_FUNC, GL_GEQUAL);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    glGenFramebuffers(1, &s_shadow_fbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, s_shadow_fbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT,
+                           GL_TEXTURE_2D, s_shadow_tex, 0);
+    glDrawBuffer(GL_NONE);
+    glReadBuffer(GL_NONE);
+    const bool ok = glCheckFramebufferStatus(GL_FRAMEBUFFER)
+                 == GL_FRAMEBUFFER_COMPLETE;
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    if(!ok) {
+        fprintf(stderr, "terrain shadow: depth target incomplete\n");
+        glDeleteFramebuffers(1, &s_shadow_fbo);
+        glDeleteTextures(1, &s_shadow_tex);
+        s_shadow_fbo = 0;
+        s_shadow_tex = 0;
+        return false;
+    }
+    return true;
+}
+
+void GeoPatch::DrawShadow(Shader *sh, const glm::dmat4 &vp,
+                          double rv, double depth_half) {
+    const glm::dvec4 cc = vp * glm::dvec4((glm::dvec3)centroid * centroid_height,
+                                          1.0);
+    const double rad = width_m * 2.0;
+    const double rxy = rad / rv;
+    const double rz = rad / depth_half;
+    if(std::abs(cc.x) > 1.0 + rxy || std::abs(cc.y) > 1.0 + rxy
+       || cc.z < -rz || cc.z > 1.0 + rz) {
+        return;
+    }
+    if(kids[0] == nullptr) {
+        const glm::dmat4 m = vp * glm::translate(glm::dmat4(1.0), anchor);
+        sh->setUniform_mat4(ShadowU::MVP, glm::mat4(m));
+        mesh->Draw();
+    } else {
+        for(auto *kid : kids) {
+            if(kid) { kid->DrawShadow(sh, vp, rv, depth_half); }
+        }
+    }
+}
+
+bool TerrainBody::buildShadowMap(const Camera *camera,
+                                 const glm::vec3 &lightWorld,
+                                 glm::mat4 &shadowVPOut,
+                                 glm::vec4 &shadowParamsOut) {
+    if(!ready || !terrain_shadow_target()) { return false; }
+    const glm::dmat3 R(transform);
+    const glm::dvec3 centerW(transform[3]);
+    const glm::dvec3 camRelW = camera->GetPos() - centerW;
+    const double camDist = glm::length(camRelW);
+    /* Only the body the camera is on / close around gets terrain cast shadows. */
+    if(!(camDist > (double)radius) || camDist > (double)radius * 4.0) {
+        return false;
+    }
+    const glm::dvec3 camB = glm::transpose(R) * camRelW;
+    const glm::dvec3 up = glm::normalize(camB);
+    const double alt = std::max(0.0, camDist - (double)radius);
+    double relief = std::max((double)surface.max_height,
+                             (double)surface.authoredPeak());
+    if(!(relief > 0.0)) { relief = 1.0; }
+    const double rv = std::clamp(alt * 3.0 + 15000.0, 15000.0,
+                                 std::max(15000.0, 0.8 * (double)radius));
+    const double depth_half = rv + relief + 100.0;
+    glm::dvec3 L = glm::transpose(R) * (glm::dvec3)lightWorld;
+    const double ll = glm::length(L);
+    if(!(ll > 1e-9)) { return false; }
+    L /= ll;
+    const glm::dvec3 C = up * (double)radius;
+    const glm::dvec3 upAxis = std::abs(glm::dot(L, up)) > 0.95
+                            ? equirectEast(up) : up;
+    const glm::dvec3 eye = C - L * depth_half;
+    const glm::dmat4 view = glm::lookAt(eye, C, upAxis);
+    /* Reverse-Z (depth 1 = sunward, clear 0) matches the scene's GEQUAL test;
+       swapping near/far with orthoRH_ZO puts the sunward side at 1. */
+    const glm::dmat4 proj = glm::orthoRH_ZO(-rv, rv, -rv, rv,
+                                            2.1 * depth_half, 0.01);
+    const glm::dmat4 vp = proj * view;
+
+    GLint prev_fbo = 0, prev_vp[4] = {0, 0, 0, 0}, prev_cull = GL_BACK;
+    GLint prev_depthfunc = GL_GEQUAL;
+    GLfloat prev_clear_depth = 0.0f;
+    GLboolean prev_mask[4] = {GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE};
+    GLboolean prev_depthmask = GL_TRUE;
+    const GLboolean prev_blend = glIsEnabled(GL_BLEND);
+    const GLboolean prev_cull_enabled = glIsEnabled(GL_CULL_FACE);
+    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &prev_fbo);
+    glGetIntegerv(GL_VIEWPORT, prev_vp);
+    glGetBooleanv(GL_COLOR_WRITEMASK, prev_mask);
+    glGetBooleanv(GL_DEPTH_WRITEMASK, &prev_depthmask);
+    glGetIntegerv(GL_CULL_FACE_MODE, &prev_cull);
+    glGetIntegerv(GL_DEPTH_FUNC, &prev_depthfunc);
+    glGetFloatv(GL_DEPTH_CLEAR_VALUE, &prev_clear_depth);
+
+    glBindFramebuffer(GL_FRAMEBUFFER, s_shadow_fbo);
+    glViewport(0, 0, kTerrainShadowSize, kTerrainShadowSize);
+    glEnable(GL_DEPTH_TEST);
+    glDepthFunc(GL_GEQUAL);
+    glDepthMask(GL_TRUE);
+    glDisable(GL_BLEND);
+    glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+    glEnable(GL_CULL_FACE);
+    glCullFace(GL_BACK);
+    glClearDepth(0.0);
+    glClear(GL_DEPTH_BUFFER_BIT);
+    Shader *sh = terrain_shadow_shader();
+    sh->Bind();
+    for(GeoPatch *root : patches) {
+        if(root) { root->DrawShadow(sh, vp, rv, depth_half); }
+    }
+
+    glColorMask(prev_mask[0], prev_mask[1], prev_mask[2], prev_mask[3]);
+    glDepthMask(prev_depthmask);
+    if(prev_blend) { glEnable(GL_BLEND); } else { glDisable(GL_BLEND); }
+    if(prev_cull_enabled) { glEnable(GL_CULL_FACE); } else { glDisable(GL_CULL_FACE); }
+    glCullFace(prev_cull);
+    glDepthFunc(prev_depthfunc);
+    glClearDepth(prev_clear_depth);
+    glBindFramebuffer(GL_FRAMEBUFFER, prev_fbo);
+    glViewport(prev_vp[0], prev_vp[1], prev_vp[2], prev_vp[3]);
+
+    shadowVPOut = glm::mat4(vp);
+    const double texel = 2.0 * rv / (double)kTerrainShadowSize;
+    const float bias = (float)((texel * 1.5) / (2.1 * depth_half));
+    shadowParamsOut = glm::vec4(1.0f, bias,
+                               (float)(1.0 / kTerrainShadowSize), 0.0f);
+    return true;
 }
 
 /* True when the unit direction u falls inside this patch's corner quad on the

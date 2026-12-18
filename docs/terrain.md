@@ -22,7 +22,7 @@ analyzer, the corpus baseline, and a symptom-to-code-path rubric.
 | Heavy phase | `src/main.cpp` (`postHeavyPhase`) | `BuildRootGeoms` on the worker, `Finish` on the main thread. |
 | Per-frame driver | `src/render.cpp` | `planet->Update(...)` for LOD, draw order below. |
 | Collision | `src/physics.cpp` (`AddTerrainCollision`) | `btBvhTriangleMeshShape`, static, leaf patches only. |
-| Shaders | `res/shaders/{terrain,ocean,cloud,atmosphere,ring}Shader.*` | GLSL 450. |
+| Shaders | `res/shaders/{terrain,terrainShadow,ocean,cloud,atmosphere,ring}Shader.*` | GLSL 450. |
 | Body data | `res/systems/*.json` | `solar_system.json`, `ksp_system.json`, playgrounds. |
 | Earth heightmap | `res/heightmaps/earth/earth_hm.i16` | 2700x1350, baked by `utils/heightmaps/gen_earth_hm.py` (NASA BMNG / GEBCO 2008; HM16 container). |
 | Surface map bake | `src/surfmap.h`, `src/surfmap.cpp` | The Surface Map window queries the same `terrainHeight()`. |
@@ -180,6 +180,28 @@ geometry rather than 2–49 m cells, and the 3-channel `terrain_detail.png`
 `--terrain-texture 0` still removes all carriers. The tangent-space detail normal
 is stronger on rock faces, and the bake's `.color` is kept as the probe/fallback
 witness.
+
+**Ground lighting** (`terrainShader.fs`): terrain cast shadows come from a
+per-frame 2048x2048 sun-depth map (`terrainShadow.vs/.fs`, built in
+`TerrainBody::buildShadowMap`). The local terrain tree is rendered depth-only
+from a body-fixed orthographic light camera centred under the viewer, half-extent
+`clamp(alt*3 + 15 km, 15 km, 0.8 R)` with reverse-Z (`orthoRH_ZO` with swapped
+near/far to match the scene's zero-to-one clip control and `GL_GEQUAL`). The
+fragment projects `bodyPos0` through the same body-frame `shadowVP` and compares
+`z + bias` against a 4-tap manual PCF lookup on the GL_NEAREST depth texture;
+bias is `1.5 * texel / (2.1 * depth_half)` scaled by `1 + 2(1 - N.L)` — one
+texel left self-shadow speckle on coarse orbit LOD, four erased real shadows.
+Only bodies within 4 R of the camera build a map; everything else sets
+`shadowParams.x = 0`.
+
+Cloud shadows intersect the sun ray with the cloud shell and sample the same
+baked coverage map (`uv` and drift as `cloudShader`), attenuating direct light
+by up to 0.65 of cover. Ground specular is a GGX lobe whose roughness is soil
+0.90 / rock 0.66 / snow 0.46 / wet shore 0.28; it is off for Flat-sea water,
+which keeps its own wave-normal glint. The Mesh-sea and Flat-sea shells
+(`oceanShader.fs` / terrain water) read the same cloud shadow through
+`common/cloudshadow.glsl`, so a deck crossing a coast darkens both sides
+(#1501); the Mesh-sea shell does not yet take the terrain shadow map.
 
 **Biomes** (`biomeFromAltitude(asl, latk, surface)`): Ocean by asl; then `polar`, `mountains`,
 `desert`, `midlands`, `lowlands` — the height buckets cut at the measured percentiles
@@ -435,8 +457,9 @@ underside shows without both faces double-blending.
   is still sunlit), Eve (tau ~ 0.33) ~7°, thin air barely past the terminator.
   NOT gated by the haze toggle:
   fog is a view effect, this is lighting. Ocean and ships still use their
-  body-blind floors (#1499); the direct beam does not redden at low sun (#1500);
-  clouds cast no shadow (#1501).
+  body-blind floors (#1499); the direct beam does not redden at low sun (#1500).
+  Terrain, Flat-sea and Mesh-sea cloud shadows now sample the baked deck
+  directly (see Ground lighting above; #1501).
 - **Clouds** (`BuildClouds`): deck at `clouds.height` metres above the SEA-LEVEL
   DATUM, not above the peaks (#719 — the air profile, winds and air top are all
   authored off the datum). Coverage is a seeded FBM (`cloudCover`, a port of the
@@ -451,8 +474,11 @@ underside shows without both faces double-blending.
 
 ## 8 · Shadows
 
-`ComputeTerrainShadow` (terrain.cpp) is a hard lit/shadow march: a ray from the
-object toward the star against a sphere of radius `seaLevelRadius +
+Two separate laws, on purpose: `ComputeTerrainShadow` (terrain.cpp) is the
+CPU hard lit/shadow march for hulls and pads, while the terrain fragment shader
+reads the per-frame sun-depth map for the ground's own cast shadows (section 7,
+Ground lighting). `ComputeTerrainShadow` is a ray from
+the object toward the star against a sphere of radius `seaLevelRadius +
 reliefBound()` (cheap reject, `shadowChord` in terragen.h), then up to 128
 samples of the ANALYTIC height in the planet's rotating frame. It works where no
 collision leaves exist, and only the planet is tested — a third body crossing

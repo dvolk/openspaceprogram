@@ -28,6 +28,9 @@
 
 class btRigidBody;
 
+/* Shared sun-depth map texture (created lazily by buildShadowMap). */
+GLuint terrainShadowTexture();
+
 // --terrain-texture: gain on both ground-texture carriers (albedo mix and the
 // normal perturbation). 1 = shipped; 0 takes the texture out of the frame, so a
 // screenshot pair prices how much of the ground read is texture vs shape.
@@ -97,6 +100,8 @@ struct GeoPatch {
     // skirt_pass=true draws only the skirt ring, which depth-tests against the
     // terrain drawn first.
     void Draw(const Camera* camera, bool skirt_pass);
+    /* Depth-only pass into the sun shadow map (body-frame VP, ortho half-extents). */
+    void DrawShadow(Shader *sh, const glm::dmat4 &vp, double rv, double depth_half);
     // cam_bf: camera in body-fixed axes (spin undone). max_patch_px: subdivide
     // above, collapse below half. sync builds in the asking frame, so the hull
     // a ship stands on depends on the sim, not the frame rate (#1262).
@@ -542,6 +547,24 @@ struct TerrainBody {
         ocean->shader->setUniform_vec2(OceanU::SeaParams,
             glm::vec2(surface.sea_glint, surface.sea_waves));
 
+        /* Cloud shadows on the water too: same baked deck and ray-sphere law as
+           the terrain pass, so a deck crossing a coast darkens both sides. */
+        const bool has_clouds = clouds != nullptr && clouds->texture != nullptr
+                             && cloud_radius > 0.0f;
+        static Texture *fallback_tex = get_texture("res/textures/terrain_detail.png");
+        glActiveTexture(GL_TEXTURE1);
+        glBindTexture(GL_TEXTURE_2D, has_clouds ? clouds->texture->id
+                                                : fallback_tex->id);
+        ocean->shader->setUniform_i(OceanU::CloudTex, 1);
+        const float cloud_drift = has_clouds
+            ? (float)(time * surface.clouds.drift)
+              / (float)(2.0 * glm::pi<double>() * surface.clouds.freq)
+            : 0.0f;
+        ocean->shader->setUniform_vec4(OceanU::CloudParams, has_clouds
+            ? glm::vec4(cloud_radius, cloud_drift, 0.65f, 0.0f)
+            : glm::vec4(0.0f));
+        glActiveTexture(GL_TEXTURE0);
+
         // Depth test so land occludes; no depth write.
         glEnable(GL_BLEND);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
@@ -723,12 +746,21 @@ struct TerrainBody {
                          terrain_dusk_gain >= 0.0f ? terrain_dusk_gain : kDuskGain);
     }
 
+    /* Renders the local body's terrain into the shared sun-depth map; returns the
+       body-frame light VP, bias/texel params, and whether a map was produced. */
+    bool buildShadowMap(const Camera *camera, const glm::vec3 &sunlightVec,
+                        glm::mat4 &shadowVPOut, glm::vec4 &shadowParamsOut);
+
     /* Opaque terrain: one walk per pass, so the skirt pass redoes the cull and
        the per-leaf double MVP compose. skirt=false (--no-skirt A/B) prices it. */
     void Draw(const Camera* camera, TerrainBody *sun, Frame *renderFrame,
               bool skirt = true, bool haze = true, double time = 0.0) {
         if(!ready) return;
         sunlightVec = glm::vec3(SunlightDir(this, sun, renderFrame));
+        glm::mat4 shadowVP(1.0f);
+        glm::vec4 shadowParams(0.0f);
+        const bool shadow_on = buildShadowMap(camera, sunlightVec,
+                                              shadowVP, shadowParams);
 
         // Body-constant uniforms once per pass; the MVP is per patch.
         shader->Bind();
@@ -782,12 +814,36 @@ struct TerrainBody {
         shader->setUniform_vec4(TerrainU::ColourParams3,
             glm::vec4((float)surface.band_count,
                       surface.bands ? 1.0f : 0.0f,
-                      flat_sea ? 1.0f : 0.0f, 0.0f));
+                      flat_sea ? 1.0f : 0.0f,
+                      surface.has_sea ? 1.0f : 0.0f));
         shader->setUniform_vec3(TerrainU::SeaColour, surface.sea_color);
 
         static Texture *detail_tex = get_texture("res/textures/terrain_detail.png");
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, detail_tex->id);
+
+        /* Cloud shadows: same baked deck and sun-ray sphere test as the terrain
+           pass, so a deck crossing a coast darkens both sides. */
+        const bool has_clouds = clouds != nullptr && clouds->texture != nullptr
+                             && cloud_radius > 0.0f;
+        glActiveTexture(GL_TEXTURE1);
+        glBindTexture(GL_TEXTURE_2D, has_clouds ? clouds->texture->id : detail_tex->id);
+        shader->setUniform_i(TerrainU::CloudTex, 1);
+        const float cloud_drift = has_clouds
+            ? (float)(time * surface.clouds.drift)
+              / (float)(2.0 * glm::pi<double>() * surface.clouds.freq)
+            : 0.0f;
+        shader->setUniform_vec4(TerrainU::CloudParams, has_clouds
+            ? glm::vec4(cloud_radius, cloud_drift, 0.65f, 0.0f)
+            : glm::vec4(0.0f));
+
+        glActiveTexture(GL_TEXTURE2);
+        glBindTexture(GL_TEXTURE_2D, shadow_on ? terrainShadowTexture()
+                                                : detail_tex->id);
+        shader->setUniform_i(TerrainU::ShadowTex, 2);
+        shader->setUniform_mat4(TerrainU::ShadowVP, shadowVP);
+        shader->setUniform_vec4(TerrainU::ShadowParams, shadowParams);
+        glActiveTexture(GL_TEXTURE0);
 
         // Skirt pass fills LOD cracks between depths (and the limb).
         for(auto&& patch : patches) {

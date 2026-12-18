@@ -15,16 +15,27 @@ uniform vec3 camRel;           // camera relative to body centre (small numbers)
 uniform vec3 hazeColor;        // atmosphere.color -- the sky dome's tint
 uniform vec4 hazeParams;       // beta0 [1/m], 1/H [1/m], sea-level radius [m], on/off
 uniform vec2 seaParams;        // authored surface.sea_glint, surface.sea_waves (#1585)
+uniform vec4 cloudParams;      // x cloud-shell radius [m], y drift, z shadow strength
+uniform sampler2D cloudTex;
 
 #include "common/daylight.glsl"
 #include "common/haze.glsl"
 #include "common/water.glsl"
+#include "common/cloudshadow.glsl"
 
 void main()
 {
     vec3 N = normalize(worldNormal0);
     vec3 V = normalize(worldPos0 - cameraPos);   // camera -> surface
     vec3 sunDir = -lightDirection;               // towards the sun
+
+    float cloudVis = 1.0;
+    if (cloudParams.x > 0.0) {
+        vec3 sunB = normalize(transpose(mat3(Normal)) * sunDir);
+        float cover = cloudCoverAlongSun(bodyPos0, sunB, cloudParams.x,
+                                         cloudParams.y, cloudTex);
+        cloudVis = 1.0 - cloudParams.z * cover;
+    }
 
     // Wave normals (common/water.glsl, shared with the flat-sea path #1585). The
     // field is unit rms, so 0.035 is this path's authored swell slope and the body's
@@ -50,8 +61,8 @@ void main()
 
     // Sun lighting + a dim ambient so the night side isn't pure black.
     float diff = max(dot(N, sunDir), 0.0);
-    vec3 color = waterColor * (0.06 + diff * 0.94)
-               + vec3(1.0, 0.97, 0.92) * spec;
+    vec3 color = waterColor * (0.06 + diff * 0.94 * cloudVis)
+               + vec3(1.0, 0.97, 0.92) * (spec * cloudVis);
 
     // Alpha: mostly opaque (you barely see the sea floor from orbit),
     // fully reflective at the horizon.

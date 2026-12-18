@@ -5,11 +5,16 @@ in vec4 color0;
 in vec3 up0;
 in vec3 bodyPos0;
 in vec3 bodyNormal0;
-in vec4 aux0;   // (palette key tt, full height ASL, concavity, sea shelf factor)
+in vec4 aux0;      // (palette key tt, full height ASL, concavity, sea shelf factor)
 
 out vec4 fragColor;
 
 uniform sampler2D detailTex;
+uniform sampler2D cloudTex;
+uniform vec4 cloudParams;  // x cloud-shell radius [m] (0 = no deck), y drift, z shadow strength
+uniform sampler2D shadowTex;
+uniform mat4 shadowVP;     // body-frame -> sun-shadow clip
+uniform vec4 shadowParams; // x enabled, y depth bias, z texel uv, w unused
 uniform mat4 Normal;   // body-to-world (shared with vertex shader)
 uniform vec3 lightDirection;
 uniform vec3 camRel;       // camera relative to body centre (small numbers)
@@ -35,12 +40,30 @@ uniform int paletteCount;
 uniform int paletteLatCount;
 uniform vec4 colourParams;   // max_height, sea_level_radius, colour_wash, palette_lat_w
 uniform vec4 colourParams2;  // palette_lat_alt, palette_lat_alt_polar, palette_lat_floor, biome_high_m
-uniform vec4 colourParams3;  // band_count, bands, flat_sea, unused
+uniform vec4 colourParams3;  // band_count, bands, flat_sea, has_sea
 uniform vec3 seaColour;
 
 #include "common/daylight.glsl"
 #include "common/haze.glsl"
 #include "common/water.glsl"
+#include "common/cloudshadow.glsl"
+
+float sunShadow(float NoL) {
+    if (shadowParams.x <= 0.0) return 1.0;
+    vec4 sc = shadowVP * vec4(bodyPos0, 1.0);
+    vec3 p = vec3(sc.xy / sc.w * 0.5 + 0.5, sc.z / sc.w);
+    if (any(lessThan(p.xy, vec2(0.0))) || any(greaterThan(p.xy, vec2(1.0)))) {
+        return 1.0;
+    }
+    float bias = shadowParams.y * (1.0 + 2.0 * (1.0 - clamp(NoL, 0.0, 1.0)));
+    float ref = p.z + bias;
+    vec2 o = vec2(shadowParams.z * 0.5);
+    float vis = step(texture(shadowTex, p.xy + vec2(-o.x, -o.y)).r, ref)
+              + step(texture(shadowTex, p.xy + vec2( o.x, -o.y)).r, ref)
+              + step(texture(shadowTex, p.xy + vec2(-o.x,  o.y)).r, ref)
+              + step(texture(shadowTex, p.xy + vec2( o.x,  o.y)).r, ref);
+    return vis * 0.25;
+}
 
 vec3 paletteAtH(float t) {
     if (paletteCount <= 0) return vec3(1.0);
@@ -221,14 +244,29 @@ void main()
         Nd = normalize(Nd + wn * (waterParams.z * 0.035));
     }
 
-    float NdotL = dot(-lightDirection, Nd);
-    float diffuse = max(NdotL, 0.0);
+    vec3 sunDir = -lightDirection;          // towards the sun
+
+    vec3 sunB = normalize(transpose(mat3(Normal)) * sunDir);
+    float sunVis = sunShadow(max(dot(Nd, sunDir), 0.0));
+
+    /* Cloud shadows: exit the cloud shell along the sun ray and read the baked
+       coverage deck at that body direction (same equirect layout the deck uses). */
+    float cloudVis = 1.0;
+    if (cloudParams.x > 0.0) {
+        float cover = cloudCoverAlongSun(bodyPos0, sunB, cloudParams.x,
+                                         cloudParams.y, cloudTex);
+        cloudVis = 1.0 - cloudParams.z * cover;
+    }
+
+    float NdotL = dot(sunDir, Nd);
+    float directVis = sunVis * cloudVis;
+    float diffuse = max(NdotL, 0.0) * directVis;
 
     // Skylight (#1498): the air column lights the ground from the whole dome;
     // airless bodies get only ground bounce, and twilight reaches below the
     // horizon by skyParams.y. docs/terrain.md owns the law.
     float sky = dot(Nd, up) * 0.5 + 0.5;
-    float sunAlt = dot(up, -lightDirection);
+    float sunAlt = dot(up, sunDir);
     vec3 bounce = vec3(0.02, 0.018, 0.015) * smoothstep(-0.02, 0.15, sunAlt);
     vec3 skyTint = mix(vec3(1.0), hazeColor, 0.5);
     float twi = smoothstep(-skyParams.y, 0.3, sunAlt);
@@ -237,7 +275,7 @@ void main()
        day window, which is also what shuts this off past ~13 deg of sun elevation. */
     float duskGate = domeGlow(sunAlt) * (1.0 - skyDay(sunAlt));
     twi = mix(twi, 1.0, duskGate * skyParams.z);
-    vec3 ambient = mix(bounce, skyParams.x * twi * skyTint + bounce, sky);
+    vec3 ambient = bounce + skyParams.x * twi * skyTint * sky;
 
     // Detail map: R mottle/grain (darken-only, two scales), G soil clumps, B rock
     // grain. Snow/ice (bright, neutral base) skips soil variation.
@@ -253,17 +291,43 @@ void main()
     float rockGain = 0.85 * detailMix * rock;
     albedo *= mix(1.0, 0.62 + 0.76 * dl.b, rockGain);
 
+    /* Ground specular (GGX): rough soil barely responds, rock/snow pick up a
+       sun lobe, and a wet strip just above the sea line gets a broad sheen. */
+    vec3 Vview = normalize(camRel - up0);   // fragment -> camera
+    float NoL = max(dot(Nd, sunDir), 0.0);
+    float NoV = max(dot(Nd, Vview), 1e-3);
+    float wet = (1.0 - water) * colourParams3.w * smoothstep(0.0, 1.0, 1.0 - aux0.y / 4.0);
+    wet = mix(0.0, wet, step(0.0, aux0.y));
+    float rough = mix(0.90, 0.66, rock);
+    rough = mix(rough, 0.46, snowish);
+    rough = mix(rough, 0.28, wet * 0.8);
+    float a = rough * rough;
+    float a2 = a * a;
+    vec3 Hv = normalize(sunDir + Vview);
+    float NoH = max(dot(Nd, Hv), 0.0);
+    float VoH = max(dot(Vview, Hv), 0.0);
+    float dh = NoH * NoH * (a2 - 1.0) + 1.0;
+    float D = a2 / (3.14159265 * dh * dh);
+    float kg = (rough + 1.0) * (rough + 1.0) * 0.125;
+    float G = (NoL / (NoL * (1.0 - kg) + kg))
+            * (NoV / (NoV * (1.0 - kg) + kg));
+    float F0 = mix(0.04, 0.055, snowish);
+    float F = F0 + (1.0 - F0) * pow(1.0 - VoH, 5.0);
+    float spec = clamp(D * G * F / (4.0 * NoL * NoV + 1e-4), 0.0, 8.0);
+    vec3 specCol = vec3(1.0, 0.98, 0.94) * (spec * NoL * directVis
+                                           * (1.0 - water));
+
     // Sun glint: the mirror lobe the flat-sea path never had. Tight, and it rides
     // the wave normals -- with WAVE at 0 it mirrors the whole sun as one blaze.
     vec3 glint = vec3(0.0);
     if(water > 0.0 && waterParams.y > 0.0) {
         vec3 V = normalize(up0 - camRel);       // camera -> fragment, body-centred
-        vec3 sunDir = -lightDirection;          // towards the sun
         vec3 Hs = normalize(sunDir - V);
         glint = vec3(1.0, 0.97, 0.92)
               * (pow(max(dot(Nd, Hs), 0.0), 256.0) * waterParams.y);
     }
 
-    fragColor = vec4(applyHaze(albedo * (diffuse + ambient) + glint, up0,
-                              -lightDirection), 1.0);
+    fragColor = vec4(applyHaze(albedo * (diffuse + ambient)
+                              + glint * directVis + specCol, up0,
+                              sunDir), 1.0);
 }

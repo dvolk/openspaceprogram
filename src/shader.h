@@ -52,14 +52,23 @@ namespace TerrainU {
 enum Slot : int { MVP, Normal, LightDirection, Anchor, CamRel, HazeColor,
                   HazeParams, SkyParams, DetailMix, WaterParams, WaterTime,
                   Palette, PaletteLat, PaletteCount, PaletteLatCount,
-                  ColourParams, ColourParams2, ColourParams3, SeaColour, COUNT };
+                  ColourParams, ColourParams2, ColourParams3, SeaColour,
+                  CloudParams, CloudTex, ShadowVP, ShadowParams, ShadowTex,
+                  COUNT };
 inline constexpr std::array<const char *, COUNT> NAMES = {
     "MVP", "Normal", "lightDirection", "anchor", "camRel",
     "hazeColor", "hazeParams", "skyParams", "detailMix",
     "waterParams", "waterTime",
     "palette[0]", "paletteLat[0]", "paletteCount", "paletteLatCount",
-    "colourParams", "colourParams2", "colourParams3", "seaColour" };
+    "colourParams", "colourParams2", "colourParams3", "seaColour",
+    "cloudParams", "cloudTex", "shadowVP", "shadowParams", "shadowTex" };
 static_assert(noHoles(NAMES), "terrainShader: NAMES has a hole, COUNT is wrong");
+}
+
+namespace ShadowU {
+enum Slot : int { MVP, COUNT };
+inline constexpr std::array<const char *, COUNT> NAMES = { "MVP" };
+static_assert(noHoles(NAMES), "terrainShadow: NAMES has a hole, COUNT is wrong");
 }
 
 namespace SunU {
@@ -89,10 +98,11 @@ static_assert(noHoles(NAMES), "cloudShader: NAMES has a hole, COUNT is wrong");
 
 namespace OceanU {
 enum Slot : int { MVP, Normal, CameraPos, SeaColor, LightDirection, Time, CamRel,
-                  HazeColor, HazeParams, SeaParams, COUNT };
+                  HazeColor, HazeParams, SeaParams, CloudParams, CloudTex, COUNT };
 inline constexpr std::array<const char *, COUNT> NAMES = {
     "MVP", "Normal", "cameraPos", "seaColor", "lightDirection", "time",
-    "camRel", "hazeColor", "hazeParams", "seaParams" };
+    "camRel", "hazeColor", "hazeParams", "seaParams",
+    "cloudParams", "cloudTex" };
 static_assert(noHoles(NAMES), "oceanShader: NAMES has a hole, COUNT is wrong");
 }
 
