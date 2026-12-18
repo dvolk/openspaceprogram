@@ -732,6 +732,12 @@
       "seed": 7,
       "has_sea": false,
       "surface": {
+        "dunes": {
+          "height": 40,
+          "wavelength": 350,
+          "wind_lon": 100,
+          "wind_lat": -25
+        },
         "terrace": {
           "step": 350,
           "strength": 0.7,

@@ -218,7 +218,7 @@ static const char *const kSurfaceKeys[]
         "band_count", "temperature", "temperature_src", "albedo", "albedo_src",
         "even_share", "even_share_src", "lag_tau", "lag_tau_src", "atmosphere",
         "clouds", "rings", "hub_camera", "craters", "valleys", "terrace",
-        "shelf" };
+        "shelf", "dunes" };
 static const char *const kHubCamKeys[] = { "pos", "fwd", "up", "fov" };
 static const char *const kCraterKeys[]
     = { "count", "min_radius", "max_radius", "size_power", "depth", "rim",
@@ -227,6 +227,8 @@ static const char *const kValleyKeys[]
     = { "depth", "levels", "scale", "width" };
 static const char *const kTerraceKeys[] = { "step", "strength", "warp" };
 static const char *const kShelfKeys[] = { "height", "strength" };
+static const char *const kDuneKeys[]
+    = { "height", "wavelength", "wind_lon", "wind_lat" };
 static const char *const kAtmoKeys[]
     = { "color", "thickness", "power", "intensity", "sea_level_pressure",
         "scale_height", "height", "air_follow", "composition", "layers", "wind",
@@ -273,6 +275,8 @@ static const KeyLevel kTerraceLevel{ "surface.terrace", kTerraceKeys,
                                      std::size(kTerraceKeys) };
 static const KeyLevel kShelfLevel{ "surface.shelf", kShelfKeys,
                                    std::size(kShelfKeys) };
+static const KeyLevel kDuneLevel{ "surface.dunes", kDuneKeys,
+                                  std::size(kDuneKeys) };
 static const KeyLevel kInertialLevel{ "inertial", kInertialKeys,
                                       std::size(kInertialKeys) };
 static const KeyLevel kRotatingLevel{ "rotating", kRotatingKeys,
@@ -280,7 +284,7 @@ static const KeyLevel kRotatingLevel{ "rotating", kRotatingKeys,
 static const KeyLevel *const kAllLevels[] = {
     &kRootLevel, &kBeltLevel, &kBodyLevel, &kSurfaceLevel, &kAtmoLevel,
     &kGasLevel, &kLayerLevel, &kCloudLevel, &kRingLevel, &kHubCamLevel,
-    &kCraterLevel, &kValleyLevel, &kTerraceLevel, &kShelfLevel,
+    &kCraterLevel, &kValleyLevel, &kTerraceLevel, &kShelfLevel, &kDuneLevel,
     &kInertialLevel, &kRotatingLevel,
 };
 
@@ -2426,6 +2430,36 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                 }
                 printf("[terrain] %s: shelf height %.0f m strength %.2f\n",
                        body->name.c_str(), s.shelf_height, s.shelf_strength);
+            }
+            if(sv.contains("dunes")) {
+                expectObjectBlock(sv["dunes"], body->name, "surface.dunes");
+                const nlohmann::json &du = sv["dunes"];
+                expectKnownKeys(du, kDuneLevel, body->name);
+                auto dnum = [&](const char *key, double dflt, double lo,
+                                double hi) {
+                    if(!du.contains(key)) { return dflt; }
+                    const double v = du[key].is_number() ? du[key].get<double>()
+                                                         : std::numeric_limits<double>::quiet_NaN();
+                    if(!std::isfinite(v) || v < lo || v > hi) {
+                        char lb[32], hb[32];
+                        std::snprintf(lb, sizeof lb, "%g", lo);
+                        std::snprintf(hb, sizeof hb, "%g", hi);
+                        throw std::runtime_error("system: '" + body->name
+                            + "': surface.dunes \"" + key
+                            + "\" must be a finite number in [" + lb + ", " + hb + "]");
+                    }
+                    return v;
+                };
+                s.dune_height = (float)dnum("height", 0.0, 0.5, 1000.0);
+                s.dune_wavelength = (float)dnum("wavelength", 350.0, 5.0, 100000.0);
+                const double wlon = dnum("wind_lon", 0.0, -360.0, 360.0);
+                const double wlat = dnum("wind_lat", 0.0, -90.0, 90.0);
+                s.dune_axis = equirectDir((float)(wlon * M_PI / 180.0),
+                                          (float)(wlat * M_PI / 180.0));
+                printf("[terrain] %s: dunes height %.1f m wavelength %.0f m"
+                       " wind %.1f,%.1f\n",
+                       body->name.c_str(), s.dune_height, s.dune_wavelength,
+                       wlon, wlat);
             }
             if(sv.contains("rings")) {
                 expectArrayBlock(sv["rings"], body->name, "surface.rings");

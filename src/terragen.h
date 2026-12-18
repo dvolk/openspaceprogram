@@ -666,6 +666,11 @@ struct Surface {
        eased toward the sea line, and blend strength [0..1]; 0 = off. */
     float shelf_height = 0.0f;
     float shelf_strength = 1.0f;
+    /* Wind-aligned dune field ("surface.dunes"): amplitude [m], crest spacing
+       [m], and the body-fixed wind axis whose meridians dunes run across. */
+    float dune_height = 0.0f;
+    float dune_wavelength = 350.0f;
+    glm::vec3 dune_axis = glm::vec3(1.0f, 0.0f, 0.0f);
     float detail_amplitude = 250.0f;
     /* [m] Radius around an authored site at which the FBM terms return to full
        size. Decouples "the world has shape" from "the shipped strips grade": on
@@ -1376,6 +1381,34 @@ inline float terrainRelief(const glm::vec3& p, const TerrainParams& t,
                 ht = std::max(ht, floor_h);
             }
             h = glm::mix(h, ht, s.terrace_strength * fadeT * mask);
+        }
+    }
+    /* Dunes: asymmetric ridges on low ground in patchy fields, band-limited
+       by wavelength/cell so the ripple fades out on coarse patches. */
+    if (s.dune_height > 0.0f && nrun > 0) {
+        const float amp_scale = s.amplitude / 2.28f;
+        const float cell_m = (float)t.radius
+            / (2.0f * std::max(s.frequency, 0.01f) * std::exp2(fade + 1.0f));
+        const float res = s.dune_wavelength / std::max(cell_m, 1e-3f);
+        const float fadeD = glm::smoothstep(2.0f, 6.0f, res);
+        if (fadeD > 0.0f) {
+            const float theta = std::acos(glm::clamp(
+                glm::dot(p, s.dune_axis), -1.0f, 1.0f));
+            float cycles = theta * (float)t.radius
+                         / std::max(s.dune_wavelength, 1.0f);
+            const float wn = (nrun > 5) ? (0.6f * nz[4] + 0.4f * nz[5])
+                           : (nrun > 1) ? nz[1] : nz[0];
+            cycles += 0.8f * wn;
+            const float f = cycles - std::floor(cycles);
+            const float crestVar = (nrun > 6) ? (0.75f + 0.25f * nz[6]) : 1.0f;
+            const float prof = glm::smoothstep(0.0f, 0.72f, f)
+                             * (1.0f - glm::smoothstep(0.72f, 1.0f, f))
+                             * crestVar;
+            const float low = 1.0f - glm::smoothstep(0.22f, 0.50f, h);
+            const float patch = (nrun > 2)
+                ? glm::smoothstep(-0.35f, 0.15f, 0.55f * nz[1] + 0.45f * nz[2])
+                : 1.0f;
+            h += (s.dune_height / amp_scale) * prof * low * patch * fadeD;
         }
     }
     float relief = h * (s.amplitude / 2.28f);

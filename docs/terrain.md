@@ -212,6 +212,20 @@ surface. `shelf_height` [1..5000 m, 0 = off via absent block], `strength`
 [0..1]; requires a sea. Authored on Kerbin, Laythe and Shay with height 80 m,
 strength 1.0. Cost is one exp per height call.
 
+**Dune fields** (`surface.dunes`, dry worlds): an optional authored block adds
+wind-aligned asymmetric ridges on low ground. `wind_lon`/`wind_lat` define a
+body-fixed axis `W`; with `theta = acos(dot(p, W))`, crests are the circles of
+constant theta at `wavelength` [m] spacing along the meridian. The phase is
+warped by ±0.8 cycles of octaves 4–5 and the crest height modulated ×0.75..1.0
+by octave 6. One period of `f = fract(cycles)` is
+`smoothstep(0, 0.72, f) * (1 - smoothstep(0.72, 1, f))` — a gentle 72% rise and
+steep 28% lee. It is masked by low ground (`1 - smoothstep(0.22, 0.50, h)`)
+and a patch field `smoothstep(-0.35, 0.15, 0.55*nz[1] + 0.45*nz[2])`, with
+amplitude `height` [0.5..1000 m]. The blend fades out by
+`smoothstep(2, 6, wavelength / cell)` as with terraces, so coarse LOD patches
+stay smooth. Authored on Duna: height 40 m, wavelength 350 m, wind 100°, −25°.
+No new simplex calls (uses the existing `nz[4..6]`).
+
 **Sea clamp.** `OceanMode::Flat` clamps `relief < sea_level` up to `sea_level`
 inside `terrainHeightFade` — the clamp IS the sea, so physics, spawning and
 rendering agree by construction. `OceanMode::Mesh` keeps true relief everywhere
