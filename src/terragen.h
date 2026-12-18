@@ -1,8 +1,8 @@
 // terragen.h -- terrain generation as pure math (glm + STL only: no GL, no Bullet,
 // no game state), so tests can pin it. The game-side half is terrain.h.
 // Relief = amplitude/2.28 * (0.7*continents + 1.4*mask*belt*mountains
-//        + 0.18*hills) + optional surface.craters delta [m] on the UNIT SPHERE;
-// buildGridGeom() band-limits octaves shorter than ~2 cells.
+//        + 0.18*hills - surface.valleys carve) + optional craters [m] on the
+// UNIT SPHERE; buildGridGeom() band-limits octaves shorter than ~2 cells.
 
 #pragma once
 
@@ -650,6 +650,13 @@ struct Surface {
     /* Impact-crater catalogue ("surface.craters"); null = none. Built at load,
        read-only so terrainRelief stays a pure function. */
     std::shared_ptr<const CraterField> craters;
+    /* Analytic drainage ("surface.valleys"): carved depth as a fraction of the
+       relief scale, number of nested octave levels, noise scale and width in
+       noise units (smaller = narrower channels). */
+    float valley_depth = 0.0f;
+    int valley_levels = 4;
+    float valley_scale = 2.0f;
+    float valley_width = 0.25f;
     float detail_amplitude = 250.0f;
     /* [m] Radius around an authored site at which the FBM terms return to full
        size. Decouples "the world has shape" from "the shipped strips grade": on
@@ -1300,6 +1307,41 @@ inline float terrainRelief(const glm::vec3& p, const TerrainParams& t,
         const float hillsMask = 0.35f
             + 0.65f * glm::smoothstep(-0.1f, 0.45f, continents);
         h += 0.18f * hillsMask * hills;
+    }
+    /* Analytic drainage: independent simplex creases (1-|n|/w)^2 at
+       persistence-weighted levels form a converging channel network; it carves
+       the relief and is gated above sea level (docs/terrain.md section 3). */
+    if (s.valley_depth > 0.0f && nrun > 2) {
+        const int maxl = std::clamp(s.valley_levels, 1, kMaxTerrainOctaves);
+        const float scale = std::max(s.valley_scale, 0.05f);
+        const float log2scale = std::log2(scale);
+        const float vw = std::max(s.valley_width, 0.05f);
+        const glm::vec3 vq = qw * scale + glm::vec3(37.1f, 11.7f, 23.3f);
+        glm::vec3 vp = vq * 8.0f;
+        float vsum = 0.0f, amp = 1.0f;
+        for (int k = 0; k < maxl; k++, vp *= 2.0f, amp *= s.persistence) {
+            const float eff = (float)(k + 2) + log2scale;
+            const float w = glm::clamp(fade - eff, 0.0f, 1.0f);
+            if (!(w > 0.0f)) { break; }
+            const float n = glm::simplex(vp);
+            float r = glm::clamp(1.0f - std::fabs(n) / vw, 0.0f, 1.0f);
+            r *= r;
+            vsum += w * amp * r;
+        }
+        const float p = s.persistence;
+        const float vnorm = (std::fabs(1.0f - p) > 1e-4f)
+            ? (1.0f - std::pow(p, (float)maxl)) / (1.0f - p) : (float)maxl;
+        const float v = (vnorm > 0.0f) ? vsum / vnorm : 0.0f;
+        const float land = glm::smoothstep(-0.05f, 0.20f, continents);
+        float carve = s.valley_depth * land * v;
+        if (s.has_sea) {
+            const float amp_scale = s.amplitude / 2.28f;
+            const float relief_m = h * amp_scale;
+            const float room_m = std::max(0.0f, relief_m - (s.sea_level + 0.5f));
+            carve *= glm::smoothstep(0.0f, 80.0f, room_m);
+            carve = std::min(carve, room_m / amp_scale);
+        }
+        h -= carve;
     }
     float relief = h * (s.amplitude / 2.28f);
     if (s.craters) { relief += terrainCraterDelta(s, p, fade); }

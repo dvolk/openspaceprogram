@@ -316,6 +316,12 @@
       "seed": 1,
       "has_sea": true,
       "surface": {
+        "valleys": {
+          "depth": 0.20,
+          "levels": 4,
+          "scale": 2,
+          "width": 0.25
+        },
         "hub_camera": {},
         "amplitude": 5000,
         "persistence": 0.6,
@@ -592,6 +598,12 @@
       "seed": 0,
       "has_sea": true,
       "surface": {
+        "valleys": {
+          "depth": 0.20,
+          "levels": 4,
+          "scale": 2,
+          "width": 0.25
+        },
         "amplitude": 3000,
         "persistence": 0.55,
         "frequency": 1.1,
@@ -1036,6 +1048,12 @@
       "seed": 11,
       "has_sea": true,
       "surface": {
+        "valleys": {
+          "depth": 0.20,
+          "levels": 4,
+          "scale": 2,
+          "width": 0.25
+        },
         "amplitude": 5000,
         "octaves": 10,
         "persistence": 0.55,

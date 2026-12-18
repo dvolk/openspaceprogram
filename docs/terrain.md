@@ -165,6 +165,24 @@ roughly 8-12% crater-area coverage. The loader accepts whole `count` 1..200000,
 requires `min_radius`/`max_radius` with `max_radius <= 0.5 x body radius`, and
 refuses unknown keys like every other surface block.
 
+**Drainage proxy** (`surface.valleys`, procedural worlds): an optional authored
+block carves a converging valley network with no storage. `levels` independent
+simplex octaves at effective octave `2 + log2(scale) + k` (amplitude
+`persistence^k`) define channel creases `r = clamp(1 - |n|/width, 0, 1)^2`;
+the summed field `v = sum(w*fade * am * r) / sum(am)` is divided by the fixed
+amp geometric sum so `v` stays continuous as LOD fade changes. Carve is
+`depth * smoothstep(-0.05, 0.20, continents) * v` in relief units
+(denominator 2.28, so depth 0.20 tops out ~440 m on Kerbin). On a `has_sea`
+body the carve is multiplied by `smoothstep(0, 80 m, relief - (sea_level +
+0.5 m))` and clamped to that room, so valley floors taper to the coast and
+never dip under the sea surface (which would also expose the #1645 shell sag).
+The block takes `depth` [0..2], `levels` [1..8], `scale` [0.05..16], `width`
+[0.05..1]. No weight feedback between levels: with feedback higher octaves
+only wiggle the lowest crease and read as one broad swale, without it they
+form the branch/confluence network. Authored on the sea worlds (Kerbin,
+Laythe, Shay). Height cost at the Kerbin leaf: 2.87 vs 2.68 us/call
+(+4 simplex octaves).
+
 **Sea clamp.** `OceanMode::Flat` clamps `relief < sea_level` up to `sea_level`
 inside `terrainHeightFade` — the clamp IS the sea, so physics, spawning and
 rendering agree by construction. `OceanMode::Mesh` keeps true relief everywhere

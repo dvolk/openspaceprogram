@@ -217,11 +217,13 @@ static const char *const kSurfaceKeys[]
         "sea_glint", "sea_waves", "ocean", "bands",
         "band_count", "temperature", "temperature_src", "albedo", "albedo_src",
         "even_share", "even_share_src", "lag_tau", "lag_tau_src", "atmosphere",
-        "clouds", "rings", "hub_camera", "craters" };
+        "clouds", "rings", "hub_camera", "craters", "valleys" };
 static const char *const kHubCamKeys[] = { "pos", "fwd", "up", "fov" };
 static const char *const kCraterKeys[]
     = { "count", "min_radius", "max_radius", "size_power", "depth", "rim",
         "rim_width", "peak", "peak_radius" };
+static const char *const kValleyKeys[]
+    = { "depth", "levels", "scale", "width" };
 static const char *const kAtmoKeys[]
     = { "color", "thickness", "power", "intensity", "sea_level_pressure",
         "scale_height", "height", "air_follow", "composition", "layers", "wind",
@@ -262,6 +264,8 @@ static const KeyLevel kHubCamLevel{ "surface.hub_camera", kHubCamKeys,
                                     std::size(kHubCamKeys) };
 static const KeyLevel kCraterLevel{ "surface.craters", kCraterKeys,
                                     std::size(kCraterKeys) };
+static const KeyLevel kValleyLevel{ "surface.valleys", kValleyKeys,
+                                    std::size(kValleyKeys) };
 static const KeyLevel kInertialLevel{ "inertial", kInertialKeys,
                                       std::size(kInertialKeys) };
 static const KeyLevel kRotatingLevel{ "rotating", kRotatingKeys,
@@ -269,7 +273,7 @@ static const KeyLevel kRotatingLevel{ "rotating", kRotatingKeys,
 static const KeyLevel *const kAllLevels[] = {
     &kRootLevel, &kBeltLevel, &kBodyLevel, &kSurfaceLevel, &kAtmoLevel,
     &kGasLevel, &kLayerLevel, &kCloudLevel, &kRingLevel, &kHubCamLevel,
-    &kCraterLevel, &kInertialLevel, &kRotatingLevel,
+    &kCraterLevel, &kValleyLevel, &kInertialLevel, &kRotatingLevel,
 };
 
 /* Levenshtein, unrolled over a fixed row: these are short author-written words and the
@@ -2333,6 +2337,33 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                        body->name.c_str(), cp.count, cp.min_radius,
                        cp.max_radius, s.craters->levels.size(),
                        s.craters->max_depth, s.craters->max_lift);
+            }
+            if(sv.contains("valleys")) {
+                expectObjectBlock(sv["valleys"], body->name, "surface.valleys");
+                const nlohmann::json &vv = sv["valleys"];
+                expectKnownKeys(vv, kValleyLevel, body->name);
+                auto vnum = [&](const char *key, double dflt, double lo,
+                                double hi) {
+                    if(!vv.contains(key)) { return dflt; }
+                    const double v = vv[key].is_number() ? vv[key].get<double>()
+                                                         : std::numeric_limits<double>::quiet_NaN();
+                    if(!std::isfinite(v) || v < lo || v > hi) {
+                        char lb[32], hb[32];
+                        std::snprintf(lb, sizeof lb, "%g", lo);
+                        std::snprintf(hb, sizeof hb, "%g", hi);
+                        throw std::runtime_error("system: '" + body->name
+                            + "': surface.valleys \"" + key
+                            + "\" must be a finite number in [" + lb + ", " + hb + "]");
+                    }
+                    return v;
+                };
+                s.valley_depth = (float)vnum("depth", s.valley_depth, 0.0, 2.0);
+                s.valley_levels = (int)vnum("levels", s.valley_levels, 1.0, 8.0);
+                s.valley_scale = (float)vnum("scale", s.valley_scale, 0.05, 16.0);
+                s.valley_width = (float)vnum("width", s.valley_width, 0.05, 1.0);
+                printf("[terrain] %s: valleys depth %.3f levels %d scale %.2f width %.2f\n",
+                       body->name.c_str(), s.valley_depth, s.valley_levels,
+                       s.valley_scale, s.valley_width);
             }
             if(sv.contains("rings")) {
                 expectArrayBlock(sv["rings"], body->name, "surface.rings");
