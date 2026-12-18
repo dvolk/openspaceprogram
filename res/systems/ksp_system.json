@@ -724,6 +724,11 @@
       "seed": 7,
       "has_sea": false,
       "surface": {
+        "terrace": {
+          "step": 350,
+          "strength": 0.7,
+          "warp": 0.35
+        },
         "palette": [
           [
             0.0,

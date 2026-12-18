@@ -657,6 +657,11 @@ struct Surface {
     int valley_levels = 4;
     float valley_scale = 2.0f;
     float valley_width = 0.25f;
+    /* Warped soft terracing ("surface.terrace"): step height [m], blend strength
+       [0..1], phase warp [steps]; 0 = smooth. */
+    float terrace_step = 0.0f;
+    float terrace_strength = 0.7f;
+    float terrace_warp = 0.35f;
     float detail_amplitude = 250.0f;
     /* [m] Radius around an authored site at which the FBM terms return to full
        size. Decouples "the world has shape" from "the shipped strips grade": on
@@ -736,7 +741,8 @@ struct Surface {
                  + std::max(0.0f, detail_amplitude + micro_amplitude)
                  + (craters ? craters->max_lift : 0.0f);
         }
-        return amplitude + (craters ? craters->max_lift : 0.0f);
+        return amplitude + (craters ? craters->max_lift : 0.0f)
+             + 0.35f * std::max(0.0f, terrace_step);
     }
     /* [m ASL] Where the biome buckets sit, measured from a walk of this body's own
        ground (TerrainBody::BuildRootGeoms). 0 = never measured, which is all lowland. */
@@ -1342,6 +1348,31 @@ inline float terrainRelief(const glm::vec3& p, const TerrainParams& t,
             carve = std::min(carve, room_m / amp_scale);
         }
         h -= carve;
+    }
+    /* Cliffs/mesas: quantize the relief into warped benches with steep risers;
+       fade by step/cell so coarse LOD patches stay smooth and never alias. */
+    if (s.terrace_step > 0.0f && nrun > 0) {
+        const float amp_scale = s.amplitude / 2.28f;
+        const float step_h = s.terrace_step / amp_scale;
+        const float cell_m = (float)t.radius
+            / (2.0f * std::max(s.frequency, 0.01f) * std::exp2(fade + 1.0f));
+        const float res = s.terrace_step / std::max(cell_m, 1e-3f);
+        const float fadeT = glm::smoothstep(1.5f, 4.0f, res);
+        if (fadeT > 0.0f) {
+            const float warpN = (nrun > 1) ? (0.7f * nz[0] + 0.3f * nz[1]) : nz[0];
+            const float W = step_h * s.terrace_warp * warpN;
+            const float u = (h + W) / step_h;
+            const float fl = std::floor(u);
+            const float tprof = glm::smoothstep(0.40f, 0.60f, u - fl);
+            float ht = (fl + tprof) * step_h - W;
+            float mask = 1.0f;
+            if (s.has_sea) {
+                const float floor_h = (s.sea_level + 0.5f) / amp_scale;
+                mask = glm::smoothstep(0.0f, step_h, h - floor_h);
+                ht = std::max(ht, floor_h);
+            }
+            h = glm::mix(h, ht, s.terrace_strength * fadeT * mask);
+        }
     }
     float relief = h * (s.amplitude / 2.28f);
     if (s.craters) { relief += terrainCraterDelta(s, p, fade); }

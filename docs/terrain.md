@@ -183,6 +183,24 @@ form the branch/confluence network. Authored on the sea worlds (Kerbin,
 Laythe, Shay). Height cost at the Kerbin leaf: 2.87 vs 2.68 us/call
 (+4 simplex octaves).
 
+**Cliffs and mesas** (`surface.terrace`, procedural worlds): an optional
+authored block warps and quantizes the relief after the valley carve. Let
+`step_h = step [m] / (amplitude/2.28)`, `W = step_h * warp * (0.7*nz[0] +
+0.3*nz[1])`, `u = (h + W)/step_h`, `t = smoothstep(0.40, 0.60, fract(u))`;
+terraced `h' = (floor(u) + t)*step_h - W` blends in by `strength`. Warping the
+phase bends the benches along low-frequency noise so they are not contour
+rings. The blend fades to zero by the patch's own cell size: `res = step_m /
+cell_m` with `cell_m = radius / (2*frequency*2^(fade+1))`, full at `res >= 4`,
+zero at `res <= 1.5`, so coarse LOD patches stay smooth and never alias. On a
+`has_sea` body the terrace is masked to ground at least a step above the sea
+and its floor is clamped there. `authoredPeak()` adds `0.35*step` for the
+maximum lift. The block takes `step` (0..20000 m; 0 = off), `strength`
+(0..1), `warp` (0..2 steps). Authored on Duna with `step 350, strength 0.7,
+warp 0.35`. The terrain shader reads `terraceStep` as a uniform and, when
+nonzero, uses `period = max(6, terraceStep*0.12)` m for the cliff strata
+bands instead of the `max_height*0.0035` default, tying layers to bench
+height.
+
 **Sea clamp.** `OceanMode::Flat` clamps `relief < sea_level` up to `sea_level`
 inside `terrainHeightFade` — the clamp IS the sea, so physics, spawning and
 rendering agree by construction. `OceanMode::Mesh` keeps true relief everywhere
@@ -250,7 +268,8 @@ carry them (like the detail map and specular, they are screen-space effects).
   so gentle/pole-facing ground holds snow lower and steep sun-facing faces show
   rock.
 - *Rock hue + strata*: rock colour varies warm/cool with a 4.7-frequency noise,
-  and altitude bands (`period = max(6, max_height * 0.0035)` m, noise-warped,
+  and altitude bands (`period = max(6, max_height * 0.0035)` m, or
+  `max(6, terraceStep * 0.12)` when `surface.terrace` is authored; noise-warped,
   ±16% plus dark seams) fade out via `fwidth(alt)` once a pixel spans a few
   periods.
 - *Scree*: concave slope toes (`aux.z` 0.012..0.10, slope 0.02..0.08 fading by

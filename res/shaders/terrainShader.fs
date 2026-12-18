@@ -43,6 +43,7 @@ uniform vec4 colourParams2;  // palette_lat_alt, palette_lat_alt_polar, palette_
 uniform vec4 colourParams3;  // band_count, bands, flat_sea, has_sea
 uniform vec3 seaColour;
 uniform float seaShelfDepth; // [m] Flat-sea bathymetry fade; 0 = no shelf tint
+uniform float terraceStep;   // [m] authored terrace step; 0 = strata from max_height
 
 #include "common/daylight.glsl"
 #include "common/haze.glsl"
@@ -293,7 +294,9 @@ void main()
         rockCol *= mix(vec3(1.0), vec3(0.90, 0.97, 1.10), cool * 0.45);
         // Sedimentary strata: altitude bands warped a little, faded out once a
         // pixel covers more than a few periods.
-        float period = max(6.0, colourParams.x * 0.0035);
+        float period = terraceStep > 0.0
+            ? max(6.0, terraceStep * 0.12)
+            : max(6.0, colourParams.x * 0.0035);
         float warp = terrNoise(pdir * 5.5 + vec3(1.7, 4.3, 8.1));
         float band = sin(alt * (6.28318530718 / period) + warp * 3.0);
         float seam = smoothstep(0.55, 0.95, band);
