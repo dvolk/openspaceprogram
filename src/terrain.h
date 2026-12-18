@@ -541,6 +541,7 @@ struct TerrainBody {
             glm::vec3(SunlightDir(this, sun, renderFrame)));
         ocean->shader->setUniform_vec1(OceanU::Time, (float)time);
         ocean->shader->setUniform_vec3(OceanU::CamRel, glm::vec3(camera->GetPos() - center));
+        ocean->shader->setUniform_vec1(OceanU::OceanRadius, ocean_radius);
         ocean->shader->setUniform_vec3(OceanU::HazeColor, surface.atmosphere.color);
         ocean->shader->setUniform_vec4(OceanU::HazeParams, hazeParams(haze));
         assertSeaLook(surface);

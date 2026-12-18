@@ -6,12 +6,14 @@ in vec3 bodyPos0;
 
 out vec4 fragColor;
 
+uniform mat4 MVP;
 uniform vec3 cameraPos;
 uniform vec3 seaColor;
 uniform vec3 lightDirection;   // direction light travels (sun -> planet)
 uniform float time;
 uniform mat4 Normal;           // body-to-world (shared with VS)
 uniform vec3 camRel;           // camera relative to body centre (small numbers)
+uniform float oceanRadius;     // exact sea-shell radius [m] (#1645)
 uniform vec3 hazeColor;        // atmosphere.color -- the sky dome's tint
 uniform vec4 hazeParams;       // beta0 [1/m], 1/H [1/m], sea-level radius [m], on/off
 uniform vec2 seaParams;        // authored surface.sea_glint, surface.sea_waves (#1585)
@@ -25,14 +27,34 @@ uniform sampler2D cloudTex;
 
 void main()
 {
-    vec3 N = normalize(worldNormal0);
-    vec3 V = normalize(worldPos0 - cameraPos);   // camera -> surface
+    // Exact sea sphere per fragment: the rasterized shell is an inscribed
+    // 128-grid chord (sags ~45 m on Kerbin), so intersect the view ray with
+    // the true sphere and write that depth instead of the facet's (#1645).
+    mat3 bodyRot = mat3(Normal);
+    vec3 camLocal = transpose(bodyRot) * camRel;
+    vec3 rayDir = normalize(bodyPos0 - camLocal);
+    float b = dot(camLocal, rayDir);
+    float c = dot(camLocal, camLocal) - oceanRadius * oceanRadius;
+    float disc = b * b - c;
+    if (disc <= 0.0) discard;
+    float sq = sqrt(disc);
+    float tHit = -b - sq;
+    if (tHit <= 0.0) tHit = -b + sq;
+    if (tHit <= 0.0) discard;
+    vec3 pHit = camLocal + tHit * rayDir;
+    vec4 clip = MVP * vec4(pHit, 1.0);
+    if (clip.w <= 0.0) discard;
+    gl_FragDepth = clip.z / clip.w;
+
+    vec3 N = normalize(bodyRot * normalize(pHit));
+    vec3 hitWorld = (Normal * vec4(pHit, 1.0)).xyz;
+    vec3 V = normalize(hitWorld - cameraPos);    // camera -> surface
     vec3 sunDir = -lightDirection;               // towards the sun
 
     float cloudVis = 1.0;
     if (cloudParams.x > 0.0) {
-        vec3 sunB = normalize(transpose(mat3(Normal)) * sunDir);
-        float cover = cloudCoverAlongSun(bodyPos0, sunB, cloudParams.x,
+        vec3 sunB = normalize(transpose(bodyRot) * sunDir);
+        float cover = cloudCoverAlongSun(pHit, sunB, cloudParams.x,
                                          cloudParams.y, cloudTex);
         cloudVis = 1.0 - cloudParams.z * cover;
     }
@@ -40,7 +62,7 @@ void main()
     // Wave normals (common/water.glsl, shared with the flat-sea path #1585). The
     // field is unit rms, so 0.035 is this path's authored swell slope and the body's
     // sea_waves=1 asks for that same swell either way. The glint lobe stays per path.
-    vec3 wn = mat3(Normal) * waveNormal(bodyPos0, time, length(fwidth(bodyPos0)));
+    vec3 wn = bodyRot * waveNormal(pHit, time, length(fwidth(bodyPos0)));
     wn -= dot(wn, N) * N;
     N = normalize(N + wn * (0.035 * seaParams.y));
 
@@ -68,6 +90,6 @@ void main()
     // fully reflective at the horizon.
     float alpha = mix(0.82, 0.98, fresnel);
 
-    color = applyHaze(color, mat3(Normal) * bodyPos0, sunDir);
+    color = applyHaze(color, bodyRot * pHit, sunDir);
     fragColor = vec4(color, alpha);
 }
