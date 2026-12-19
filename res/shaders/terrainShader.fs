@@ -55,7 +55,9 @@ float sunShadow(float NoL) {
     if (shadowParams.x <= 0.0) return 1.0;
     vec4 sc = shadowVP * vec4(bodyPos0, 1.0);
     vec3 p = vec3(sc.xy / sc.w * 0.5 + 0.5, sc.z / sc.w);
-    if (any(lessThan(p.xy, vec2(0.0))) || any(greaterThan(p.xy, vec2(1.0)))) {
+    // Reject z too: past the far plane ref goes negative and empty cells (0)
+    // read as casters, shading the far ocean in a camera-following wedge.
+    if (any(lessThan(p, vec3(0.0))) || any(greaterThan(p, vec3(1.0)))) {
         return 1.0;
     }
     float bias = shadowParams.y * (1.0 + 2.0 * (1.0 - clamp(NoL, 0.0, 1.0)));

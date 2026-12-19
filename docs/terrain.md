@@ -379,6 +379,9 @@ from a body-fixed orthographic light camera centred under the viewer, half-exten
 near/far to match the scene's zero-to-one clip control and `GL_GEQUAL`). The
 fragment projects `bodyPos0` through the same body-frame `shadowVP` and compares
 `z + bias` against a 4-tap manual PCF lookup on the GL_NEAREST depth texture;
+lookups outside `[0, 1]` in x, y or z return lit, since past the far plane
+`z + bias` goes negative and the cleared 0 cells would read as casters (a
+camera-following shadow wedge across the far ocean on Earth);
 bias is `1.5 * texel / (2.1 * depth_half)` scaled by `1 + 2(1 - N.L)` — one
 texel left self-shadow speckle on coarse orbit LOD, four erased real shadows.
 Only bodies within 4 R of the camera build a map; everything else sets
