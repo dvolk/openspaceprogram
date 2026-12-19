@@ -14,6 +14,14 @@ uniform float time;
 uniform mat4 Normal;           // body-to-world (shared with VS)
 uniform vec3 camRel;           // camera relative to body centre (small numbers)
 uniform float oceanRadius;     // exact sea-shell radius [m] (#1645)
+uniform float camAlt;          // camera altitude above the sea sphere [m]
+uniform vec3 camRadial;        // body-space unit: centre -> camera
+uniform vec3 camFwd;           // camera basis in body space
+uniform vec3 camRight;
+uniform vec3 camUp;
+uniform vec2 tanHalf;          // tan(fov/2) * (aspect, 1)
+uniform vec2 viewport;         // drawing buffer size [px]
+uniform float zNear;
 uniform vec3 hazeColor;        // atmosphere.color -- the sky dome's tint
 uniform vec4 hazeParams;       // beta0 [1/m], 1/H [1/m], sea-level radius [m], on/off
 uniform vec2 seaParams;        // authored surface.sea_glint, surface.sea_waves (#1585)
@@ -27,24 +35,37 @@ uniform sampler2D cloudTex;
 
 void main()
 {
-    // Exact sea sphere per fragment: the rasterized shell is an inscribed
-    // 128-grid chord (sags ~45 m on Kerbin), so intersect the view ray with
-    // the true sphere and write that depth instead of the facet's (#1645).
+    // Exact sea sphere per fragment (#1645): the 128-grid chord sags ~45 m, so
+    // intersect the view ray with the true sphere and write that depth.
+    // Sub-camera frame + Vieta root + forward depth avoid body-scale cancellation.
     mat3 bodyRot = mat3(Normal);
     vec3 camLocal = transpose(bodyRot) * camRel;
-    vec3 rayDir = normalize(bodyPos0 - camLocal);
-    float b = dot(camLocal, rayDir);
-    float c = dot(camLocal, camLocal) - oceanRadius * oceanRadius;
+    // Per-sample ray: the depth test runs per MSAA sample but gl_FragDepth is
+    // per fragment; a pixel-centre ray let samples on a flat shelf disagree
+    // around the coast. Reading gl_SamplePosition requests per-sample shading.
+    vec2 samplePos = floor(gl_FragCoord.xy) + gl_SamplePosition.xy;
+    vec2 ndc = samplePos / viewport * 2.0 - 1.0;
+    vec3 rayDir = normalize(camFwd + camRight * (ndc.x * tanHalf.x)
+                                   + camUp * (ndc.y * tanHalf.y));
+    float R = oceanRadius;
+    float b = (R + camAlt) * dot(camRadial, rayDir);
+    float c = camAlt * (2.0 * R + camAlt);
     float disc = b * b - c;
-    if (disc <= 0.0) discard;
+    if (disc < 0.0) discard;
     float sq = sqrt(disc);
-    float tHit = -b - sq;
-    if (tHit <= 0.0) tHit = -b + sq;
+    float tHit;
+    if (camAlt > 0.0) {
+        float tFar = -b + sq;
+        if (tFar <= 0.0) discard;
+        tHit = c / tFar;
+    } else {
+        tHit = -b + sq;   // inside: the exit hit is the visible surface
+    }
     if (tHit <= 0.0) discard;
+    float fwd = tHit * dot(rayDir, camFwd);
+    if (fwd <= 0.0) discard;
+    gl_FragDepth = zNear / fwd;
     vec3 pHit = camLocal + tHit * rayDir;
-    vec4 clip = MVP * vec4(pHit, 1.0);
-    if (clip.w <= 0.0) discard;
-    gl_FragDepth = clip.z / clip.w;
 
     vec3 N = normalize(bodyRot * normalize(pHit));
     vec3 hitWorld = (Normal * vec4(pHit, 1.0)).xyz;

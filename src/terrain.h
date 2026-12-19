@@ -542,6 +542,30 @@ struct TerrainBody {
         ocean->shader->setUniform_vec1(OceanU::Time, (float)time);
         ocean->shader->setUniform_vec3(OceanU::CamRel, glm::vec3(camera->GetPos() - center));
         ocean->shader->setUniform_vec1(OceanU::OceanRadius, ocean_radius);
+        /* Sea-sphere ray solve in the sub-camera frame (double on the CPU):
+           body-scale float at 600 km loses ~0.1 m to cancellation (#1494). */
+        {
+            const glm::dmat3 toBody = glm::transpose(glm::dmat3(transform));
+            const glm::dvec3 camB = toBody * (camera->GetPos() - center);
+            const double camDist = glm::length(camB);
+            const glm::dvec3 radialB = (camDist > 0.0)
+                ? camB / camDist : glm::dvec3(0.0, 1.0, 0.0);
+            const double tanY = std::tan((double)camera->fov * 0.5);
+            ocean->shader->setUniform_vec1(OceanU::CamAlt,
+                (float)(camDist - (double)ocean_radius));
+            ocean->shader->setUniform_vec3(OceanU::CamRadial, glm::vec3(radialB));
+            ocean->shader->setUniform_vec3(OceanU::CamFwd,
+                glm::vec3(toBody * camera->GetForward()));
+            ocean->shader->setUniform_vec3(OceanU::CamRight,
+                glm::vec3(toBody * camera->right));
+            ocean->shader->setUniform_vec3(OceanU::CamUp,
+                glm::vec3(toBody * camera->up));
+            ocean->shader->setUniform_vec2(OceanU::TanHalf,
+                glm::vec2((float)(tanY * (double)camera->aspect), (float)tanY));
+            ocean->shader->setUniform_vec2(OceanU::Viewport,
+                glm::vec2((float)camera->viewport_w, (float)camera->viewport_h));
+            ocean->shader->setUniform_vec1(OceanU::ZNear, camera->zNear);
+        }
         ocean->shader->setUniform_vec3(OceanU::HazeColor, surface.atmosphere.color);
         ocean->shader->setUniform_vec4(OceanU::HazeParams, hazeParams(haze));
         assertSeaLook(surface);

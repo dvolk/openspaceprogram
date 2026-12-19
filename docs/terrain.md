@@ -573,8 +573,14 @@ the depth test. Drawn after opaque terrain, blended, depth-write OFF, face
 culling flipped when the camera is inside the shell. Because the 128-grid
 mesh is inscribed and sags below the true sphere, the fragment shader
 intersects the view ray with the exact `oceanRadius` sphere in body space,
-writes that hit's clip depth (`gl_FragDepth = clip.z/clip.w`, zero-to-one
-reverse-Z), and shades/waves from the exact hit point (#1645). The shader
+writes that hit's depth (`gl_FragDepth = zNear / fwd`, zero-to-one reverse-Z,
+the same value the projection would give), and shades/waves from the exact hit
+point (#1645). The ray is rebuilt per MSAA sample from `gl_SamplePosition`
+and the camera basis in body space, the quadratic solved in the sub-camera
+frame with the Vieta small root: body-scale float at 600 km loses ~0.1 m to
+cancellation, and a per-pixel `gl_FragDepth` mixed coast samples (per-sample
+depth test, per-fragment depth) into a green halo that moved with view
+(#1494). The shader
 (`oceanShader.fs`) does body-space sine wave normals from `common/water.glsl` — three
 bands (swell ~153-294 m, chop ~34-37 m, ripple ~4.6-5.5 m), each faded across its own
 `length(fwidth(bodyPos0))` window, i.e. metres of surface per pixel, opening at half its
@@ -583,7 +589,8 @@ wavelength where it would alias (#1590) — plus Fresnel, a tight sun glint, and
 
 Known problems (#1494): the shell disappears when the camera is near it. The
 facet sag that let shallow seabed poke through was fixed by the exact-sphere
-depth above (#1645). An analytic
+depth above (#1645); the view-dependent coast halo was fixed by the per-sample
+ray above. An analytic
 ray-sphere sea (plus land mask, depth bias, tests, generator changes) was built
 once and PARKED: the coastline degenerates to terrain error measured at the
 datum. The whole experiment lives in `stash@{0}` and is exported to
