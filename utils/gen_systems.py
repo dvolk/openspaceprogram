@@ -236,6 +236,83 @@ K = [
     ("Eeloo",  "planet", "Kerbol", None,        None,   1.115e21, 1.687,  210000,   None,    None,       19460,     122.5,    False, 16),
 ]
 
+# Terrain feature blocks (craters, valleys, terrace, shelf, dunes, volcanoes,
+# glacial) authored on top of SURFACES; kept separate so the surface table
+# stays about colour and air. Merged into each body's surface in ksp_body().
+TERRAIN_FEATURES = {
+    "Moho": {
+        "craters": {"count": 48000, "min_radius": 300, "max_radius": 12000,
+                    "depth": 0.16, "rim": 0.22, "peak": 0.5},
+        "volcanoes": {"count": 4, "radius": 8000, "height": 1000,
+                      "caldera": 0.16, "caldera_depth": 0.4, "shape": 1.8},
+    },
+    "Gilly": {
+        "craters": {"count": 24000, "min_radius": 25, "max_radius": 1100,
+                    "depth": 0.2, "rim": 0.24, "peak": 0.4, "rim_width": 0.6},
+    },
+    "Kerbin": {
+        "valleys": {"depth": 0.2, "levels": 4, "scale": 2, "width": 0.25},
+        "shelf": {"height": 80, "strength": 1.0},
+        "glacial": {"depth": 0.16, "levels": 2, "scale": 1.2, "width": 0.35,
+                    "snowline": 1900},
+    },
+    "Mun": {
+        "craters": {"count": 60000, "min_radius": 250, "max_radius": 14000,
+                    "depth": 0.18, "rim": 0.22, "peak": 0.55},
+    },
+    "Minmus": {
+        "craters": {"count": 5000, "min_radius": 180, "max_radius": 5000,
+                    "depth": 0.14, "rim": 0.18, "peak": 0.4, "rim_width": 0.7},
+    },
+    "Shay": {
+        "valleys": {"depth": 0.2, "levels": 4, "scale": 2, "width": 0.25},
+        "shelf": {"height": 80, "strength": 1.0},
+    },
+    "Duna": {
+        "terrace": {"step": 350, "strength": 0.7, "warp": 0.35},
+        "dunes": {"height": 40, "wavelength": 350, "wind_lon": 100,
+                  "wind_lat": -25},
+        "volcanoes": {"count": 5, "radius": 18000, "height": 3500,
+                      "caldera": 0.14, "caldera_depth": 0.4, "shape": 2.0},
+    },
+    "Ike": {
+        "craters": {"count": 30000, "min_radius": 200, "max_radius": 8000,
+                    "depth": 0.17},
+    },
+    "Dres": {
+        "craters": {"count": 32000, "min_radius": 200, "max_radius": 9000,
+                    "depth": 0.17},
+    },
+    "Laythe": {
+        "valleys": {"depth": 0.2, "levels": 4, "scale": 2, "width": 0.25},
+        "shelf": {"height": 80, "strength": 1.0},
+    },
+    "Vall": {
+        "craters": {"count": 60000, "min_radius": 300, "max_radius": 14000,
+                    "depth": 0.16},
+        "glacial": {"depth": 0.18, "levels": 2, "scale": 1.0, "width": 0.4,
+                    "snowline": 600},
+    },
+    "Tylo": {
+        "craters": {"count": 120000, "min_radius": 400, "max_radius": 22000,
+                    "depth": 0.15},
+    },
+    "Bop": {
+        "craters": {"count": 34000, "min_radius": 90, "max_radius": 4000,
+                    "depth": 0.22},
+    },
+    "Pol": {
+        "craters": {"count": 27000, "min_radius": 70, "max_radius": 3000,
+                    "depth": 0.22},
+    },
+    "Eeloo": {
+        "craters": {"count": 47000, "min_radius": 250, "max_radius": 12000,
+                    "depth": 0.16},
+        "glacial": {"depth": 0.22, "levels": 2, "scale": 1.0, "width": 0.4,
+                    "snowline": 1100},
+    },
+}
+
 # Optional "surface" block: palette (elevation 0..1 -> color), sea_*/,
 # ocean ("mesh" | "flat", default "mesh"), amplitude, bands/* for gas giants.
 SURFACES = {
@@ -484,6 +561,8 @@ def ksp_body(name, typ, orbits, sma, ecc, mass, g_wiki, radius, inc_deg, orb_s, 
         # #690: honour the unit marker if a surface table carries one, against the datum
         # radius this body's altitudes will be measured from.
         b["surface"] = resolve_layer_heights(SURFACES[name], radius)
+        if name in TERRAIN_FEATURES:
+            b["surface"].update(TERRAIN_FEATURES[name])
         # #739: the datum anchor the FILE states is a pressure; the densities authored
         # in SURFACES below are sheet/wiki rows and are converted here. Weigh them in the
         # g the LOADER will use -- G*mass/radius^2 (#708) -- not the wiki column, which

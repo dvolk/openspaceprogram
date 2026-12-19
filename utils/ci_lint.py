@@ -35,7 +35,7 @@ res/shaders/skyboxShader.vs and tabs in utils/debian/rules, neither of which a l
 have looked at. A tab is SYNTAX in exactly three tracked files, named by full path.
 
 Baselines as this gate was written: hygiene clean; 0 CRLF; 0 secret hits; biggest tracked
-file outside middleware 7.0 MB (res/heightmaps/earth/earth_hm.i16) against a 20 MB cap;
+file outside middleware 27.8 MB (res/heightmaps/earth/earth_hm.i16) against a 40 MB cap;
 every tracked res/**/*.json parses strictly (no NaN/Infinity -- see below).
 
 A file that is not UTF-8 text is a HOLE, not a skip, so it is reported rather than
@@ -106,11 +106,10 @@ HYGIENE_SKIP = ("middleware/", "reports/", "utils/rss/", "e2e/fixtures/", "stagi
 # anyone ever adds.
 TAB_OK = {"Makefile", ".gitmodules", "utils/debian/rules"}
 
-# 20 MB is ~3x the largest file we ship today, so it catches "I committed a video / a
-# build artefact / a 300 MB mesh export" -- the kind of thing that quietly doubles what
-# every clone costs. An over-cap file is reported and NOT read: slurping the thing we just
-# called too big is how a 2 GB mistake turns into an OOM instead of one clean line.
-MAX_BYTES = 20 * 1024 * 1024
+# 40 MB gives the 27.8 MB 5400x2700 Earth heightmap headroom while still catching a
+# video / build artefact / 300 MB mesh export. An over-cap file is reported and NOT
+# read: slurping the thing we called too big is how a 2 GB mistake turns into an OOM.
+MAX_BYTES = 40 * 1024 * 1024
 
 # Five shapes, each checked against the real lines in this repo, because every rule that
 # cries wolf on ordinary code gets muted:

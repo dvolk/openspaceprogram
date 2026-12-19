@@ -24,7 +24,7 @@ analyzer, the corpus baseline, and a symptom-to-code-path rubric.
 | Collision | `src/physics.cpp` (`AddTerrainCollision`) | `btBvhTriangleMeshShape`, static, leaf patches only. |
 | Shaders | `res/shaders/{terrain,terrainShadow,ocean,cloud,atmosphere,ring}Shader.*` | GLSL 450. |
 | Body data | `res/systems/*.json` | `solar_system.json`, `ksp_system.json`, playgrounds. |
-| Earth heightmap | `res/heightmaps/earth/earth_hm.i16` | 2700x1350, baked by `utils/heightmaps/gen_earth_hm.py` (NASA BMNG / GEBCO 2008; HM16 container). |
+| Earth heightmap | `res/heightmaps/earth/earth_hm.i16` | 5400x2700, baked by `utils/heightmaps/gen_earth_hm.py` from the native GEBCO 5400x2700 source (NASA BMNG / GEBCO 2008; HM16 container). |
 | Surface map bake | `src/surfmap.h`, `src/surfmap.cpp` | The Surface Map window queries the same `terrainHeight()`. |
 | Lon/lat convention | `src/equirect.h` | Shared by heightmap sampling, cloud bake, surfmap. |
 | Unit tests | `tests/test_terrain.cpp`, `tests/test_surfmap.cpp` | Relief literals, fade math, bake layout. |
@@ -124,9 +124,22 @@ Both go through `terrainRelief`, which has three shapes:
    15 (the leaf fade on Kerbin is ~16; a mapped body authors 9 because its
    residual is macro-only).
 2. **Heightmap body** (Earth): authored metres from the HM16 file (int16,
-   metres vs sea level, bilinear, lon wraps / lat clamps, `seed_rot` NOT
-   applied) plus a fine FBM residual over octaves `[2, octaves)` scaled by
-   `detail_amplitude`. No mountain fold. A named heightmap that fails to load
+   metres vs sea level, Catmull-Rom bicubic, lon wraps / lat clamps,
+   `seed_rot` NOT applied). Bicubic sampling keeps the texel grid's derivative
+   continuous so coarse cells do not light as facets. Two residual bands sit on
+   top: `detail_amplitude` over octaves `[2, octaves)` and `micro_amplitude`
+   over octaves `[octaves, octaves + micro_octaves)`; both are scaled by
+   `terrainRoughScale` (map roughness vs `relief_rough_ref`, floored/capped by
+   `relief_rough_floor`/`relief_rough_cap`), capped by the map's headroom above
+   the datum (`terrainBandHead`, so Flat sea cannot be bathtubbed), and masked
+   around authored sites. `detail_ridged` [0..1] blends the residual from plain
+   fBm toward a zero-mean ridged multifractal, weight
+   `smoothstep(0.6*ref, 2.0*ref, rough) * detail_ridged`, so steep rough
+   ground gets sharp crests while smooth lowland stays plain. No mountain fold.
+   Inside an authored site's core the map height itself is blended to the map
+   height at the site direction (ramping out to `relief_site_margin`) so the
+   coarse cell cannot tilt a runway; `relief_site_floor` still raises a core
+   that reads at or under the datum. A named heightmap that fails to load
    THROWS — no silent fallback to noise.
 3. **Banded giant** (`surface.bands`): smooth sphere at `radius`, colour only.
 

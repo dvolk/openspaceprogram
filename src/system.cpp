@@ -207,7 +207,7 @@ static const char *const kBodyKeys[]
         "has_sea", "orbits", "surface", "inertial", "rotating" };
 static const char *const kSurfaceKeys[]
     = { "amplitude", "octaves", "persistence", "frequency", "detail_amplitude",
-        "micro_amplitude", "micro_octaves", "micro_persistence",
+        "detail_ridged", "micro_amplitude", "micro_octaves", "micro_persistence",
         "relief_site_margin", "relief_site_floor",
         "relief_rough_ref",
         "relief_rough_floor", "relief_rough_cap",
@@ -1317,6 +1317,21 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                        " (--terrain-residual)\n", body->name.c_str(),
                        s.detail_amplitude);
             }
+            s.detail_ridged = (float)numLeaf(sv, "detail_ridged", body->name,
+                                             "surface", s.detail_ridged);
+            if(s.detail_ridged < 0.0f || s.detail_ridged > 1.0f) {
+                throw std::runtime_error("system: '" + body->name
+                                         + "': \"surface.detail_ridged\" must be in [0, 1]");
+            }
+            if(s.detail_ridged > 0.0f && !s.heightmap) {
+                throw std::runtime_error("system: '" + body->name
+                                         + "': \"surface.detail_ridged\" needs a"
+                                           " \"heightmap\"");
+            }
+            if(s.detail_ridged > 0.0f) {
+                printf("[terrain] %s: residual ridged share %.2f\n",
+                       body->name.c_str(), s.detail_ridged);
+            }
             s.micro_amplitude = (float)numLeaf(sv, "micro_amplitude", body->name,
                                                "surface", s.micro_amplitude);
             s.relief_site_margin = (float)numLeaf(sv, "relief_site_margin",
@@ -1364,7 +1379,14 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                                                     + kSiteCoreApronM,
                                                 kSiteCoreMarginFrac
                                                     * s.relief_site_margin);
-                    s.relief_sites.push_back(ReliefSite{glm::vec3(wb.dir()), core});
+                    ReliefSite rs;
+                    rs.dir = glm::vec3(wb.dir());
+                    rs.core = core;
+                    if(s.heightmap) {
+                        rs.map_h = s.heightmap->sample(rs.dir);
+                        rs.map_flat = true;
+                    }
+                    s.relief_sites.push_back(rs);
                 }
                 if(s.relief_sites.empty()) {
                     printf("[terrain] %s: relief_site_margin set but the body has no"
@@ -1372,7 +1394,7 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                            " (#1579)\n", body->name.c_str());
                 }
             }
-            /* A 14.8 km cell can read AT the datum where a real airfield stands, and
+            /* A map cell can read AT the datum where a real airfield stands, and
                the band ceiling (#1602) would then leave four runways in the sea. Read
                after the sites: the floor rides their cores, not the map's luck. */
             s.relief_site_floor = (float)numLeaf(sv, "relief_site_floor", body->name,

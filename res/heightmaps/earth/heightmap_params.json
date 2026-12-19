@@ -5,10 +5,10 @@
   ],
   "elev_scale_m_per_count": 25.098039215686274,
   "bath_scale_m_per_count": 31.372549019607842,
-  "layout": "game equirect: lon 0 left, north up (src/surfmap.h)",
-  "width": 2700,
-  "height": 1350,
+  "layout": "game equirect: lon 0 left, north up (src/equirect.h)",
+  "width": 5400,
+  "height": 2700,
   "format": "HM16 int16 metres vs sea level",
   "min_m": -8000.0,
-  "max_m": 6280.7841796875
+  "max_m": 6324.7060546875
 }

@@ -1084,7 +1084,7 @@ int main() {
     }
     // 11i. An authored place stands above the sea where a coarse cell cannot say so:
     //      the datum ceiling (#1602) took heathrow, schiphol, jfk and changi under
-    //      water, because their 14.8 km texels read exactly AT the datum.
+    //      water, because their map texels read exactly AT the datum.
     {
         TerrainParams t = kerbin();
         t.radius = 6000.0e3f;
@@ -1338,12 +1338,12 @@ int main() {
               "heightmap: sample range covers the authored min/max");
         // Directions via equirect.h: lon 0 = +X, lon 90 = -Z, north = +Y.
         // Columns sit at lon 0/90/180/270 (u = 0..3); rows at lat +90/0/-90.
-        // Poles have no unique longitude, so pin off-pole cells where
-        // bilinear is exact (lat 45 mixes the north and equator rows).
+        // Poles have no unique longitude, so pin off-pole cells; Catmull-Rom
+        // at lat 45 reads 27.5 / 72.5 with the clamped far tap.
         auto dir_at = [](float lon_deg, float lat_deg) {
             return equirectDir(glm::radians(lon_deg), glm::radians(lat_deg));
         };
-        check(std::fabs(hm->sample(dir_at(0, 45)) - 30.0f) < 0.5f,
+        check(std::fabs(hm->sample(dir_at(0, 45)) - 27.5f) < 0.5f,
               "heightmap: lon 0 lat 45 mixes north/equator (10,50)");
         check(std::fabs(hm->sample(dir_at(0, 0)) - 50.0f) < 0.5f,
               "heightmap: lon 0 equator = column 0");
@@ -1353,7 +1353,7 @@ int main() {
               "heightmap: lon 180 equator = column 2");
         check(std::fabs(hm->sample(dir_at(270, 0)) - 80.0f) < 0.5f,
               "heightmap: lon 270 equator = column 3");
-        check(std::fabs(hm->sample(dir_at(0, -45)) - 70.0f) < 0.5f,
+        check(std::fabs(hm->sample(dir_at(0, -45)) - 72.5f) < 0.5f,
               "heightmap: lon 0 lat -45 mixes equator/south (50,90)");
         // Continuity across the prime-meridian column wrap (lon near 360).
         const float a = hm->sample(dir_at(359.0f, 0.0f));

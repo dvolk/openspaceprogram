@@ -204,6 +204,15 @@ struct RingParams {
     float opacity = 0.8f;  // 0..1 band transparency
 };
 
+// Catmull-Rom cubic weights for taps at -1, 0, 1, 2 and fractional t in [0,1].
+inline void terrainCubicWeights(float t, float w[4]) {
+    const float t2 = t * t, t3 = t2 * t;
+    w[0] = 0.5f * (-t + 2.0f * t2 - t3);
+    w[1] = 0.5f * (2.0f - 5.0f * t2 + 3.0f * t3);
+    w[2] = 0.5f * (t + 4.0f * t2 - 3.0f * t3);
+    w[3] = 0.5f * (-t2 + t3);
+}
+
 /* Authored equirectangular elevation (metres vs sea level), shared across
    TerrainParams snapshots and worker threads (ptr copied by value, samples
    immutable). Absent = procedural FBM. */
@@ -230,23 +239,32 @@ struct Heightmap {
     float roughPercentile(bool land, double q) const;
     float sampleRough(const glm::vec3 &p) const;
 
-    // Bilinear sample at a unit direction in the body's ROTATING frame.
-    // Longitude wraps, latitude clamps at the poles. Does NOT apply seed_rot.
+    /* Catmull-Rom sample at a unit direction in the body's ROTATING frame.
+       Longitude wraps, latitude clamps at the poles. Bicubic rather than
+       bilinear so texel-grid creases do not light as facets. No seed_rot. */
     float sample(const glm::vec3 &p) const {
         assert(w >= 2 && h >= 2 && (int)m.size() == w * h);
         if(w < 2 || h < 2) { return 0.0f; }
         float u, v;
         if(!pixelUV(p, u, v)) { return 0.0f; }
         const int i0 = ((int)u % w + w) % w;
-        const int j0 = std::min((int)v, h - 2);
-        const float fu = u - std::floor(u);
-        const float fv = v - (float)j0;
-        const int i1 = (i0 + 1) % w;
-        const float a = (float)m[(size_t)j0 * w + i0] * (1.0f - fu)
-                      + (float)m[(size_t)j0 * w + i1] * fu;
-        const float b = (float)m[(size_t)(j0 + 1) * w + i0] * (1.0f - fu)
-                      + (float)m[(size_t)(j0 + 1) * w + i1] * fu;
-        return a * (1.0f - fv) + b * fv;
+        const int j0 = std::min((int)std::floor(v), h - 2);
+        float wu[4], wv[4];
+        terrainCubicWeights(u - std::floor(u), wu);
+        terrainCubicWeights(v - (float)j0, wv);
+        int iw[4], jw[4];
+        for(int k = 0; k < 4; k++) {
+            iw[k] = ((i0 + k - 1) % w + w) % w;
+            jw[k] = std::clamp(j0 + k - 1, 0, h - 1);
+        }
+        float acc = 0.0f;
+        for(int b = 0; b < 4; b++) {
+            const size_t row = (size_t)jw[b] * w;
+            float rsum = 0.0f;
+            for(int a = 0; a < 4; a++) { rsum += (float)m[row + iw[a]] * wu[a]; }
+            acc += rsum * wv[b];
+        }
+        return acc;
     }
 
     /* Pixel coordinates of a unit direction, in the map's own convention. Shared
@@ -343,22 +361,31 @@ inline float Heightmap::roughPercentile(bool land, double q) const {
     return 0.0f;
 }
 
-// Bilinear over the roughness field, same pixel math as the height sample.
+// Catmull-Rom over the roughness field, same pixel math as the height sample.
 inline float Heightmap::sampleRough(const glm::vec3 &p) const {
     if(rough_.empty() || w < 2 || h < 2) { return 0.0f; }
     float u, v;
     if(!pixelUV(p, u, v)) { return 0.0f; }
     const int i0 = ((int)u % w + w) % w;
-    const int j0 = std::min((int)v, h - 2);
-    const float fu = u - std::floor(u);
-    const float fv = v - (float)j0;
-    const int i1 = (i0 + 1) % w;
-    const size_t r0 = (size_t)j0 * w;
-    const float a = (float)rough_[r0 + i0] * (1.0f - fu)
-                  + (float)rough_[r0 + i1] * fu;
-    const float b = (float)rough_[r0 + w + i0] * (1.0f - fu)
-                  + (float)rough_[r0 + w + i1] * fu;
-    return a * (1.0f - fv) + b * fv;
+    const int j0 = std::min((int)std::floor(v), h - 2);
+    float wu[4], wv[4];
+    terrainCubicWeights(u - std::floor(u), wu);
+    terrainCubicWeights(v - (float)j0, wv);
+    int iw[4], jw[4];
+    for(int k = 0; k < 4; k++) {
+        iw[k] = ((i0 + k - 1) % w + w) % w;
+        jw[k] = std::clamp(j0 + k - 1, 0, h - 1);
+    }
+    float acc = 0.0f;
+    for(int b = 0; b < 4; b++) {
+        const size_t row = (size_t)jw[b] * w;
+        float rsum = 0.0f;
+        for(int a = 0; a < 4; a++) {
+            rsum += (float)rough_[row + iw[a]] * wu[a];
+        }
+        acc += rsum * wv[b];
+    }
+    return std::max(0.0f, acc);
 }
 
 // Throws on a bad file: a named heightmap is data, no silent fallback to noise.
@@ -467,6 +494,8 @@ inline void airProfileOffsetRange_K(const std::vector<AtmoLayer> &L, double top_
 struct ReliefSite {
     glm::vec3 dir;   // unit direction, rotating frame
     float core;      // [m] ground held flat to here
+    float map_h = 0.0f;     // [m] map height at dir; blended across the ramp
+    bool map_flat = false;  // true when map_h is valid (a mapped body)
 };
 
 /* How the loader sizes a core: an apron past the deck's own half-length, then a
@@ -740,11 +769,14 @@ struct Surface {
     float glacial_width = 0.30f;
     float glacial_snowline = 1200.0f;
     float detail_amplitude = 250.0f;
+    /* Share [0,1] of the heightmap residual built from ridged multifractal
+       noise (sharp crests on rough terrain) instead of plain fBm; 0 = off. */
+    float detail_ridged = 0.0f;
     /* [m] Radius around an authored site at which the FBM terms return to full
        size. Decouples "the world has shape" from "the shipped strips grade": on
        Earth the sites ARE the lowlands, so height above the datum cannot (#1579). */
     float relief_site_margin = 0.0f;
-    /* [m ASL] Floor the ground holds inside an authored site's core: a 14.8 km cell can
+    /* [m ASL] Floor the ground holds inside an authored site's core: a map cell can
        be AT the datum where an airfield stands, and the datum ceiling (#1602) would
        then leave the runway in the sea. 0 = the map decides alone. */
     float relief_site_floor = 0.0f;
@@ -757,8 +789,8 @@ struct Surface {
     float relief_rough_ref = 0.0f;
     float relief_rough_floor = 0.0f;   // [0,1] band share kept where the map is flat
     float relief_rough_cap = 1.0f;     // [>=floor] band share where the map is rough
-    /* [m] Relief at octaves ABOVE surface.octaves, for a mapped body: a 2700x1350
-       map is 15 km texels interpolated, so it carries nothing between that and the
+    /* [m] Relief at octaves ABOVE surface.octaves, for a mapped body: a 5400x2700
+       map is 7.4 km texels interpolated, so it carries nothing between that and the
        float quantum (#1279) while its mesh could draw far finer. 0 = no change. */
     float micro_amplitude = 0.0f;
     int micro_octaves = 6;          // count above surface.octaves
@@ -1233,6 +1265,54 @@ inline float terrainRoughScale(float rough, const Surface &s) {
                       s.relief_rough_cap);
 }
 
+/* How much of the residual is ridged at this map roughness: none on flat land,
+   full `detail_ridged` on massifs (roughness 0.6..2.0 x relief_rough_ref). */
+inline float terrainRidgeWeight(const Surface &s, float rough) {
+    if(s.detail_ridged <= 0.0f) { return 0.0f; }
+    if(s.relief_rough_ref <= 0.0f) { return s.detail_ridged; }
+    return s.detail_ridged * glm::smoothstep(0.6f * s.relief_rough_ref,
+                                             2.0f * s.relief_rough_ref, rough);
+}
+
+/* Ridged multifractal normalised to the same zero-mean [-1,1]-ish scale as
+   plain simplex fBm (measured mean 0.46, std 0.19 vs std 0.22). */
+inline float terrainRidgeSignal(float ridged) {
+    return (ridged - 0.46f) * 1.14f;
+}
+
+struct TerrainDetailOctaves {
+    float plain = 0.0f;
+    float ridged = 0.46f;
+};
+
+/* One simplex pass over [first,last) giving both the plain fBm and the ridged
+   multifractal (weight feedback feeds high octaves to crests). */
+inline TerrainDetailOctaves terrainDetailOctaves(const glm::vec3 &q, int first,
+                                                 int last, float persistence,
+                                                 float fade) {
+    TerrainDetailOctaves out;
+    float psum = 0.0f, pnorm = 0.0f;
+    float rsum = 0.0f, rnorm = 0.0f, weight = 1.0f, amp = 1.0f;
+    glm::vec3 p = q * 2.0f;
+    for(int i = 0; i < last; i++, p *= 2.0f, amp *= persistence) {
+        if(i < first) { continue; }
+        const float w = glm::clamp(fade - (float)i, 0.0f, 1.0f);
+        if(!(w > 0.0f)) { break; }
+        const float n = glm::simplex(p);
+        psum += amp * w * n;
+        pnorm += amp;
+        float r = glm::clamp(1.0f - std::fabs(n), 0.0f, 1.0f);
+        r *= r;
+        const float fw = amp * w;
+        rsum += fw * r * weight;
+        rnorm += fw;
+        weight = glm::clamp(r * 2.0f, 0.0f, 1.0f);
+    }
+    out.plain = (pnorm > 0.0f) ? psum / pnorm : 0.0f;
+    out.ridged = (rnorm > 0.0f) ? rsum / rnorm : 0.46f;
+    return out;
+}
+
 // [m] How far the MAP alone lets ground stand above the datum. One expression on
 // purpose (#1610): both near-field terms spend this budget, and a second copy of it
 // is a law that updates in one place and drifts in the other.
@@ -1258,11 +1338,13 @@ inline float terrainBandHead(const Surface &s, float map_h) {
 // [0,1] How much FBM relief stands at p given the authored sites: the minimum over
 // them, so ground between two sites gets the quieter of the two ramps. See
 // ReliefSite above for the core and the chord-not-acos choice.
-inline float terrainSiteMask(const glm::vec3& p, const Surface &s, double radius) {
+inline float terrainSiteMask(const glm::vec3& p, const Surface &s, double radius,
+                             float *flat_map_h = nullptr) {
     if(s.relief_site_margin <= 0.0f || s.relief_sites.empty()) { return 1.0f; }
     const float rr = (float)radius;
     const float outer = s.relief_site_margin / rr;
     float m = 1.0f;
+    const ReliefSite *best = nullptr;
     for (const ReliefSite &q : s.relief_sites) {
         const glm::vec3 d = p - q.dir;
         const float chord2 = glm::dot(d, d);
@@ -1271,12 +1353,15 @@ inline float terrainSiteMask(const glm::vec3& p, const Surface &s, double radius
         // The loader clamps core to kSiteCoreMarginFrac x margin, so this is a
         // guard for that invariant, not a path; per-site zero, not global.
         assert(core <= outer);
-        if (core >= outer) { m = 0.0f; break; }
+        if (core >= outer) { m = 0.0f; best = &q; break; }
         const float u = std::clamp((std::sqrt(chord2) - core) / (outer - core),
                                    0.0f, 1.0f);
         const float sm = u * u * (3.0f - 2.0f * u);
-        if (sm < m) { m = sm; }
+        if (sm < m) { m = sm; best = &q; }
         if (m <= 0.0f) { break; }
+    }
+    if(flat_map_h && best && best->map_flat) {
+        *flat_map_h = glm::mix(best->map_h, *flat_map_h, m);
     }
     return m;
 }
@@ -1293,13 +1378,22 @@ inline float terrainRelief(const glm::vec3& p, const TerrainParams& t,
     const int octaves = std::min(s.octaves, kMaxTerrainOctaves);
 
     if (s.heightmap) {
-        const float map_h = s.heightmap->sample(p);
+        float map_h = s.heightmap->sample(p);
+        const float siteMask = terrainSiteMask(p, s, t.radius, &map_h);
         float h = map_h;
         float head = terrainBandHead(s, map_h);
+        const float rough = s.heightmap->hasRoughness()
+            ? s.heightmap->sampleRough(p) : 0.0f;
+        const float roughScale = terrainRoughScale(rough, s);
+        const float ridgeW = terrainRidgeWeight(s, rough);
         if (s.detail_amplitude > 0.0f && octaves > 2) {
-            const float damp = std::min(s.detail_amplitude, head);
-            head -= damp;
-            h += terrainFbmOctaves(q, 2, octaves, s.persistence, fade) * damp;
+            const float damp = std::min(s.detail_amplitude, head)
+                             * roughScale * siteMask;
+            head = std::max(0.0f, head - damp);
+            const TerrainDetailOctaves d = terrainDetailOctaves(
+                q, 2, octaves, s.persistence, fade);
+            const float sig = glm::mix(d.plain, terrainRidgeSignal(d.ridged), ridgeW);
+            h += sig * damp;
         }
         /* The band the map's texels cannot carry (#1566). The datum gate IS the
            shared headroom cap above: at map_h <= sea_level the head is 0, so the
@@ -1309,23 +1403,23 @@ inline float terrainRelief(const glm::vec3& p, const TerrainParams& t,
             if(amp > 0.0f) {   // ~70% of a wide Earth slice sits AT the datum
                 /* One constant over a world that runs 0..2700 m of 30 km roughness is
                    #1580: 250 m is a dune field on a plain and invisible on a massif. */
-                if(s.heightmap->hasRoughness()) {
-                    amp *= terrainRoughScale(s.heightmap->sampleRough(p), s);
-                }
-                amp *= terrainSiteMask(p, s, t.radius);
+                amp *= roughScale * siteMask;
                 if(amp > 0.0f) {
-                    h += terrainFbmOctaves(q, octaves,
-                                           octaves + std::min(s.micro_octaves,
-                                                              kMaxTerrainOctaves - octaves),
-                                           s.micro_persistence, fade) * amp;
+                    const TerrainDetailOctaves m = terrainDetailOctaves(
+                        q, octaves,
+                        octaves + std::min(s.micro_octaves,
+                                            kMaxTerrainOctaves - octaves),
+                        s.micro_persistence, fade);
+                    const float sig = glm::mix(m.plain, terrainRidgeSignal(m.ridged), ridgeW);
+                    h += sig * amp;
                 }
             }
         }
-        /* An authored place stands above the sea even where a 14.8 km cell cannot say
-           so. Ramped by the same core mask that keeps the band off runways, so the
+        /* An authored place stands above the sea even where a map cell cannot say
+           so. Ramped by the same core mask that keeps the bands off runways, so the
            pad is flat under the runway and blends out over the apron. */
         if (s.relief_site_floor > 0.0f && !s.relief_sites.empty()) {
-            const float inside = 1.0f - terrainSiteMask(p, s, t.radius);
+            const float inside = 1.0f - siteMask;
             if (inside > 0.0f) {
                 h = std::max(h, s.sea_level + s.relief_site_floor * inside);
             }

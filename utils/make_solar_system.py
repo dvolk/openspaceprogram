@@ -2123,7 +2123,10 @@ def build_base(verbose_air=False):
           # Fine noise is residual only.
           'heightmap': 'res/heightmaps/earth/earth_hm.i16',
           'detail_amplitude': 250,
-          # The band the map's 14.8 km texels cannot carry (#1566): 6.2 km down to
+          # Ridged detail share: sharp crests on rough map terrain, plain fBm on
+          # smooth lowland (roughness-gated in terrainRidgeWeight).
+          'detail_ridged': 1.0,
+          # The band the map's 7.4 km texels cannot carry (#1566): 6.2 km down to
           # 0.4 km, scaled by the map's own roughness so a plain stays a plain.
           'micro_amplitude': 400,
           'micro_octaves': 6,

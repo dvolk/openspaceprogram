@@ -1619,7 +1619,7 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
     app.add_option("--terrain-micro", args.terrain_micro,
                    "Debug: AMP [NOCT] [PERS] -- author a MAPPED body's near-field "
                    "relief at load instead of in JSON. A heightmap is a coarse "
-                   "sample (Earth's 2700x1350 is 15 km texels, interpolated), so a "
+                   "sample (Earth's 5400x2700 is 7.4 km texels, interpolated), so a "
                    "mapped world carries no shape between that texel floor and the "
                    "float radius quantum (#1279) even where its mesh could draw much "
                    "finer. Sets surface.micro_amplitude [m] over NOCT octaves above "
@@ -1721,7 +1721,7 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
 
     app.add_option("--terrain-site-floor", args.terrain_site_floor,
                    "Debug: metres above the datum that an authored site's ground"
-                   " holds inside its core (#1602). On a 14.8 km map a coastal cell"
+                   " holds inside its core (#1602). On a 7.4 km map a coastal cell"
                    " can read AT the datum where a real airfield stands -- Earth's"
                    " heathrow, schiphol, jfk and changi all do -- and once the"
                    " near-field bands stop crossing the datum the runway is under"
