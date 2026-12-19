@@ -2184,6 +2184,19 @@ inline GridGeom buildGridGeom(const TerrainParams& t, bool has_skirt,
         // on Earth. Left float, since TerrVert::dir is float whatever the sample does.
         return terrainHeightFade(d, t, fade);
     };
+    /* A flat cell's triangle sags below the sphere by R(1-cos(diag/2)); lift
+       LAND vertices by that so the exact sea sphere cannot win the depth test
+       over coarse land. Cube-face centre cells are 2/root_edge = 1.625x nominal. */
+    const double cell_ang_max = (double)terrainDepthCellAngle(depth, size)
+                                * (2.0 / 1.2309594) * 1.02;
+    const double sag_lift = (double)t.radius
+                          * (1.0 - std::cos(cell_ang_max * 0.70710678));
+    const double sea_r_d = (double)t.seaLevelRadius();
+    const bool lift_sea = t.surface.has_sea
+                       && t.surface.ocean_mode == OceanMode::Mesh;
+    auto lifted = [&](double h) {
+        return (lift_sea && h > sea_r_d) ? h + sag_lift : h;
+    };
 
     // The patch anchor (see GridGeom): quad centroid at the band-limited height.
     const glm::dvec3 cdir = glm::normalize(glm::dvec3(p1) + glm::dvec3(p2)
@@ -2208,7 +2221,7 @@ inline GridGeom buildGridGeom(const TerrainParams& t, bool has_skirt,
             dirs[(size_t)i * size + j] = d;
             cell_h[(size_t)i * size + j] = height;
             geom.verts[(size_t)(j + off) + (size_t)edge * (i + off)] =
-                TerrVert(anchored(dd, height), d, glm::vec3(0.0f));
+                TerrVert(anchored(dd, lifted(height)), d, glm::vec3(0.0f));
         }
     }
 
@@ -2217,7 +2230,7 @@ inline GridGeom buildGridGeom(const TerrainParams& t, bool has_skirt,
        same fade, so seam normals and material colours match. */
     auto pos_at = [&](float u, float v) {
         const glm::dvec3 d = terrainSpherePointD(p1, p2, p3, p4, u, v);
-        return anchored(d, height_at((glm::vec3)d));
+        return anchored(d, lifted(height_at((glm::vec3)d)));
     };
     auto h_cell = [&](int pi, int pj) -> double {
         if (pi >= 0 && pi < size && pj >= 0 && pj < size) {
@@ -2311,7 +2324,7 @@ inline GridGeom buildGridGeom(const TerrainParams& t, bool has_skirt,
             const float one_cell = (float)(patch_w * h_edge / (double)(size - 1));
             const float flare = one_cell;   // patch-proportional length
             const float drop = flare;       // 45° wall
-            const glm::vec3 pos = anchored(d_edge, h_edge)
+            const glm::vec3 pos = anchored(d_edge, lifted(h_edge))
                                 + (float)flare * (glm::vec3)tang
                                 - drop * (glm::vec3)d_edge;
             geom.verts[(size_t)j + (size_t)edge * (size_t)i] =

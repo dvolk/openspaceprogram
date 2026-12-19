@@ -238,7 +238,6 @@
           0.18,
           0.5
         ],
-        "sea_shelf_depth": 7000,
         "heightmap": "res/heightmaps/earth/earth_hm.i16",
         "detail_amplitude": 250,
         "detail_ridged": 1.0,
@@ -247,7 +246,7 @@
         "relief_rough_ref": 300,
         "relief_site_margin": 3000,
         "relief_site_floor": 15,
-        "ocean": "flat",
+        "ocean": "mesh",
         "sea_glint": 0.3,
         "sea_waves": 1.0,
         "palette": [

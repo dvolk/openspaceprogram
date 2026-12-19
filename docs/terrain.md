@@ -433,6 +433,15 @@ and banded giants answer `None`. Classify only a `ready` body (#54).
   skirt is a 45-degree wall one cell outside the boundary; it hides LOD cracks
   and only rasterizes at the limb under backface culling. Its triangles are the
   index tail (`num_inner` marks the boundary) and are EXCLUDED from collision.
+- **Chord-sag lift**: a flat grid cell's triangle sags below the true sphere by
+  `R(1 - cos(diag/2))`; on Earth at depth 2-3 that is 170-700 m, larger than
+  lowland elevation, so the exact sea sphere won the depth test and left blue
+  holes inside continents from orbit (FOV-dependent because it changes LOD
+  depth, view-angle stable). `buildGridGeom` adds that sag to LAND vertices
+  (`h > seaLevelRadius()`) on Mesh-sea bodies only; sea vertices stay truthful
+  and the sea floor keeps true relief. Invisible near the ground (depth 8+ is
+  cm-scale) and sub-pixel where it applies; the collider at depth 12 moves by
+  <1 mm.
 - **LOD measure** (pure math, pinned by tests): `px_per_rad = 0.5*viewport_h /
   tan(fov/2)` (vertical fov; aspect cancels and must not appear), and a patch
   subdivides while its projected width `lodPxWidth(width_m, dist, px_per_rad)`
@@ -596,18 +605,20 @@ once and PARKED: the coastline degenerates to terrain error measured at the
 datum. The whole experiment lives in `stash@{0}` and is exported to
 `reports/ocean-analytic-experiment2026_12_10/analytic-ocean.patch` — read both
 before re-attempting an analytic sea, and don't drop the stash without it.
-Earth stays on Flat until #1494/#1495 decide the way forward.
+Earth moved from Flat to Mesh once the exact-sphere depth, per-sample ray and
+chord-sag lift made the shell hold up at 6371 km; the Flat clamp and its
+bathymetry tint are retired on Earth.
 
 **OceanMode::Flat** — the terrain itself is clamped to `sea_level` (section 3),
 sea areas are painted `sea_color` as vertex colour, and there is no shell.
 Scale-proof: a body whose flat faces would otherwise sit below the sea-level
-sphere still gets a walkable sea. Earth uses Flat + heightmap today.
+sphere still gets a walkable sea. No shipped body uses Flat today.
 
 **There is no water physics.** No buoyancy, no support, no swimming. On a
-Mesh-sea body a craft sinks to the sea floor and rests there; on Earth it rests
-ON the sea only because the Flat clamp makes the sea literally the ground.
-#1495 tracks buoyancy + retiring Earth's clamp; DESIGN.md future work lists
-ships/subs/swimming on the same water datum.
+Mesh-sea body (Earth included now) a craft sinks to the sea floor and rests
+there; Earth's old Flat clamp made the sea literally the ground. #1495 tracks
+buoyancy; DESIGN.md future work lists ships/subs/swimming on the same water
+datum.
 
 Sea-adjacent readouts: `Biome::Ocean` (needs `has_sea` AND asl <= 0 — a dry
 body's basin is Lowland), the surfmap's "ground+ocean" type (paints sea over

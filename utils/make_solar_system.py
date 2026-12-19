@@ -2114,10 +2114,6 @@ def build_base(verbose_air=False):
          # micro_* below. Procedural bodies default to 15 (see terragen.h).
          {'amplitude': 8000, 'octaves': 9, 'sea_level': 0.0,
           'sea_color': [0.0, 0.18, 0.50],
-          # The sea is a plane, so its colour is the only depth cue there is (#1584):
-          # sea_color at the datum, darkening to 55% of it at 7000 m -- the point
-          # where basins separate without pinning (0.1% of the sea at the deep end).
-          'sea_shelf_depth': 7000,
           # Authored macro relief (GEBCO 2008 merge;
           # utils/heightmaps/gen_earth_hm.py + staging/heightmaps/earth/NOTES.md).
           # Fine noise is residual only.
@@ -2138,10 +2134,9 @@ def build_base(verbose_air=False):
           # (heathrow, schiphol, jfk, changi) or below it, so once the bands stop
           # crossing it (#1602) the deck has to author its own ground. The cell cannot.
           'relief_site_floor': 15,
-          # The ocean shell is a 128-ring UV sphere, so its flat faces sag
-          # ~radius/13300 below sea level: ~480 m here, enough for the sea floor
-          # to poke through. Kerbin (600 km, ~45 m of sag) keeps the shell.
-          'ocean': 'flat',
+          # Mesh sea (#1494): exact-sphere depth per MSAA sample (#1645) holds at
+          # 6371 km; the Flat clamp is gone, so real bathymetry returns.
+          'ocean': 'mesh',
           # The sea's shimmer (#1585): the wave unit is common/water.glsl's (1.0 =
           # 0.035 m/m of slope). GLINT 1.0 CLIPS the sun's mirror band (measured
           # peak pixel delta 232/255); 0.3 leaves it at 73. See docs/terrain-quality.
