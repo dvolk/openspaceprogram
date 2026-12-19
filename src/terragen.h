@@ -239,9 +239,9 @@ struct Heightmap {
     float roughPercentile(bool land, double q) const;
     float sampleRough(const glm::vec3 &p) const;
 
-    /* Catmull-Rom sample at a unit direction in the body's ROTATING frame.
-       Longitude wraps, latitude clamps at the poles. Bicubic rather than
-       bilinear so texel-grid creases do not light as facets. No seed_rot. */
+    /* Clamped Catmull-Rom sample at a unit direction in the body's ROTATING frame.
+       Longitude wraps, latitude clamps at the poles. Bicubic smooths texel-grid
+       creases; clamping to the cell kills overshoot moats along coasts. */
     float sample(const glm::vec3 &p) const {
         assert(w >= 2 && h >= 2 && (int)m.size() == w * h);
         if(w < 2 || h < 2) { return 0.0f; }
@@ -264,7 +264,15 @@ struct Heightmap {
             for(int a = 0; a < 4; a++) { rsum += (float)m[row + iw[a]] * wu[a]; }
             acc += rsum * wv[b];
         }
-        return acc;
+        const float lo = std::min({(float)m[(size_t)j0 * w + iw[1]],
+                                   (float)m[(size_t)j0 * w + iw[2]],
+                                   (float)m[(size_t)(j0 + 1) * w + iw[1]],
+                                   (float)m[(size_t)(j0 + 1) * w + iw[2]]});
+        const float hi = std::max({(float)m[(size_t)j0 * w + iw[1]],
+                                   (float)m[(size_t)j0 * w + iw[2]],
+                                   (float)m[(size_t)(j0 + 1) * w + iw[1]],
+                                   (float)m[(size_t)(j0 + 1) * w + iw[2]]});
+        return std::clamp(acc, lo, hi);
     }
 
     /* Pixel coordinates of a unit direction, in the map's own convention. Shared
@@ -2255,6 +2263,15 @@ inline GridGeom buildGridGeom(const TerrainParams& t, bool has_skirt,
                          - h0) / cell_m);
             const glm::vec3 d = dirs[(size_t)pi * size + pj];
             const double full_h = terrainHeight(d, t);
+            /* aux.y must be the SIGNED height above sea level so the sea mask's
+               zero contour cuts through coast triangles; Flat sea clamps the
+               geometry to 0 and would turn the coast into the triangle grid. */
+            float asl = (float)(full_h - (double)sea_r);
+            if(surf.ocean_mode == OceanMode::Flat && surf.has_sea && !surf.bands) {
+                asl = (float)((double)terrainRelief(
+                                  d, t, (float)terrainOctaveCeil(surf))
+                              - (double)surf.sea_level);
+            }
             ColourTrace ctr;
             const glm::vec3 base = terrainSurfaceColorH(d, t, full_h,
                                                         jitter_scale, &ctr);
@@ -2263,8 +2280,7 @@ inline GridGeom buildGridGeom(const TerrainParams& t, bool has_skirt,
             const float shelf = sea ? seaShelfFactor(surf, d) : 1.0f;
             TerrVert &v = geom.verts[(size_t)j + (size_t)edge * (size_t)i];
             v.color = terrainMaterialColor(base, slope, concavity);
-            v.aux = glm::vec4(ctr.tt, (float)(full_h - (double)sea_r),
-                              concavity, shelf);
+            v.aux = glm::vec4(ctr.tt, asl, concavity, shelf);
         }
     }
 

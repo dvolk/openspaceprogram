@@ -124,9 +124,13 @@ Both go through `terrainRelief`, which has three shapes:
    15 (the leaf fade on Kerbin is ~16; a mapped body authors 9 because its
    residual is macro-only).
 2. **Heightmap body** (Earth): authored metres from the HM16 file (int16,
-   metres vs sea level, Catmull-Rom bicubic, lon wraps / lat clamps,
+   metres vs sea level, clamped Catmull-Rom bicubic, lon wraps / lat clamps,
    `seed_rot` NOT applied). Bicubic sampling keeps the texel grid's derivative
-   continuous so coarse cells do not light as facets. Two residual bands sit on
+   continuous so coarse cells do not light as facets; clamping to the cell's
+   2x2 corner range kills overshoot moats along coast steps. Flat-sea colour
+   masks read the signed height above sea level (unclamped), so the zero
+   contour cuts smoothly across mesh triangles rather than following the
+   sea-clamped grid. Two residual bands sit on
    top: `detail_amplitude` over octaves `[2, octaves)` and `micro_amplitude`
    over octaves `[octaves, octaves + micro_octaves)`; both are scaled by
    `terrainRoughScale` (map roughness vs `relief_rough_ref`, floored/capped by

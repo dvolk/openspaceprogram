@@ -19,8 +19,12 @@ NASA Earth Observatory Blue Marble: Next Generation topography + bathymetry
 
 8-bit greyscale, not a float DEM (verified empirically):
 
-- elev: 0 over ocean, land scaled ~0..6400 m (`m = elev * 6400/255`)
+- elev: 0 over ocean AND over land below one count (~25 m: London, East
+  Anglia, Holland), land scaled ~0..6400 m (`m = elev * 6400/255`)
 - bath: 255 over land, ocean scaled ~-8000..0 m (`m = (bath - 255) * 8000/255`)
+
+`bath == 255` is therefore the land mask, not `elev > 0`; the bake lifts
+zero-count land by half a count (~12.5 m) so lowlands stay above sea level.
 
 Use the GeoTIFFs, never the JPEG twins (lossy ringing on coastlines).
 

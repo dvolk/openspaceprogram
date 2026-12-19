@@ -79,10 +79,13 @@ def load_merged(src_dir):
     bath = np.asarray(Image.open(bath_p), dtype=np.float32)
     if elev.shape != bath.shape or elev.ndim != 2:
         sys.exit('elev/bath shape mismatch: %s vs %s' % (elev.shape, bath.shape))
-    # elev > 0 = land (bath is 255 there); else seafloor from bath.
-    land = elev * ELEV_SCALE
+    # elev == 0 is ocean AND land below one ~25 m count (East Anglia, Holland,
+    # London); bath == 255 is the land mask. Lift zero-count land half a count
+    # so it stays above sea level instead of rendering as flat sea.
+    is_land = (elev > 0.0) | (bath >= 255.0)
+    land = np.where(elev > 0.0, elev, 0.5) * ELEV_SCALE
     sea = (bath - 255.0) * BATH_SCALE
-    return np.where(elev > 0.0, land, sea)
+    return np.where(is_land, land, sea)
 
 
 def to_game_layout(m):
