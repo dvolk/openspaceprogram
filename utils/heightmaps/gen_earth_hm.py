@@ -4,8 +4,12 @@
 Source (PUBLIC DOMAIN / GEBCO credit requested; see heightmap_ATTRIBUTION.txt):
   staging/heightmaps/earth/data/gebco_08_rev_elev_5400x2700.tif  land,  0..~252 -> 0..6400 m
   staging/heightmaps/earth/data/gebco_08_rev_bath_5400x2700.tif  ocean, 255 = 0 m, 0 = -8000 m
-Both 8-bit greyscale equirectangular, lon -180 left, north up. Use the
-GeoTIFFs (never the JPEG twins: lossy coastlines).
+  staging/heightmaps/earth/data/ne_50m_land.geojson              land/ocean mask
+The two GeoTIFFs are 8-bit greyscale equirectangular, lon -180 left, north
+up. Both encode shallow water (<31 m) and low land (<25 m) as 0/255, so
+neither can split sea from land alone; Natural Earth's public-domain 50m
+land polygons are rasterized for that. Use the GeoTIFFs (never the JPEG
+twins: lossy coastlines).
 
 Merge -> signed metres vs sea level -> downsample -> int16 LE. Game layout
 matches src/equirect.h (lon 0 at the LEFT edge, north up), so the bake rolls
@@ -40,7 +44,7 @@ import struct
 import sys
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 
 BASE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DATA = os.path.join(BASE, 'staging', 'heightmaps', 'earth', 'data')
@@ -49,6 +53,9 @@ PREVIEW = os.path.join(BASE, 'staging', 'heightmaps', 'earth', 'preview')
 
 ELEV_TIF = 'gebco_08_rev_elev_5400x2700.tif'
 BATH_TIF = 'gebco_08_rev_bath_5400x2700.tif'
+LAND_GEOJSON = 'ne_50m_land.geojson'
+LAND_URL = ('https://raw.githubusercontent.com/nvkelso/natural-earth-vector/'
+            'master/geojson/ne_50m_land.geojson')
 ELEV_SCALE = 6400.0 / 255.0     # land:  pixel 0..255 -> 0..6400 m
 BATH_SCALE = 8000.0 / 255.0     # ocean: pixel 255 = 0 m, 0 = -8000 m
 
@@ -68,8 +75,30 @@ PINS = [
 ]
 
 
+def rasterize_land(src_dir, w, h):
+    """Natural Earth land polygons -> bool mask at the heightmap grid."""
+    path = os.path.join(src_dir, LAND_GEOJSON)
+    if not os.path.exists(path):
+        sys.exit('missing %s -- download %s' % (path, LAND_URL))
+    with open(path) as f:
+        doc = json.load(f)
+    img = Image.new('L', (w, h), 0)
+    draw = ImageDraw.Draw(img)
+    for feat in doc['features']:
+        geom = feat['geometry']
+        polys = ([geom['coordinates']] if geom['type'] == 'Polygon'
+                 else geom['coordinates'])
+        for poly in polys:
+            for k, ring in enumerate(poly):
+                pts = [((lon + 180.0) / 360.0 * w,
+                        (90.0 - lat) / 180.0 * (h - 1)) for lon, lat in ring]
+                if len(pts) >= 3:
+                    draw.polygon(pts, fill=255 if k == 0 else 0)
+    return np.asarray(img) > 0
+
+
 def load_merged(src_dir):
-    """GeoTIFF pair -> float32 metres, NASA layout (lon -180 left, north up)."""
+    """GeoTIFF pair + land mask -> float32 metres, NASA layout (lon -180 left)."""
     elev_p = os.path.join(src_dir, ELEV_TIF)
     bath_p = os.path.join(src_dir, BATH_TIF)
     for p in (elev_p, bath_p):
@@ -79,12 +108,13 @@ def load_merged(src_dir):
     bath = np.asarray(Image.open(bath_p), dtype=np.float32)
     if elev.shape != bath.shape or elev.ndim != 2:
         sys.exit('elev/bath shape mismatch: %s vs %s' % (elev.shape, bath.shape))
-    # elev == 0 is ocean AND land below one ~25 m count (East Anglia, Holland,
-    # London); bath == 255 is the land mask. Lift zero-count land half a count
-    # so it stays above sea level instead of rendering as flat sea.
-    is_land = (elev > 0.0) | (bath >= 255.0)
+    h, w = elev.shape
+    is_land = rasterize_land(src_dir, w, h)
+    # Both 8-bit layers round low land and shallow sea to 0/255: lift
+    # zero-count land half a count (~12.5 m), push shallow sea half a count
+    # under (~-15.7 m) so no cell sits exactly at the datum.
     land = np.where(elev > 0.0, elev, 0.5) * ELEV_SCALE
-    sea = (bath - 255.0) * BATH_SCALE
+    sea = np.where(bath < 255.0, bath - 255.0, -0.5) * BATH_SCALE
     return np.where(is_land, land, sea)
 
 
@@ -156,6 +186,7 @@ def write_meta(out_dir, src_dir, w, h, m):
         'source': [
             'staging/heightmaps/earth/data/' + ELEV_TIF,
             'staging/heightmaps/earth/data/' + BATH_TIF,
+            'staging/heightmaps/earth/data/' + LAND_GEOJSON,
         ],
         'elev_scale_m_per_count': ELEV_SCALE,
         'bath_scale_m_per_count': BATH_SCALE,
@@ -178,6 +209,8 @@ def write_meta(out_dir, src_dir, w, h, m):
             'blue-marble-next-generation/\n'
             'Credit: Jesse Allen, NASA Earth Observatory, using data from\n'
             'GEBCO produced by the British Oceanographic Data Centre.\n'
+            'Land/ocean mask from Natural Earth (ne_50m_land, public domain):\n'
+            '  https://www.naturalearthdata.com/\n'
         )
 
 

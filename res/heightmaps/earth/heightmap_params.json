@@ -1,7 +1,8 @@
 {
   "source": [
     "staging/heightmaps/earth/data/gebco_08_rev_elev_5400x2700.tif",
-    "staging/heightmaps/earth/data/gebco_08_rev_bath_5400x2700.tif"
+    "staging/heightmaps/earth/data/gebco_08_rev_bath_5400x2700.tif",
+    "staging/heightmaps/earth/data/ne_50m_land.geojson"
   ],
   "elev_scale_m_per_count": 25.098039215686274,
   "bath_scale_m_per_count": 31.372549019607842,

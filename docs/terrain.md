@@ -130,7 +130,10 @@ Both go through `terrainRelief`, which has three shapes:
    2x2 corner range kills overshoot moats along coast steps. Flat-sea colour
    masks read the signed height above sea level (unclamped), so the zero
    contour cuts smoothly across mesh triangles rather than following the
-   sea-clamped grid. Two residual bands sit on
+   sea-clamped grid. The bake splits land from sea with Natural Earth 50m land
+   polygons: both GEBCO 8-bit layers round low land and shallow sea to 0/255,
+   so zero-count land is lifted to +12.5 m and shallow sea is pushed to
+   -15.7 m to keep every cell off the datum. Two residual bands sit on
    top: `detail_amplitude` over octaves `[2, octaves)` and `micro_amplitude`
    over octaves `[octaves, octaves + micro_octaves)`; both are scaled by
    `terrainRoughScale` (map roughness vs `relief_rough_ref`, floored/capped by
