@@ -98,6 +98,7 @@ Body *create_part_body(Mesh *mesh, Shader *shader, Texture *texture,
     BuildPartHull(body);
     // projected-area drag silhouette; every part-creation path goes through here
     captureHullVerts(body);
+    captureWaterHull(body);
     return body;
 }
 

@@ -213,7 +213,7 @@ static const char *const kSurfaceKeys[]
         "relief_rough_floor", "relief_rough_cap",
         "heightmap", "palette", "palette_lat", "palette_lat_w",
         "palette_lat_alt", "palette_lat_alt_polar",
-        "sea_level", "sea_color", "sea_shelf_depth",
+        "sea_level", "sea_color", "sea_density", "sea_shelf_depth",
         "sea_glint", "sea_waves", "ocean", "bands",
         "band_count", "temperature", "temperature_src", "albedo", "albedo_src",
         "even_share", "even_share_src", "lag_tau", "lag_tau_src", "atmosphere",
@@ -1012,6 +1012,28 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                && sv["sea_color"].size() >= 3) {
                 s.sea_color = rgbFrom(sv["sea_color"], body->name,
                                       "surface.sea_color");
+            }
+            if(sv.contains("sea_density")) {
+                if(!sv["sea_density"].is_number()) {
+                    throw std::runtime_error("system: '" + body->name
+                                             + "': \"surface.sea_density\" must be"
+                                               " a number [kg/m^3]");
+                }
+                const double sd = sv["sea_density"].get<double>();
+                if(!std::isfinite(sd) || !(sd > 0.0)) {
+                    char sbuf[32];
+                    std::snprintf(sbuf, sizeof sbuf, "%g", sd);
+                    throw std::runtime_error("system: '" + body->name
+                                             + "': surface.sea_density=" + sbuf
+                                             + " must be > 0 kg/m^3");
+                }
+                if(!s.has_sea) {
+                    throw std::runtime_error("system: '" + body->name
+                                             + "': \"surface.sea_density\" needs a"
+                                               " sea (\"has_sea\" or"
+                                               " \"surface.sea_level\")");
+                }
+                s.sea_density = (float)sd;
             }
             // How the sea renders (terragen.h OceanMode). Absent = "mesh". A
             // renderer named with no sea is a data bug: the key does nothing.

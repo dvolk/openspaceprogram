@@ -355,6 +355,7 @@ SURFACES = {
         "persistence": 0.6,
         "frequency": 1.1,
         "sea_color": [0.20, 0.45, 0.65],
+        "sea_density": 1000,
         "palette": [[0.0, [0.13, 0.45, 0.13]],
                     [0.45, [0.45, 0.55, 0.20]],
                     [0.8, [0.55, 0.45, 0.35]],
@@ -404,6 +405,7 @@ SURFACES = {
         "amplitude": 3000,
         "persistence": 0.55,
         "frequency": 1.1,
+        "sea_density": 1000,
         "atmosphere": {"color": [0.40, 0.65, 0.70], "thickness": 22000,
                        "power": 4.0, "intensity": 0.7,
                        # US76 datum pair, same as Kerbin (#700, #739).
@@ -479,6 +481,7 @@ SURFACES = {
         "persistence": 0.55,
         "frequency": 1.1,
         "sea_color": [0.00, 0.40, 0.45],
+        "sea_density": 1000,
         "palette": [[0.0, [0.25, 0.55, 0.25]],
                     [0.7, [0.50, 0.60, 0.35]],
                     [1.0, [1.00, 1.00, 1.00]]],

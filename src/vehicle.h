@@ -287,6 +287,17 @@ public:
     };
     SuspensionImpact suspImpact;
 
+    /* The water entry THIS substep (rising edge of hull wetness): one splash
+       per entry, with the deepest-submerged part as its witness. tick.cpp
+       drains it; the forgiving damage policy lives in water.h. */
+    struct WaterImpact {
+        Part *part = nullptr;
+        glm::dvec3 point = glm::dvec3(0.0);
+        glm::dvec3 normal = glm::dvec3(0.0, 0.0, 1.0);   // unit up
+        double speed = 0.0;    // m/s, normal component into the water
+    };
+    WaterImpact waterImpact;
+
     /* Per-substep scratch for the induced bill (#556): the lift each surface made,
        held until every surface has contributed, because the price is the SYSTEM's
        CL^2/(pi e AR) and the system's CL needs the whole sum. One reused vector --
@@ -654,6 +665,15 @@ public:
                                  // Scales the hull silhouette's Cd*A and every
                                  // surface's drag bill -- never the lift or control
                                  // force (#502). 0 = no drag. Chute Cd*A separate.
+
+    /* Last substep's water law (applyWaterForces), for the --water-log. */
+    glm::dvec3 lastWaterForce = glm::dvec3(0.0);   // buoyancy sum, frame axes
+    glm::dvec3 lastWaterDrag = glm::dvec3(0.0);    // drag sum, frame axes
+    double lastWaterVolume = 0.0;                  // displaced volume [m^3]
+    double lastWaterFrac = 0.0;                    // sum of part volume fractions
+    double lastWaterDepth = 0.0;                   // COM below the sea sphere [m]
+    double lastWaterVrel = 0.0;                    // |COM velocity relative to water| [m/s]
+    bool waterWet = false;                         // any part submerged last substep
 
     /* Last substep's aero (applyAeroForce), for the --drag-log. */
     glm::dvec3 lastAeroForce = glm::dvec3(0.0);   // total (lift + drag)
@@ -1838,6 +1858,15 @@ public:
        air-relative prograde all at once. */
     glm::dvec3 airRelativeVel(const glm::dvec3 &com);
 
+    /* Velocity relative to the WATER at `com`: the sea rests in the body's
+       rotating frame (no currents yet) -- airRelativeVel's frame handling with
+       no wind, returned in ship axes. */
+    glm::dvec3 waterRelativeVel(const glm::dvec3 &com);
+
+    /* Buoyancy + water drag, per SUBSTEP (src/water.h). Mesh-mode seas only;
+       no-op elsewhere. Cheap radial cull before any clipping. */
+    void applyWaterForces(double h);
+
     /* The armed control forces, per SUBSTEP. The EVA kerbal overrides (eva.h). */
     virtual void applyControlForces(double h);
 
@@ -2082,12 +2111,14 @@ public:
     static constexpr int kForceThrust = 0, kForceRcs = 1, kForceDrag = 2,
                          kForceLift = 3, kForceChute = 4, kForceCtrl = 5,
                          kForceInduced = 6, kForceSurfDrag = 7, kForceGround = 8,
-                         kForceSide = 9, kForceBodyLift = 10;
-    static constexpr int kForceKindCount = 11;
+                         kForceSide = 9, kForceBodyLift = 10,
+                         kForceBuoyancy = 11, kForceWaterDrag = 12;
+    static constexpr int kForceKindCount = 13;
     // The drawer gates fv.kind < kForceKindCount; a kind past the count is
     // silently never drawn. The list and its count have drifted once (#947's
     // review caught it) -- this fires instead.
-    static_assert(kForceBodyLift == kForceKindCount - 1, "kForceKindCount must cover every kForce* kind");
+    static_assert(kForceWaterDrag == kForceKindCount - 1,
+                  "kForceKindCount must cover every kForce* kind");
     /* One name per kind. The F4 legend and --force-log both quote it, and a list
        each reader keeps is a list that drifts -- the same reason the overlay's
        colour switch and this one sit next to the kinds they name. */
@@ -2104,6 +2135,8 @@ public:
             case kForceGround: return "ground (wheel)";
             case kForceSide: return "crossflow normal (at the hidden body)";
             case kForceBodyLift: return "body lift (at the hull cp)";
+            case kForceBuoyancy: return "buoyancy (at the wetted centroid)";
+            case kForceWaterDrag: return "water drag (at the wetted centroid)";
             default:          return "?";
         }
     }

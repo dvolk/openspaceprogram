@@ -3967,6 +3967,8 @@ static ImU32 forceKindColor(int kind) {
         /* Paler twin of lift: same perpendicular-to-flow force, from the hull's own
            body, at the part that earned it (#1097). */
         case Vehicle::kForceBodyLift: return IM_COL32(150, 235, 210, 230);
+        case Vehicle::kForceBuoyancy: return IM_COL32(130, 200, 255, 235);
+        case Vehicle::kForceWaterDrag: return IM_COL32(60, 150, 180, 235);
         default:
             assert(!"unknown force overlay kind");
             return IM_COL32(255, 255, 255, 230);

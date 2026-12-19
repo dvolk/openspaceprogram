@@ -483,6 +483,11 @@ $(TESTDIR)/test_lookhist: $(TESTDIR)/obj/test_lookhist.o
 $(TESTDIR)/test_wheels: $(TESTDIR)/obj/test_wheels.o
 	$(CXX) -o $@ $^
 
+# water.h: buoyancy, water drag and the splashdown policy. Pure math -- no
+# Bullet, no GL (the same shape as test_wheels).
+$(TESTDIR)/test_water: $(TESTDIR)/obj/test_water.o
+	$(CXX) -o $@ $^
+
 # buildingorbit.h: the orbital-building pose/attitude math. Pure math -- no
 # Bullet, no GL (the same shape as test_wheels).
 $(TESTDIR)/test_buildingorbit: $(TESTDIR)/obj/test_buildingorbit.o
@@ -765,7 +770,7 @@ $(TESTDIR)/test_cli: $(TESTDIR)/obj/test_cli.o $(TESTDIR)/obj/cli.o $(TESTDIR)/o
 $(TESTDIR)/test_orient: $(TESTDIR)/obj/test_orient.o $(TBASE)
 	$(CXX) -O2 -Wl,--gc-sections -o $@ $^ $(TSYS)
 
-TESTS = test_frames test_spawn test_attitude test_slew3d test_gimbal test_actuators test_wheels test_buildingorbit test_buildingair test_angmath test_inlinevec test_rcs test_thrust test_guidance test_fuel \
+TESTS = test_frames test_spawn test_attitude test_slew3d test_gimbal test_actuators test_wheels test_water test_buildingorbit test_buildingair test_angmath test_inlinevec test_rcs test_thrust test_guidance test_fuel \
         test_power test_staging test_staging_dv test_dock test_authority test_aerosweep test_contain test_inertia test_inventory \
         test_suitdef \
         test_rotation test_shipload test_stability test_save test_crew test_roster test_calendar \

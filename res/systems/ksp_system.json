@@ -68,22 +68,6 @@
       "seed": 1,
       "has_sea": false,
       "surface": {
-        "craters": {
-          "count": 48000,
-          "min_radius": 300,
-          "max_radius": 12000,
-          "depth": 0.16,
-          "rim": 0.22,
-          "peak": 0.5
-        },
-        "volcanoes": {
-          "count": 4,
-          "radius": 8000,
-          "height": 1000,
-          "caldera": 0.16,
-          "caldera_depth": 0.40,
-          "shape": 1.8
-        },
         "amplitude": 800,
         "palette": [
           [
@@ -111,6 +95,22 @@
             ]
           ]
         ],
+        "craters": {
+          "count": 48000,
+          "min_radius": 300,
+          "max_radius": 12000,
+          "depth": 0.16,
+          "rim": 0.22,
+          "peak": 0.5
+        },
+        "volcanoes": {
+          "count": 4,
+          "radius": 8000,
+          "height": 1000,
+          "caldera": 0.16,
+          "caldera_depth": 0.4,
+          "shape": 1.8
+        },
         "albedo": 0.068,
         "albedo_src": "via Mercury",
         "even_share": 0.013935832091621402,
@@ -257,15 +257,6 @@
       "seed": 3,
       "has_sea": false,
       "surface": {
-        "craters": {
-          "count": 24000,
-          "min_radius": 25,
-          "max_radius": 1100,
-          "depth": 0.2,
-          "rim": 0.24,
-          "peak": 0.4,
-          "rim_width": 0.6
-        },
         "amplitude": 400,
         "palette": [
           [
@@ -293,6 +284,15 @@
             ]
           ]
         ],
+        "craters": {
+          "count": 24000,
+          "min_radius": 25,
+          "max_radius": 1100,
+          "depth": 0.2,
+          "rim": 0.24,
+          "peak": 0.4,
+          "rim_width": 0.6
+        },
         "albedo": 0.04769765337125865,
         "albedo_src": "via Phobos, converted",
         "even_share": 0.013935832091621402,
@@ -324,23 +324,6 @@
       "seed": 1,
       "has_sea": true,
       "surface": {
-        "shelf": {
-          "height": 80,
-          "strength": 1.0
-        },
-        "valleys": {
-          "depth": 0.20,
-          "levels": 4,
-          "scale": 2,
-          "width": 0.25
-        },
-        "glacial": {
-          "depth": 0.16,
-          "levels": 2,
-          "scale": 1.2,
-          "width": 0.35,
-          "snowline": 1900
-        },
         "hub_camera": {},
         "amplitude": 5000,
         "persistence": 0.6,
@@ -350,6 +333,7 @@
           0.45,
           0.65
         ],
+        "sea_density": 1000,
         "palette": [
           [
             0.0,
@@ -472,6 +456,23 @@
           "freq": 10,
           "drift": 1e-05
         },
+        "valleys": {
+          "depth": 0.2,
+          "levels": 4,
+          "scale": 2,
+          "width": 0.25
+        },
+        "shelf": {
+          "height": 80,
+          "strength": 1.0
+        },
+        "glacial": {
+          "depth": 0.16,
+          "levels": 2,
+          "scale": 1.2,
+          "width": 0.35,
+          "snowline": 1900
+        },
         "albedo": 0.294,
         "albedo_src": "via Earth",
         "even_share": 0.9323431643529773,
@@ -500,14 +501,6 @@
       "seed": 5,
       "has_sea": false,
       "surface": {
-        "craters": {
-          "count": 60000,
-          "min_radius": 250,
-          "max_radius": 14000,
-          "depth": 0.18,
-          "rim": 0.22,
-          "peak": 0.55
-        },
         "amplitude": 2500,
         "persistence": 0.7,
         "frequency": 1.2,
@@ -529,6 +522,14 @@
             ]
           ]
         ],
+        "craters": {
+          "count": 60000,
+          "min_radius": 250,
+          "max_radius": 14000,
+          "depth": 0.18,
+          "rim": 0.22,
+          "peak": 0.55
+        },
         "albedo": 0.11,
         "albedo_src": "via Moon",
         "even_share": 0.013935832091621402,
@@ -557,15 +558,6 @@
       "seed": 6,
       "has_sea": false,
       "surface": {
-        "craters": {
-          "count": 5000,
-          "min_radius": 180,
-          "max_radius": 5000,
-          "depth": 0.14,
-          "rim": 0.18,
-          "peak": 0.4,
-          "rim_width": 0.7
-        },
         "amplitude": 2000,
         "palette": [
           [
@@ -585,6 +577,15 @@
             ]
           ]
         ],
+        "craters": {
+          "count": 5000,
+          "min_radius": 180,
+          "max_radius": 5000,
+          "depth": 0.14,
+          "rim": 0.18,
+          "peak": 0.4,
+          "rim_width": 0.7
+        },
         "albedo": 0.6813950481608377,
         "albedo_src": "via Enceladus, converted",
         "even_share": 0.013935832091621402,
@@ -617,19 +618,10 @@
       "seed": 0,
       "has_sea": true,
       "surface": {
-        "shelf": {
-          "height": 80,
-          "strength": 1.0
-        },
-        "valleys": {
-          "depth": 0.20,
-          "levels": 4,
-          "scale": 2,
-          "width": 0.25
-        },
         "amplitude": 3000,
         "persistence": 0.55,
         "frequency": 1.1,
+        "sea_density": 1000,
         "atmosphere": {
           "color": [
             0.4,
@@ -716,6 +708,16 @@
           "freq": 10,
           "drift": 1e-05
         },
+        "valleys": {
+          "depth": 0.2,
+          "levels": 4,
+          "scale": 2,
+          "width": 0.25
+        },
+        "shelf": {
+          "height": 80,
+          "strength": 1.0
+        },
         "albedo": 0.294,
         "albedo_src": "via Earth",
         "even_share": 0.9323431643529773,
@@ -747,25 +749,6 @@
       "seed": 7,
       "has_sea": false,
       "surface": {
-        "dunes": {
-          "height": 40,
-          "wavelength": 350,
-          "wind_lon": 100,
-          "wind_lat": -25
-        },
-        "volcanoes": {
-          "count": 5,
-          "radius": 18000,
-          "height": 3500,
-          "caldera": 0.14,
-          "caldera_depth": 0.40,
-          "shape": 2.0
-        },
-        "terrace": {
-          "step": 350,
-          "strength": 0.7,
-          "warp": 0.35
-        },
         "palette": [
           [
             0.0,
@@ -842,6 +825,25 @@
           ],
           "wind_gen": "rhines"
         },
+        "terrace": {
+          "step": 350,
+          "strength": 0.7,
+          "warp": 0.35
+        },
+        "dunes": {
+          "height": 40,
+          "wavelength": 350,
+          "wind_lon": 100,
+          "wind_lat": -25
+        },
+        "volcanoes": {
+          "count": 5,
+          "radius": 18000,
+          "height": 3500,
+          "caldera": 0.14,
+          "caldera_depth": 0.4,
+          "shape": 2.0
+        },
         "albedo": 0.25,
         "albedo_src": "via Mars",
         "even_share": 0.7075,
@@ -873,12 +875,6 @@
       "seed": 8,
       "has_sea": false,
       "surface": {
-        "craters": {
-          "count": 30000,
-          "min_radius": 200,
-          "max_radius": 8000,
-          "depth": 0.17
-        },
         "amplitude": 1000,
         "palette": [
           [
@@ -898,6 +894,12 @@
             ]
           ]
         ],
+        "craters": {
+          "count": 30000,
+          "min_radius": 200,
+          "max_radius": 8000,
+          "depth": 0.17
+        },
         "albedo": 0.11,
         "albedo_src": "via Moon",
         "even_share": 0.013935832091621402,
@@ -930,12 +932,6 @@
       "seed": 9,
       "has_sea": false,
       "surface": {
-        "craters": {
-          "count": 32000,
-          "min_radius": 200,
-          "max_radius": 9000,
-          "depth": 0.17
-        },
         "amplitude": 2000,
         "palette": [
           [
@@ -955,6 +951,12 @@
             ]
           ]
         ],
+        "craters": {
+          "count": 32000,
+          "min_radius": 200,
+          "max_radius": 9000,
+          "depth": 0.17
+        },
         "albedo": 0.11,
         "albedo_src": "via Moon",
         "even_share": 0.013935832091621402,
@@ -1090,16 +1092,6 @@
       "seed": 11,
       "has_sea": true,
       "surface": {
-        "shelf": {
-          "height": 80,
-          "strength": 1.0
-        },
-        "valleys": {
-          "depth": 0.20,
-          "levels": 4,
-          "scale": 2,
-          "width": 0.25
-        },
         "amplitude": 5000,
         "octaves": 10,
         "persistence": 0.55,
@@ -1109,6 +1101,7 @@
           0.4,
           0.45
         ],
+        "sea_density": 1000,
         "palette": [
           [
             0.0,
@@ -1222,6 +1215,16 @@
           "freq": 10,
           "drift": 1e-05
         },
+        "valleys": {
+          "depth": 0.2,
+          "levels": 4,
+          "scale": 2,
+          "width": 0.25
+        },
+        "shelf": {
+          "height": 80,
+          "strength": 1.0
+        },
         "albedo": 0.294,
         "albedo_src": "via Earth",
         "even_share": 0.9323431643529773,
@@ -1250,19 +1253,6 @@
       "seed": 12,
       "has_sea": false,
       "surface": {
-        "craters": {
-          "count": 60000,
-          "min_radius": 300,
-          "max_radius": 14000,
-          "depth": 0.16
-        },
-        "glacial": {
-          "depth": 0.18,
-          "levels": 2,
-          "scale": 1.0,
-          "width": 0.4,
-          "snowline": 600
-        },
         "amplitude": 2000,
         "palette": [
           [
@@ -1282,6 +1272,19 @@
             ]
           ]
         ],
+        "craters": {
+          "count": 60000,
+          "min_radius": 300,
+          "max_radius": 14000,
+          "depth": 0.16
+        },
+        "glacial": {
+          "depth": 0.18,
+          "levels": 2,
+          "scale": 1.0,
+          "width": 0.4,
+          "snowline": 600
+        },
         "albedo": 0.4633486327493697,
         "albedo_src": "via Europa, converted",
         "even_share": 0.013935832091621402,
@@ -1312,12 +1315,6 @@
       "seed": 13,
       "has_sea": false,
       "surface": {
-        "craters": {
-          "count": 120000,
-          "min_radius": 400,
-          "max_radius": 22000,
-          "depth": 0.15
-        },
         "palette": [
           [
             0.0,
@@ -1336,6 +1333,12 @@
             ]
           ]
         ],
+        "craters": {
+          "count": 120000,
+          "min_radius": 400,
+          "max_radius": 22000,
+          "depth": 0.15
+        },
         "albedo": 0.11,
         "albedo_src": "via Moon",
         "even_share": 0.013935832091621402,
@@ -1367,12 +1370,6 @@
       "seed": 14,
       "has_sea": false,
       "surface": {
-        "craters": {
-          "count": 34000,
-          "min_radius": 90,
-          "max_radius": 4000,
-          "depth": 0.22
-        },
         "amplitude": 800,
         "palette": [
           [
@@ -1392,6 +1389,12 @@
             ]
           ]
         ],
+        "craters": {
+          "count": 34000,
+          "min_radius": 90,
+          "max_radius": 4000,
+          "depth": 0.22
+        },
         "albedo": 0.04769765337125865,
         "albedo_src": "via Phobos, converted",
         "even_share": 0.013935832091621402,
@@ -1425,12 +1428,6 @@
       "seed": 15,
       "has_sea": false,
       "surface": {
-        "craters": {
-          "count": 27000,
-          "min_radius": 70,
-          "max_radius": 3000,
-          "depth": 0.22
-        },
         "amplitude": 600,
         "palette": [
           [
@@ -1450,6 +1447,12 @@
             ]
           ]
         ],
+        "craters": {
+          "count": 27000,
+          "min_radius": 70,
+          "max_radius": 3000,
+          "depth": 0.22
+        },
         "albedo": 0.12946505915055917,
         "albedo_src": "via Callisto, converted",
         "even_share": 0.013935832091621402,
@@ -1483,19 +1486,6 @@
       "seed": 16,
       "has_sea": false,
       "surface": {
-        "craters": {
-          "count": 47000,
-          "min_radius": 250,
-          "max_radius": 12000,
-          "depth": 0.16
-        },
-        "glacial": {
-          "depth": 0.22,
-          "levels": 2,
-          "scale": 1.0,
-          "width": 0.4,
-          "snowline": 1100
-        },
         "amplitude": 5000,
         "palette": [
           [
@@ -1515,6 +1505,19 @@
             ]
           ]
         ],
+        "craters": {
+          "count": 47000,
+          "min_radius": 250,
+          "max_radius": 12000,
+          "depth": 0.16
+        },
+        "glacial": {
+          "depth": 0.22,
+          "levels": 2,
+          "scale": 1.0,
+          "width": 0.4,
+          "snowline": 1100
+        },
         "albedo": 0.72,
         "albedo_src": "via Pluto",
         "even_share": 0.43081302037615116,

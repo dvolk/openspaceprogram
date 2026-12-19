@@ -415,7 +415,7 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                  "kinds the AERO pass billed and prints the gap against the [drag] "
                  "row's own |F| and tau= as dF= / dTau=, so 'do the parts close on "
                  "the ship?' is a number rather than a guess, and the non-air kinds "
-                 "-- thrust, RCS, ground (wheel) -- are printed beside it as the "
+                 "-- thrust, RCS, ground (wheel), water -- are printed beside it as the "
                  "forces the air cannot account for (#1328). Gravity and pure "
                  "torques (reaction wheels, the COM-shift corrections) are not in the "
                  "list, so a parked hull's rows do not sum to zero. Columns follow "
@@ -1343,6 +1343,13 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                  "at fault: a wheel carrying nothing, a "
                  "tire scrubbing, or a moment the struts cannot see. Per substep, so it "
                  "is loud -- pair it with --sim-steps and grep.");
+
+    app.add_flag("--water-log", args.water_log,
+                 "Log the active ship's water law per interval (#1650): depth= is "
+                 "the COM below the sea sphere (+ = underwater), vol=/frac= the "
+                 "submerged volume and sum of part volume fractions, Fb=/Fd= the "
+                 "buoyancy and drag forces, vrel= the COM speed relative to the "
+                 "water, wet= any submerged part.");
 
     app.add_option("--postfx", args.postfx_spec,
                    "Post-processing effect, in the order given; repeatable "

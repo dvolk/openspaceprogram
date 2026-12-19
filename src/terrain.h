@@ -183,6 +183,11 @@ struct TerrainBody {
     /* Mean-sea sphere radius (#404). Apsides are radii from the CENTRE, so
        altitude subtracts THIS, not `radius`. */
     double seaLevelRadius() const { return (double)radius + (double)surface.sea_level; }
+    /* The water sphere PHYSICS rests on: the rendered sea shell's radius once
+       built (ocean_radius carries the 0.1 m z-fight offset), else the datum. */
+    double waterSurfaceRadius() const {
+        return ocean_radius > 0.0f ? (double)ocean_radius : seaLevelRadius();
+    }
     /* A place on this body at CLEAR metres above the ANALYTIC ground -- the
        surface the mesh reaches for, so a pinned pose does not slide when the mesh
        changes. Needs `transform`, so the paint pass calls it (--free-cam-llh). */

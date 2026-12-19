@@ -4,6 +4,8 @@
 
 #include <glm/glm.hpp>
 
+#include "water.h"
+
 // Bullet types are forward-declared only: this header stays free of Bullet
 // includes. Complete types come from btcommon.h.
 class btRigidBody;
@@ -55,6 +57,10 @@ struct Body {
        polygons, not their sum and not the hull of the merged vertices (#463). */
     std::vector<glm::dvec3> hullVerts;
 
+    /* Displaced-volume hull for buoyancy and water drag (src/water.h): the same
+       collision hull with faces, measured once at part build. */
+    water::Hull waterHull;
+
     /* The shape's inertia diagonal per kilogram. Exactly LINEAR in mass for a fixed
        shape, so it is computed once. */
     glm::dvec3 inertiaPerKg = glm::dvec3(0.0);
@@ -102,6 +108,8 @@ btRigidBody *getRigidBody(Body *b);
 /* Read body->shape's hull vertices into body->hullVerts. Defined in physics.cpp
    (needs the complete shape type). */
 void captureHullVerts(Body *body);
+/* Build body->waterHull (convex hull faces + volume + centroid) from hullVerts. */
+void captureWaterHull(Body *body);
 
 Body *create_body(Mesh *mesh, Shader *shader, Texture *texture,
                   float x, float y, float z, float mass,

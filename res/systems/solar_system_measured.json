@@ -238,6 +238,7 @@
           0.18,
           0.5
         ],
+        "sea_density": 1025,
         "heightmap": "res/heightmaps/earth/earth_hm.i16",
         "detail_amplitude": 250,
         "detail_ridged": 1.0,

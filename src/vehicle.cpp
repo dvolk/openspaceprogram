@@ -31,6 +31,7 @@
 #include "gimbal.h"    // the engine-gimbal law (gimbalDir / gimbalStep)
 #include "rcs.h"       // the RCS nozzle allocator (rcsAllocate)
 #include "wheel.h"     // the landing-gear ground law (wheel::force)
+#include "water.h"     // buoyancy, water drag and splash policy
 #include "constants.h" // kSoiMargin, kShipGround*, kTerrainBand
 
 /* The part tree becomes ONE rigid body: a btCompoundShape of the part hulls at their
@@ -4182,6 +4183,25 @@ glm::dvec3 Vehicle::airRelativeVel(const glm::dvec3 &com) {
     return glm::transpose(frame->root_orient) * (v_ship_root - v_air_root);
 }
 
+/* Velocity relative to the WATER at `com`: water rests in the body's rotating
+   frame (no currents yet), so airRelativeVel's frame handling with no wind,
+   returned in ship axes. */
+glm::dvec3 Vehicle::waterRelativeVel(const glm::dvec3 &com) {
+    if(frame == nullptr || m_parent == nullptr
+       || m_parent->rot_frame == nullptr) {
+        return GetVel();
+    }
+    Frame *R = m_parent->rot_frame;
+    if(frame == R) { return GetVel(); }
+    const glm::dvec3 com_rot = frame->GetOrientRelTo(R) * com
+                             + frame->GetPositionRelTo(R);
+    const glm::dvec3 v_water_rot = glm::cross(R->omega(), com_rot);
+    const glm::dvec3 v_water_root = R->root_vel + R->root_orient * v_water_rot;
+    const glm::dvec3 v_ship_root = frame->root_vel
+        + frame->root_orient * (GetVel() + frame->GetStasisVelocity(com));
+    return glm::transpose(frame->root_orient) * (v_ship_root - v_water_root);
+}
+
 glm::dvec3 Vehicle::applyAeroForce(double h, const TerrainBody *star) {
     // Everything here is a force (not an impulse): Bullet integrates it over the
     // substep. One exception since #1219 -- h is load-bearing for the control-surface
@@ -5876,6 +5896,175 @@ static void logGroundContact(double t, Vehicle *v, Part *p, const char *kind,
            glm::dot(F, n), glm::length(F - n * glm::dot(F, n)),
            glm::dot(tau, b[2]), glm::dot(tau, b[0]), glm::dot(tau, b[1]),
            compression, gap, drawgap, slipM);
+}
+
+/* Per-part buoyancy and water drag (src/water.h): clip each hull by the local
+   sea-plane tangent, force at the wetted centroid, momentum-clamped drag.
+   Mesh-mode seas only; a radial pre-test keeps space a no-op. */
+void Vehicle::applyWaterForces(double h) {
+    lastWaterForce = glm::dvec3(0.0);
+    lastWaterDrag = glm::dvec3(0.0);
+    lastWaterVolume = 0.0;
+    lastWaterFrac = 0.0;
+    lastWaterDepth = 0.0;
+    lastWaterVrel = 0.0;
+    waterImpact = WaterImpact{};
+    if(m_parent == nullptr || frame == nullptr || hull == nullptr
+       || !hullInWorld()) {
+        waterWet = false;
+        return;
+    }
+    const Surface &surf = m_parent->surface;
+    if(!surf.has_sea || surf.ocean_mode != OceanMode::Mesh) {
+        waterWet = false;
+        return;
+    }
+    Frame *R = m_parent->rot_frame ? m_parent->rot_frame : m_parent->frame;
+    if(R == nullptr) { waterWet = false; return; }
+    const glm::dvec3 com = comPos();
+    double extent = 0.0;
+    for(Part *p : parts) {
+        if(p->body == nullptr || !p->body->waterHull.valid()) { continue; }
+        extent = std::max(extent, glm::length(partPos(p) - com)
+                                  + p->body->waterHull.radius);
+    }
+    const glm::dmat3 toRot = frame->GetOrientRelTo(R);
+    const glm::dvec3 rotPos = frame->GetPositionRelTo(R);
+    const glm::dvec3 comRot = toRot * com + rotPos;
+    const double rCom = glm::length(comRot);
+    const double Rsea = m_parent->waterSurfaceRadius();
+    const double depth = Rsea - rCom;
+    lastWaterDepth = depth;
+    if(extent <= 0.0 || depth <= -extent) {
+        waterWet = false;
+        return;
+    }
+
+    const double rho = (double)surf.sea_density > 0.0
+        ? (double)surf.sea_density : water::kDefaultDensity;
+    /* Effective gravity at the COM: gravity toward the body centre plus the
+       frame's static fictitious terms. Opposing THIS (not gravity alone) lets a
+       floating hull sit at rest in the rotating frame with no tangential drift. */
+    glm::dvec3 aDown(0.0);
+    {
+        const glm::dvec3 rel = com - frame->gravity_center;
+        const double r2 = glm::length2(rel);
+        if(r2 > 0.0) {
+            aDown = -(6.674e-11 * (double)m_parent->mass) * rel
+                    / (r2 * std::sqrt(r2));
+        }
+        if(frame->isNonInertial()) {
+            aDown += frame->GetFictitiousAccel(com, glm::dvec3(0.0));
+        }
+    }
+    const glm::dvec3 vRelCom = waterRelativeVel(com);
+    lastWaterVrel = glm::length(vRelCom);
+
+    struct Hit {
+        Part *p = nullptr;
+        glm::dvec3 rel = glm::dvec3(0.0);      // centroid - COM, frame axes
+        glm::dvec3 point = glm::dvec3(0.0);    // centroid, frame axes
+        glm::dmat3 rot = glm::dmat3(1.0);      // part-local -> frame axes
+        double volume = 0.0;                   // displaced [m^3]
+        double frac = 0.0;                     // submerged volume fraction
+    };
+    std::vector<Hit> hits;
+    hits.reserve(parts.size());
+    double totalVol = 0.0;
+    for(Part *p : parts) {
+        if(p->body == nullptr) { continue; }
+        const water::Hull &wh = p->body->waterHull;
+        if(!wh.valid()) { continue; }
+        glm::dvec3 pPos;
+        glm::dmat3 pOrient;
+        partWorldPose(p, pPos, pOrient);
+        const glm::dvec3 pPosRot = toRot * pPos + rotPos;
+        const glm::dmat3 pRot = toRot * pOrient;   // part-local -> rot axes
+        const double pr = glm::length(pPosRot);
+        if(pr <= 0.0) { continue; }
+        const glm::dvec3 nRot = pPosRot / pr;
+        /* Signed depth of the hull's own centre, for the sphere test. */
+        const glm::dvec3 wcRot = pPosRot + pRot * wh.center;
+        const double cDepth = Rsea - glm::dot(nRot, wcRot);
+        if(cDepth <= -wh.radius) { continue; }
+        /* Water plane in part-local coords: nLocal . x = offset, submerged side
+           nLocal . x <= offset. */
+        const glm::dvec3 nLocal = glm::transpose(pRot) * nRot;
+        const double offset = Rsea - glm::dot(nRot, pPosRot);
+        water::Submerged sub;
+        if(cDepth >= wh.radius) {
+            sub.volume = wh.volume;
+            sub.centroid = wh.center;
+        } else {
+            sub = water::clipBelow(wh, nLocal, offset);
+        }
+        if(!(sub.volume > 1e-9)) { continue; }
+        const double frac = std::min(1.0, sub.volume / wh.volume);
+        const glm::dvec3 point = pPos + pOrient * sub.centroid;
+        const glm::dvec3 rel = point - com;
+        const glm::dvec3 Fb = water::buoyantForce(rho, sub.volume, aDown);
+        ApplyForce(hull, rel, Fb);
+        if(recordForceVecs) {
+            lastForceVecs.push_back({ rel, Fb, kForceBuoyancy, 0.0f, false,
+                                      p->def ? p->def->name.c_str() : nullptr });
+        }
+        lastWaterForce += Fb;
+        totalVol += sub.volume;
+        lastWaterFrac += frac;
+        hits.push_back(Hit{p, rel, point, pOrient, sub.volume, frac});
+    }
+    lastWaterVolume = totalVol;
+    if(hits.empty()) {
+        waterWet = false;
+        return;
+    }
+
+    const glm::dvec3 omega = GetAngVelocity(hull);
+    const double nHits = (double)hits.size();
+    for(const Hit &hit : hits) {
+        const glm::dvec3 vPoint = vRelCom + glm::cross(omega, hit.rel);
+        const double speed = glm::length(vPoint);
+        if(!(speed > 1e-6)) { continue; }
+        const glm::dvec3 vHat = vPoint / speed;
+        const glm::dvec3 dirLocal = glm::transpose(hit.rot) * vHat;
+        const double area = projectedArea(hit.p->body->hullVerts, dirLocal);
+        if(!(area > 0.0)) { continue; }
+        /* Submerged wetted area scales as V^(2/3), not V: a capsule a fifth
+           submerged still has most of its waterline cross-section in the way. */
+        const double areaEff = area * std::cbrt(hit.frac * hit.frac);
+        glm::dvec3 Fd = water::dragForce(rho, water::kDragCd, areaEff, vPoint);
+        const double stopRate = impulseMass(hull, hit.rel, vHat) / (h * nHits);
+        Fd = water::clampDrag(Fd, speed, stopRate);
+        ApplyForce(hull, hit.rel, Fd);
+        if(recordForceVecs) {
+            lastForceVecs.push_back({ hit.rel, Fd, kForceWaterDrag, 0.0f, false,
+                                      hit.p->def ? hit.p->def->name.c_str() : nullptr });
+        }
+        lastWaterDrag += Fd;
+    }
+
+    const bool nowWet = totalVol > 1e-9;
+    if(nowWet && !waterWet) {
+        /* One splash per entry: the deepest-displaced part witnesses it, speed
+           read at that point's normal closing rate relative to the sea. */
+        const Hit *best = &hits[0];
+        for(const Hit &hit : hits) {
+            if(hit.volume > best->volume) { best = &hit; }
+        }
+        const glm::dvec3 pointRot = toRot * best->point + rotPos;
+        const double pr = glm::length(pointRot);
+        const glm::dvec3 upRot = pr > 0.0 ? pointRot / pr : glm::dvec3(0.0, 0.0, 1.0);
+        const glm::dvec3 upFrame = glm::transpose(toRot) * upRot;
+        const glm::dvec3 vPoint = vRelCom + glm::cross(omega, best->rel);
+        const double speed = std::max(0.0, -glm::dot(vPoint, upFrame));
+        if(speed > 0.05) {
+            waterImpact.part = best->p;
+            waterImpact.point = best->point;
+            waterImpact.normal = upFrame;
+            waterImpact.speed = speed;
+        }
+    }
+    waterWet = nowWet;
 }
 
 /* The ground reaction on the gear wheels and landing legs (src/wheel.h). Per

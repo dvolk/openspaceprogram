@@ -2114,6 +2114,8 @@ def build_base(verbose_air=False):
          # micro_* below. Procedural bodies default to 15 (see terragen.h).
          {'amplitude': 8000, 'octaves': 9, 'sea_level': 0.0,
           'sea_color': [0.0, 0.18, 0.50],
+          # Seawater (kg/m^3): buoyancy and water drag (src/water.h).
+          'sea_density': 1025,
           # Authored macro relief (GEBCO 2008 merge;
           # utils/heightmaps/gen_earth_hm.py + staging/heightmaps/earth/NOTES.md).
           # Fine noise is residual only.

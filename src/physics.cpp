@@ -1,5 +1,6 @@
 #include "btcommon.h"
 #include <BulletCollision/CollisionShapes/btHeightfieldTerrainShape.h>
+#include <LinearMath/btConvexHullComputer.h>
 
 #define GLM_ENABLE_EXPERIMENTAL
 
@@ -405,6 +406,57 @@ void captureHullVerts(Body *body) {
                 glm::dvec3(v.getX(), v.getY(), v.getZ()));
         }
     }
+}
+
+/* Buoyancy shape: the collision hull again, with faces, so water::clipBelow can
+   cut it by the sea plane. Built once per part beside hullVerts. */
+void captureWaterHull(Body *body) {
+    body->waterHull = water::Hull{};
+    const std::vector<glm::dvec3> &vs = body->hullVerts;
+    if(vs.size() < 4) { return; }
+    btConvexHullComputer computer;
+    const btScalar shrink = computer.compute(&vs[0].x, (int)sizeof(glm::dvec3),
+                                             (int)vs.size(), 0.0, 0.0);
+    if(shrink < 0.0 || computer.faces.size() < 4) { return; }
+    water::Hull &h = body->waterHull;
+    const int nv = (int)computer.vertices.size();
+    h.verts.resize((size_t)nv);
+    glm::dvec3 inside(0.0);
+    for(int i = 0; i < nv; i++) {
+        const btVector3 &v = computer.vertices[i];
+        h.verts[(size_t)i] = glm::dvec3(v.x(), v.y(), v.z());
+        inside += h.verts[(size_t)i];
+    }
+    if(nv > 0) { inside /= (double)nv; }
+    h.faceStart.push_back(0);
+    for(int f = 0; f < computer.faces.size(); f++) {
+        const btConvexHullComputer::Edge *e0 = &computer.edges[computer.faces[f]];
+        const btConvexHullComputer::Edge *e = e0;
+        std::vector<uint32_t> face;
+        do {
+            face.push_back((uint32_t)e->getSourceVertex());
+            e = e->getNextEdgeOfFace();
+        } while(e != e0 && face.size() <= (size_t)nv);
+        if(face.size() < 3 || face.size() > (size_t)nv) {
+            h = water::Hull{};
+            return;
+        }
+        /* Faces must be CCW seen from outside: flip against the vertex mean. */
+        glm::dvec3 nrm(0.0), fc(0.0);
+        for(size_t i = 0; i < face.size(); i++) {
+            const glm::dvec3 &a = h.verts[face[i]];
+            const glm::dvec3 &b = h.verts[face[(i + 1) % face.size()]];
+            nrm += glm::cross(a, b);
+            fc += a;
+        }
+        fc /= (double)face.size();
+        if(glm::dot(nrm, fc - inside) < 0.0) {
+            std::reverse(face.begin(), face.end());
+        }
+        for(uint32_t idx : face) { h.faceVerts.push_back(idx); }
+        h.faceStart.push_back((uint32_t)h.faceVerts.size());
+    }
+    if(!water::measure(h)) { h = water::Hull{}; }
 }
 
 struct AnyContactCallback : public btCollisionWorld::ContactResultCallback {

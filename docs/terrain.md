@@ -568,7 +568,8 @@ Authored per body in the system JSON: `has_sea` (body key), `surface.sea_level`,
 `surface.sea_color`, `surface.sea_shelf_depth` (#1584), `surface.sea_glint` /
 `surface.sea_waves` (#1585, the shimmer: wave 1.0 = 0.035 m/m of slope, glint 1.0 =
 each path's own authored peak — they are NOT the same peak, #1594), `surface.ocean`
-("mesh" | "flat", default "mesh").
+("mesh" | "flat", default "mesh"), and optional `sea_density` [kg/m³] for
+buoyancy/water drag (`docs/water.md`; default 1000, Earth 1025).
 `sea_level` present implies `has_sea`; `"ocean"` with no sea REFUSES (a
 renderer named with no sea does nothing). A sea on a banded world is REFUSED at
 load (#843): a giant has no surface to stand on. A datum standing at or above
@@ -614,11 +615,11 @@ sea areas are painted `sea_color` as vertex colour, and there is no shell.
 Scale-proof: a body whose flat faces would otherwise sit below the sea-level
 sphere still gets a walkable sea. No shipped body uses Flat today.
 
-**There is no water physics.** No buoyancy, no support, no swimming. On a
-Mesh-sea body (Earth included now) a craft sinks to the sea floor and rests
-there; Earth's old Flat clamp made the sea literally the ground. #1495 tracks
-buoyancy; DESIGN.md future work lists ships/subs/swimming on the same water
-datum.
+**Water physics, stage 1 (#1650, docs/water.md).** Mesh-mode seas apply
+per-part buoyancy and water drag (`Vehicle::applyWaterForces` / `src/water.h`)
+on the rendered sea sphere (`waterSurfaceRadius()`), with a forgiving splash
+event. Flat-mode bodies keep their terrain clamp and get no water forces.
+Ships/subs/swimming are #1651/#1652/#1653; #1495 is the umbrella.
 
 Sea-adjacent readouts: `Biome::Ocean` (needs `has_sea` AND asl <= 0 — a dry
 body's basin is Lowland), the surfmap's "ground+ocean" type (paints sea over
@@ -807,8 +808,9 @@ the palette ramp reads it.
   terrain pokes through on Earth. An analytic-sea attempt is parked in
   `stash@{0}` / `reports/ocean-analytic-experiment2026_12_10/` (section 6);
   the approach question is still open.
-- **#1495** Water has no physics (XL): buoyancy, then Earth retires the Flat
-  clamp; swimming/subs build on the same datum. Blocks all water gameplay.
+- **#1495** Water physics umbrella (XL): stage 1 floating/sinking landed as
+  #1650 (`docs/water.md`); Flat clamp kept for now by decision; ships/subs/
+  swimming/polish are #1651–#1654.
 - **#1355** Ships falling through terrain (XL, design): collision coupled to
   render LOD; the tracking ticket for the real fix. Read with #1322 (the
   twitch) and #1262 (determinism, mitigated by `--terrain-sync`).

@@ -805,6 +805,9 @@ struct Surface {
     float micro_persistence = 0.6f;
     bool has_sea = false;
     float sea_level = 0.0f;      // [m] above base radius; floor is flat here
+    /* [kg/m^3] Water density for buoyancy and water drag (src/water.h). Default
+       is fresh water; Earth authors seawater (1025). Mesh seas only. */
+    float sea_density = 1000.0f;
     glm::vec3 sea_color = glm::vec3(0.1f, 0.1f, 0.8f);
     /* [m] Bathymetry tint: 0 = every water pixel paints sea_color flat. Above 0,
        water this deep or shallower lightens toward the shore, so the height clamp

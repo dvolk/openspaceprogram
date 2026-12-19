@@ -11,6 +11,7 @@
 #include "eva.h"                 // Kerbal::armInput (the kerbal's controls)
 #include "impact.h"              // kHardImpactSpeed, kDestroyImpactSpeed (#1553)
 #include "drag.h"                // formatAlphaDeg: the one spelling of a refused AoA (#1058)
+#include "water.h"               // splashHurts: the forgiving splashdown policy
 #include "orbit.h"               // OrbitElements, computeOrbitElements
 #include "part.h"                // Part (the force and fuel rows)
 #include "solar.h"               // sunSample: the --solar-log flux (#687)
@@ -242,6 +243,23 @@ static void reportSuspensionImpacts(Game &g, double t,
     }
 }
 
+/* Water entries: one splash per hull per entry. The damage policy is water.h's
+   splashHurts (forgiving: free below kSplashSafeSpeed); below it the splash
+   still reports so screens and audio can see it. */
+static void reportWaterImpacts(Game &g, double t,
+                               std::vector<std::pair<Vehicle *, double>> &doomed) {
+    for(Vehicle *v : g.vehicles) {
+        const Vehicle::WaterImpact wi = v->waterImpact;
+        v->waterImpact = Vehicle::WaterImpact{};
+        if(wi.speed < kHardImpactSpeed) { continue; }
+        printImpact(g, t, v, wi.part, wi.point, wi.normal, wi.speed, -1.0,
+                    nullptr, "splash");
+        if(water::splashHurts(wi.speed)) {
+            applyImpactCost(g, t, v, wi.part, wi.speed, "splash", doomed);
+        }
+    }
+}
+
 /* One substep's impact records: Bullet manifolds plus the analytic gear/leg
    touches that make none. Drains right after physics_tick, before a hull can
    retire or the force pass can run again. */
@@ -253,6 +271,7 @@ static void reportImpacts(Game &g, double t) {
     take_contact_impacts(raw);
     reportRigidImpacts(g, t, raw, doomed);
     reportSuspensionImpacts(g, t, doomed);
+    reportWaterImpacts(g, t, doomed);
     /* Now, and only now: loseVehicleToImpact() retires, which erases from
        Game::vehicles, and both walks above are reading that list. A hull lost here is
        out of the list before the substep loop's next pass and before updateDocking(). */
@@ -752,6 +771,8 @@ void tick(Game &g) {
                        the frame's clock would print four identical rows a millisecond
                        apart, which is the one thing the flag exists to separate. */
                     s->applyGroundForces(h, g.args.ground_log ? tSub : -1.0);
+                    // Buoyancy + water drag; a no-op off a Mesh-mode sea.
+                    s->applyWaterForces(h);
                     /* #675: last, so it reads the three forces THIS substep handed the
                        integrator (thrust, gravity, air) in one breath. Charges nothing
                        Bullet has not been given; a railed hull never reaches here (the
@@ -1660,6 +1681,23 @@ void tick(Game &g) {
             }
         }
 
+        /* --water-log: active ship's water law. depth= COM below the sea sphere
+           (+ = underwater); vol=/frac= displaced volume and part fraction sum;
+           Fb=/Fd= force sums, vrel= COM speed relative to water, wet= submerged. */
+        if(g.ship && g.args.water_log) {
+            const Uint32 now_ms = g.logClockMs();
+            if(g.logDue(kGateWater, now_ms, g.orbit_log_interval_ms)) {
+                const Vehicle *s = g.ship;
+                printf("[water] t=%.1fs depth=%.2f m vol=%.3f m3 frac=%.3f "
+                       "Fb=%.1f N Fd=%.1f N vrel=%.2f m/s wet=%d\n",
+                       g.time, s->lastWaterDepth, s->lastWaterVolume,
+                       s->lastWaterFrac, glm::length(s->lastWaterForce),
+                       glm::length(s->lastWaterDrag), s->lastWaterVrel,
+                       s->waterWet ? 1 : 0);
+                fflush(stdout);
+            }
+        }
+
         /* --record and the recorder ring (#662, #674, #972): ONE sample per due tick,
            two sinks. Gated on its own clock (--record-interval) because the log rate and
            the trace rate want different things. The RING fills whether or not --record was
@@ -1717,7 +1755,7 @@ void tick(Game &g) {
            Fright=/Fup=/Fnose=; arms go on (port, up, nose) == [grndlog]'s arm= (reading an
            arm the other way round "puts a roll-away on the wrong wheels"). Moments are
            tauR/tauP/tauY the way [drag] labels them. Arms are metres from the COM.
-           The non-air kinds -- thrust, RCS, ground -- print but stay OUT of the aero sum:
+           The non-air kinds -- thrust, RCS, ground, water -- print but stay OUT of the aero sum:
            they are the forces the air cannot account for. Each row names WHO billed it
            (#1353) as the catalogue def's string, not a part index or Part* -- #1058's ban
            still holds (a stage reshuffles parts between recording and reading; pointers
