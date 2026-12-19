@@ -381,14 +381,20 @@ void main()
     }
 
     float NdotL = dot(sunDir, Nd);
-    float directVis = sunVis * cloudVis;
+    float sunAlt = dot(up, sunDir);
+    // Planet blocks the sun below the local horizon (shadow map is local only);
+    // altitude lowers it to -dip so peaks still catch a low sun.
+    float dip = acos(clamp(colourParams.y
+                           / (colourParams.y + max(alt, 0.0)), 0.0, 1.0));
+    float horizonVis = smoothstep(-sin(dip) - 0.005, -sin(dip) + 0.005,
+                                  sunAlt);
+    float directVis = sunVis * cloudVis * horizonVis;
     float diffuse = max(NdotL, 0.0) * directVis;
 
     // Skylight (#1498): the air column lights the ground from the whole dome;
     // airless bodies get only ground bounce, and twilight reaches below the
     // horizon by skyParams.y. docs/terrain.md owns the law.
     float sky = dot(Nd, up) * 0.5 + 0.5;
-    float sunAlt = dot(up, sunDir);
     vec3 bounce = vec3(0.02, 0.018, 0.015) * smoothstep(-0.02, 0.15, sunAlt);
     vec3 skyTint = mix(vec3(1.0), hazeColor, 0.5);
     float twi = smoothstep(-skyParams.y, 0.3, sunAlt);

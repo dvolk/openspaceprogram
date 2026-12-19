@@ -659,6 +659,10 @@ underside shows without both faces double-blending.
   NOT gated by the haze toggle:
   fog is a view effect, this is lighting. Ocean and ships still use their
   body-blind floors (#1499); the direct beam does not redden at low sun (#1500).
+  Direct sun is gated by the local geometric horizon (`sunAlt` vs
+  `-sin(dip)` where `dip = acos(R / (R + alt))` is the altitude horizon dip,
+  0.005 soft edge): the shadow map only holds local terrain, so without it
+  slopes facing a sun 7 degrees below the horizon caught full direct light.
   Terrain, Flat-sea and Mesh-sea cloud shadows now sample the baked deck
   directly (see Ground lighting above; #1501).
 - **Clouds** (`BuildClouds`): deck at `clouds.height` metres above the SEA-LEVEL
