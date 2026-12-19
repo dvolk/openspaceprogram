@@ -1,8 +1,8 @@
 // terragen.h -- terrain generation as pure math (glm + STL only: no GL, no Bullet,
 // no game state), so tests can pin it. The game-side half is terrain.h.
 // Relief = amplitude/2.28 * (0.7*continents + 1.4*mask*belt*mountains
-//        + 0.18*hills - surface.valleys carve) + optional craters [m] on the
-// UNIT SPHERE; buildGridGeom() band-limits octaves shorter than ~2 cells.
+//        + 0.18*hills - valleys/glacial carve) + optional craters/volcanoes [m]
+// on the UNIT SPHERE; buildGridGeom() band-limits octaves shorter than ~2 cells.
 
 #pragma once
 
@@ -636,6 +636,65 @@ inline const CraterField::CellEntry *craterFindCell(
     }
 }
 
+/* Volcanic cones ("surface.volcanoes"): seeded radial edifices added in metres
+   in terrainRelief. `shape` > 1 = concave stratovolcano flanks, < 1 = shield
+   with a basal scarp; `caldera` > 0 cuts a quadratic summit bowl. */
+struct VolcanoParams {
+    int count = 0;
+    float radius = 0.0f;        // [m] nominal base radius (varied per cone)
+    float height = 0.0f;        // [m] nominal summit lift above local ground
+    float caldera = 0.14f;      // caldera radius / cone radius; 0 = pointed
+    float caldera_depth = 0.35f;// caldera floor drop / cone height
+    float shape = 1.6f;         // flank exponent
+};
+
+struct VolcanoField {
+    struct Cone {
+        glm::vec3 center = glm::vec3(0.0f);
+        float theta_reach = 0.0f; // angular base radius [rad]
+        float r_chord = 0.0f;     // chord radius on the unit sphere (LOD fade)
+        float cos_reach = 0.0f;   // cos(theta_reach), for a dot fast-reject
+        float height_m = 0.0f;
+    };
+    VolcanoParams params;
+    std::vector<Cone> cones;
+    float max_height = 0.0f;
+    float max_radius = 0.0f;
+};
+
+inline std::shared_ptr<const VolcanoField> buildVolcanoField(
+        double body_seed, const VolcanoParams &vp, float body_radius) {
+    if(vp.count <= 0 || !(body_radius > 0.0f) || !(vp.radius > 0.0f)
+       || !(vp.height > 0.0f)) {
+        return nullptr;
+    }
+    auto field = std::make_shared<VolcanoField>();
+    field->params = vp;
+    const int64_t iseed = (int64_t)std::llround(body_seed);
+    CraterRng rng(craterHash64((uint64_t)iseed * 0x9E3779B97F4A7C15ULL
+                               ^ 0x7A1C0A5E3B2D9F11ULL));
+    field->cones.reserve((size_t)vp.count);
+    for(int i = 0; i < vp.count; i++) {
+        const double z = 2.0 * (double)rng.next01() - 1.0;
+        const double phi = 2.0 * glm::pi<double>() * (double)rng.next01();
+        const double rr = std::sqrt(std::max(0.0, 1.0 - z * z));
+        VolcanoField::Cone c;
+        c.center = glm::vec3((float)(rr * std::cos(phi)), (float)z,
+                             (float)(rr * std::sin(phi)));
+        const float radius_m = vp.radius * (0.75f + 0.5f * rng.next01());
+        c.height_m = vp.height * (0.75f + 0.5f * rng.next01());
+        const double max_theta = glm::pi<double>() * 0.95;
+        c.theta_reach = (float)std::min((double)radius_m
+                                        / (double)body_radius, max_theta);
+        c.r_chord = 2.0f * std::sin(0.5f * c.theta_reach);
+        c.cos_reach = (float)std::cos((double)c.theta_reach);
+        field->max_height = std::max(field->max_height, c.height_m);
+        field->max_radius = std::max(field->max_radius, radius_m);
+        field->cones.push_back(c);
+    }
+    return field;
+}
+
 struct Surface {
     float amplitude = 2500.0f;   // [m] tallest relief above the base radius
     /* noise octaves: continents 0..5, mountains 2..N-1. Default 15 reaches the
@@ -671,6 +730,15 @@ struct Surface {
     float dune_height = 0.0f;
     float dune_wavelength = 350.0f;
     glm::vec3 dune_axis = glm::vec3(1.0f, 0.0f, 0.0f);
+    /* Volcanic cones ("surface.volcanoes"); null = none. Built at load, read-only. */
+    std::shared_ptr<const VolcanoField> volcanoes;
+    /* Alpine glacial carving ("surface.glacial"): U-profile troughs and cirques
+       carved only above `snowline` [m ASL]. 0 depth = off. */
+    float glacial_depth = 0.0f;
+    int glacial_levels = 3;
+    float glacial_scale = 2.0f;
+    float glacial_width = 0.30f;
+    float glacial_snowline = 1200.0f;
     float detail_amplitude = 250.0f;
     /* [m] Radius around an authored site at which the FBM terms return to full
        size. Decouples "the world has shape" from "the shipped strips grade": on
@@ -748,9 +816,11 @@ struct Surface {
         if(heightmap) {
             return heightmap->maxMetres()
                  + std::max(0.0f, detail_amplitude + micro_amplitude)
-                 + (craters ? craters->max_lift : 0.0f);
+                 + (craters ? craters->max_lift : 0.0f)
+                 + (volcanoes ? volcanoes->max_height : 0.0f);
         }
         return amplitude + (craters ? craters->max_lift : 0.0f)
+             + (volcanoes ? volcanoes->max_height : 0.0f)
              + 0.35f * std::max(0.0f, terrace_step);
     }
     /* [m ASL] Where the biome buckets sit, measured from a walk of this body's own
@@ -894,6 +964,50 @@ inline float terrainCraterDelta(const Surface &s, const glm::vec3 &p,
         }
     }
     return glm::clamp(delta, -cf->max_depth, cf->max_lift);
+}
+
+/* Metres added by the volcano cones at p. Same chord-radius LOD fade as craters;
+   nz[2..3] bulge the contour radius and nz[4] scales the profile, both fading
+   to zero at summit and base so the outline stays watertight. */
+inline float terrainVolcanoDelta(const Surface &s, const glm::vec3 &p,
+                                 float fade, const float *nz, int nrun) {
+    const VolcanoField *vf = s.volcanoes.get();
+    if(!vf || vf->cones.empty()) { return 0.0f; }
+    const float lambda = (fade < 90.0f)
+        ? std::exp2(-fade) / std::max(s.frequency, 0.01f) : 0.0f;
+    const float fadeLo = 0.5f * lambda;
+    const float fadeHi = 1.5f * lambda;
+    const VolcanoParams &vp = vf->params;
+    const float cr = std::clamp(vp.caldera, 0.0f, 0.8f);
+    const float cd = std::clamp(vp.caldera_depth, 0.0f, 1.0f);
+    const float shape = std::max(vp.shape, 0.1f);
+    float lift = 0.0f;
+    for(const VolcanoField::Cone &c : vf->cones) {
+        const float dc = glm::dot(p, c.center);
+        if(dc <= c.cos_reach) { continue; }
+        const float w = (lambda > 0.0f)
+            ? glm::smoothstep(fadeLo, fadeHi, c.r_chord) : 1.0f;
+        if(!(w > 0.0f)) { continue; }
+        const float theta = std::acos(glm::clamp(dc, -1.0f, 1.0f));
+        float x = theta / std::max(c.theta_reach, 1e-5f);
+        if(nz && nrun > 3) {
+            const float bulge = 0.16f * (x * (1.0f - x) * 4.0f)
+                              * (0.6f * nz[2] + 0.4f * nz[3]);
+            x = glm::clamp(x + bulge, 0.0f, 1.0f);
+        }
+        float prof;
+        if(cr > 0.0f && x < cr) {
+            const float u = x / cr;
+            prof = (1.0f - cd) + cd * u * u;
+        } else {
+            const float y = (cr > 0.0f)
+                ? (x - cr) / std::max(1.0f - cr, 1e-4f) : x;
+            prof = std::pow(std::max(0.0f, 1.0f - y), shape);
+        }
+        if(nz && nrun > 4) { prof *= 1.0f + 0.08f * nz[4]; }
+        lift += c.height_m * prof * w;
+    }
+    return lift;
 }
 
 /* Where a ray from a point towards the star could meet a body's solid sphere, and how
@@ -1217,6 +1331,7 @@ inline float terrainRelief(const glm::vec3& p, const TerrainParams& t,
             }
         }
         if (s.craters) { h += terrainCraterDelta(s, p, fade); }
+        if (s.volcanoes) { h += terrainVolcanoDelta(s, p, fade, nullptr, 0); }
         return h;
     }
 
@@ -1358,6 +1473,45 @@ inline float terrainRelief(const glm::vec3& p, const TerrainParams& t,
         }
         h -= carve;
     }
+    /* Alpine glacial carve: U-profile troughs (flat floor, steep walls) cut into
+       the same crease network, but only above the snowline so upper slopes and
+       basin heads become cirques and u-shaped valleys. */
+    if (s.glacial_depth > 0.0f && nrun > 2) {
+        const float amp_scale = s.amplitude / 2.28f;
+        const float alt_m = h * amp_scale - s.sea_level;
+        const float line = std::max(s.glacial_snowline, 1.0f);
+        const float ramp = std::max(0.30f * line, 150.0f);
+        const float gate = glm::smoothstep(line, line + ramp, alt_m);
+        if (gate > 0.0f) {
+            const int maxl = std::clamp(s.glacial_levels, 1, kMaxTerrainOctaves);
+            const float scale = std::max(s.glacial_scale, 0.05f);
+            const float log2scale = std::log2(scale);
+            const float gw = std::max(s.glacial_width, 0.05f);
+            const glm::vec3 gq = qw * scale + glm::vec3(61.3f, 29.7f, 5.1f);
+            glm::vec3 gp = gq * 8.0f;
+            float gsum = 0.0f, amp = 1.0f;
+            for (int k = 0; k < maxl; k++, gp *= 2.0f, amp *= s.persistence) {
+                const float eff = (float)(k + 2) + log2scale;
+                const float w = glm::clamp(fade - eff, 0.0f, 1.0f);
+                if (!(w > 0.0f)) { break; }
+                const float n = glm::simplex(gp);
+                const float x = glm::clamp(std::fabs(n) / gw, 0.0f, 1.0f);
+                const float r = 1.0f - x * x;
+                gsum += w * amp * r;
+            }
+            const float p = s.persistence;
+            const float gnorm = (std::fabs(1.0f - p) > 1e-4f)
+                ? (1.0f - std::pow(p, (float)maxl)) / (1.0f - p) : (float)maxl;
+            const float g = (gnorm > 0.0f) ? gsum / gnorm : 0.0f;
+            float carve = s.glacial_depth * gate * g;
+            if (s.has_sea) {
+                const float room_m = std::max(0.0f, alt_m - 0.5f);
+                carve *= glm::smoothstep(0.0f, 80.0f, room_m);
+                carve = std::min(carve, room_m / amp_scale);
+            }
+            h -= carve;
+        }
+    }
     /* Cliffs/mesas: quantize the relief into warped benches with steep risers;
        fade by step/cell so coarse LOD patches stay smooth and never alias. */
     if (s.terrace_step > 0.0f && nrun > 0) {
@@ -1412,6 +1566,7 @@ inline float terrainRelief(const glm::vec3& p, const TerrainParams& t,
         }
     }
     float relief = h * (s.amplitude / 2.28f);
+    if (s.volcanoes) { relief += terrainVolcanoDelta(s, p, fade, nz, nrun); }
     if (s.craters) { relief += terrainCraterDelta(s, p, fade); }
     if (s.shelf_height > 0.0f && s.has_sea) {
         const float r = relief - s.sea_level;

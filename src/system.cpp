@@ -218,7 +218,7 @@ static const char *const kSurfaceKeys[]
         "band_count", "temperature", "temperature_src", "albedo", "albedo_src",
         "even_share", "even_share_src", "lag_tau", "lag_tau_src", "atmosphere",
         "clouds", "rings", "hub_camera", "craters", "valleys", "terrace",
-        "shelf", "dunes" };
+        "shelf", "dunes", "volcanoes", "glacial" };
 static const char *const kHubCamKeys[] = { "pos", "fwd", "up", "fov" };
 static const char *const kCraterKeys[]
     = { "count", "min_radius", "max_radius", "size_power", "depth", "rim",
@@ -229,6 +229,10 @@ static const char *const kTerraceKeys[] = { "step", "strength", "warp" };
 static const char *const kShelfKeys[] = { "height", "strength" };
 static const char *const kDuneKeys[]
     = { "height", "wavelength", "wind_lon", "wind_lat" };
+static const char *const kVolcanoKeys[]
+    = { "count", "radius", "height", "caldera", "caldera_depth", "shape" };
+static const char *const kGlacialKeys[]
+    = { "depth", "levels", "scale", "width", "snowline" };
 static const char *const kAtmoKeys[]
     = { "color", "thickness", "power", "intensity", "sea_level_pressure",
         "scale_height", "height", "air_follow", "composition", "layers", "wind",
@@ -277,6 +281,10 @@ static const KeyLevel kShelfLevel{ "surface.shelf", kShelfKeys,
                                    std::size(kShelfKeys) };
 static const KeyLevel kDuneLevel{ "surface.dunes", kDuneKeys,
                                   std::size(kDuneKeys) };
+static const KeyLevel kVolcanoLevel{ "surface.volcanoes", kVolcanoKeys,
+                                     std::size(kVolcanoKeys) };
+static const KeyLevel kGlacialLevel{ "surface.glacial", kGlacialKeys,
+                                     std::size(kGlacialKeys) };
 static const KeyLevel kInertialLevel{ "inertial", kInertialKeys,
                                       std::size(kInertialKeys) };
 static const KeyLevel kRotatingLevel{ "rotating", kRotatingKeys,
@@ -285,7 +293,7 @@ static const KeyLevel *const kAllLevels[] = {
     &kRootLevel, &kBeltLevel, &kBodyLevel, &kSurfaceLevel, &kAtmoLevel,
     &kGasLevel, &kLayerLevel, &kCloudLevel, &kRingLevel, &kHubCamLevel,
     &kCraterLevel, &kValleyLevel, &kTerraceLevel, &kShelfLevel, &kDuneLevel,
-    &kInertialLevel, &kRotatingLevel,
+    &kVolcanoLevel, &kGlacialLevel, &kInertialLevel, &kRotatingLevel,
 };
 
 /* Levenshtein, unrolled over a fixed row: these are short author-written words and the
@@ -2460,6 +2468,88 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                        " wind %.1f,%.1f\n",
                        body->name.c_str(), s.dune_height, s.dune_wavelength,
                        wlon, wlat);
+            }
+            if(sv.contains("volcanoes")) {
+                expectObjectBlock(sv["volcanoes"], body->name, "surface.volcanoes");
+                const nlohmann::json &vo = sv["volcanoes"];
+                expectKnownKeys(vo, kVolcanoLevel, body->name);
+                auto vnum = [&](const char *key, double dflt, double lo,
+                                double hi, bool required) {
+                    if(!vo.contains(key)) {
+                        if(required) {
+                            throw std::runtime_error("system: '" + body->name
+                                + "': surface.volcanoes needs numeric \"" + key + "\"");
+                        }
+                        return dflt;
+                    }
+                    const double v = vo[key].is_number() ? vo[key].get<double>()
+                                                         : std::numeric_limits<double>::quiet_NaN();
+                    if(!std::isfinite(v) || v < lo || v > hi) {
+                        char lb[32], hb[32];
+                        std::snprintf(lb, sizeof lb, "%g", lo);
+                        std::snprintf(hb, sizeof hb, "%g", hi);
+                        throw std::runtime_error("system: '" + body->name
+                            + "': surface.volcanoes \"" + key
+                            + "\" must be a finite number in [" + lb + ", " + hb + "]");
+                    }
+                    return v;
+                };
+                VolcanoParams vp;
+                const double count = vnum("count", 0.0, 1.0, 64.0, true);
+                if(std::floor(count) != count) {
+                    throw std::runtime_error("system: '" + body->name
+                        + "': surface.volcanoes \"count\" must be a whole number");
+                }
+                vp.count = (int)count;
+                vp.radius = (float)vnum("radius", 0.0, 100.0, 1.0e7, true);
+                vp.height = (float)vnum("height", 0.0, 1.0, 50000.0, true);
+                if(vp.radius > 0.5f * body->radius) {
+                    throw std::runtime_error("system: '" + body->name
+                        + "': surface.volcanoes radius must be <= 0.5 x body radius");
+                }
+                vp.caldera = (float)vnum("caldera", vp.caldera, 0.0, 0.8, false);
+                vp.caldera_depth = (float)vnum("caldera_depth",
+                                               vp.caldera_depth, 0.0, 1.0, false);
+                vp.shape = (float)vnum("shape", vp.shape, 0.3, 4.0, false);
+                s.volcanoes = buildVolcanoField(body->seed, vp, body->radius);
+                if(!s.volcanoes) {
+                    throw std::runtime_error("system: '" + body->name
+                        + "': surface.volcanoes generated no cones");
+                }
+                printf("[terrain] %s: %d volcanoes radius %.0f m height %.0f m"
+                       " caldera %.2f shape %.2f\n",
+                       body->name.c_str(), vp.count, vp.radius, vp.height,
+                       vp.caldera, vp.shape);
+            }
+            if(sv.contains("glacial")) {
+                expectObjectBlock(sv["glacial"], body->name, "surface.glacial");
+                const nlohmann::json &gl = sv["glacial"];
+                expectKnownKeys(gl, kGlacialLevel, body->name);
+                auto gnum = [&](const char *key, double dflt, double lo,
+                                double hi) {
+                    if(!gl.contains(key)) { return dflt; }
+                    const double v = gl[key].is_number() ? gl[key].get<double>()
+                                                         : std::numeric_limits<double>::quiet_NaN();
+                    if(!std::isfinite(v) || v < lo || v > hi) {
+                        char lb[32], hb[32];
+                        std::snprintf(lb, sizeof lb, "%g", lo);
+                        std::snprintf(hb, sizeof hb, "%g", hi);
+                        throw std::runtime_error("system: '" + body->name
+                            + "': surface.glacial \"" + key
+                            + "\" must be a finite number in [" + lb + ", " + hb + "]");
+                    }
+                    return v;
+                };
+                s.glacial_depth = (float)gnum("depth", 0.0, 0.0, 2.0);
+                s.glacial_levels = (int)gnum("levels", s.glacial_levels, 1.0, 8.0);
+                s.glacial_scale = (float)gnum("scale", s.glacial_scale, 0.05, 16.0);
+                s.glacial_width = (float)gnum("width", s.glacial_width, 0.05, 1.0);
+                s.glacial_snowline = (float)gnum("snowline",
+                                                 s.glacial_snowline, 1.0, 50000.0);
+                printf("[terrain] %s: glacial depth %.3f levels %d scale %.2f"
+                       " width %.2f snowline %.0f m\n",
+                       body->name.c_str(), s.glacial_depth, s.glacial_levels,
+                       s.glacial_scale, s.glacial_width, s.glacial_snowline);
             }
             if(sv.contains("rings")) {
                 expectArrayBlock(sv["rings"], body->name, "surface.rings");

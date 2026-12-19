@@ -226,6 +226,49 @@ amplitude `height` [0.5..1000 m]. The blend fades out by
 stay smooth. Authored on Duna: height 40 m, wavelength 350 m, wind 100°, −25°.
 No new simplex calls (uses the existing `nz[4..6]`).
 
+**Volcanic cones** (`surface.volcanoes`, dry/airless worlds): an optional
+authored block builds a read-only `VolcanoField` at load from the body seed:
+`count` cones (1..64) at uniform unit-sphere centres, each with base radius
+and height varied ×0.75..×1.25 from the nominal `radius` [m] (must be <= 0.5
+× body radius) and `height` [m]. `terrainVolcanoDelta` adds them in metres
+after the relief scale (and in the heightmap branch). For
+`x = theta / theta_reach`, an outer flank is `(1 - y)^shape`, with `y = x` when
+`caldera` = 0 and `y = (x - caldera)/(1 - caldera)` when it is not (the rim
+sits at `x = caldera`); inside the caldera, `prof = (1 - caldera_depth) +
+caldera_depth * (x/caldera)^2` is a quadratic summit bowl. `shape` > 1 gives
+concave stratovolcano flanks (steep near the summit, flaring out at the base),
+`shape` < 1 a shield with a basal scarp. In the procedural branch, octaves
+`nz[2..3]` bulge the contour radius by up to ±16% (the warp vanishes at the
+summit and base, so the outline stays watertight) and `nz[4]` scales the
+profile by ±8%. LOD uses the same chord-radius fade as craters
+(`smoothstep(0.5λ, 1.5λ, r_chord)`), so a cone fades out once its base is only
+a couple of cells wide; `authoredPeak()` adds the field's max cone height.
+Keys: `count`, `radius`, `height` required; `caldera` [0..0.8, default 0.14],
+`caldera_depth` [0..1, default 0.35], `shape` [0.3..4, default 1.6]. Authored
+on Duna (`count 5, radius 18000, height 3500, caldera 0.14, caldera_depth
+0.40, shape 2.0`) and Moho (`count 4, radius 8000, height 1000, caldera 0.16,
+caldera_depth 0.40, shape 1.8`). Cost is one dot per cone plus one `acos`
+inside reach.
+
+**Alpine glacial carving** (`surface.glacial`, high-altitude worlds): an
+optional authored block carves U-profile troughs and cirques only above
+`snowline`. Like valleys, `levels` simplex creases sit at effective octave
+`2 + log2(scale) + k` (amplitude `persistence^k`), but the cross-section is
+the parabola `r = 1 - (|n|/width)^2`: a broad flat floor with steep walls
+instead of a V. The carve is `depth * gate * g` in relief units, where
+`gate = smoothstep(snowline, snowline + max(0.30*snowline, 150 m), h*amplitude
+/2.28 - sea_level)` fades it in over the snowline and `g = sum(w*am*r) /
+sum(am)` stays continuous as LOD fade changes. On a `has_sea` body the carve
+gets the same 80 m coastal room taper and clamp as valleys. It runs after the
+valley carve and before terraces, so a body can carry both river and glacial
+valleys; it only subtracts, so `authoredPeak()` is unchanged. Keys: `depth`
+[0..2, 0 = off], `levels` [1..8, default 3], `scale` [0.05..16, default 2],
+`width` [0.05..1, default 0.30], `snowline` [m ASL, 1..50000, default 1200].
+Authored on Kerbin (`depth 0.16, levels 2, scale 1.2, width 0.35, snowline
+1900`) and the icy worlds Eeloo (`0.22 / 2 / 1.0 / 0.40 / 1100`) and Vall
+(`0.18 / 2 / 1.0 / 0.40 / 600`). Cost above the snowline is `levels` simplex
+calls.
+
 **Sea clamp.** `OceanMode::Flat` clamps `relief < sea_level` up to `sea_level`
 inside `terrainHeightFade` — the clamp IS the sea, so physics, spawning and
 rendering agree by construction. `OceanMode::Mesh` keeps true relief everywhere

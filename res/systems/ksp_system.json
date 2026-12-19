@@ -76,6 +76,14 @@
           "rim": 0.22,
           "peak": 0.5
         },
+        "volcanoes": {
+          "count": 4,
+          "radius": 8000,
+          "height": 1000,
+          "caldera": 0.16,
+          "caldera_depth": 0.40,
+          "shape": 1.8
+        },
         "amplitude": 800,
         "palette": [
           [
@@ -325,6 +333,13 @@
           "levels": 4,
           "scale": 2,
           "width": 0.25
+        },
+        "glacial": {
+          "depth": 0.16,
+          "levels": 2,
+          "scale": 1.2,
+          "width": 0.35,
+          "snowline": 1900
         },
         "hub_camera": {},
         "amplitude": 5000,
@@ -737,6 +752,14 @@
           "wavelength": 350,
           "wind_lon": 100,
           "wind_lat": -25
+        },
+        "volcanoes": {
+          "count": 5,
+          "radius": 18000,
+          "height": 3500,
+          "caldera": 0.14,
+          "caldera_depth": 0.40,
+          "shape": 2.0
         },
         "terrace": {
           "step": 350,
@@ -1233,6 +1256,13 @@
           "max_radius": 14000,
           "depth": 0.16
         },
+        "glacial": {
+          "depth": 0.18,
+          "levels": 2,
+          "scale": 1.0,
+          "width": 0.4,
+          "snowline": 600
+        },
         "amplitude": 2000,
         "palette": [
           [
@@ -1458,6 +1488,13 @@
           "min_radius": 250,
           "max_radius": 12000,
           "depth": 0.16
+        },
+        "glacial": {
+          "depth": 0.22,
+          "levels": 2,
+          "scale": 1.0,
+          "width": 0.4,
+          "snowline": 1100
         },
         "amplitude": 5000,
         "palette": [
