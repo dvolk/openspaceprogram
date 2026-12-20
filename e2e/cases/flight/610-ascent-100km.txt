@@ -21,14 +21,17 @@ CHECK last(ascent)["phase"] == "done"
 CHECK last(orbit)["peri_asl"] > 99e3
 CHECK abs(last(orbit)["apo_asl"] - 100e3) < 5e3
 CHECK last(orbit)["ecc"] < 0.01
-# Default plane: eastward launch from 0.286 deg-latitude pad lands near equatorial;
-# a heading pointing at the sky (degenerate spin axis) breaks this. 0.2 tolerance.
-CHECK abs(last(orbit)["inc"] - 0.286) < 0.2
+# The plane belongs to the pad: up-then-east from moho_pad leaves inc = |lat| = 15.004 deg,
+# because the survey put the site at -15/60 on high ground (446.6 m ASL) instead of the old
+# placeholder at 0.286 deg latitude, where this read near-equatorial. A heading pointing at
+# the sky (degenerate spin axis) still breaks it, which is what this guards.
+CHECK abs(last(orbit)["inc"] - 15.0) < 0.1
 # Lever zeroed on the finishing tick. Reddens if the driver latches thrust
 # separately or returns early before the throttle write.
 CHECK last(ascent)["lever"] == 0.0
 # Phases in order; empty generator raises so a missing phase fails, not vacates.
 CHECK min(a["t"] for a in ascent if a["phase"]=="ascent") < min(a["t"] for a in ascent if a["phase"]=="coast") < min(a["t"] for a in ascent if a["phase"]=="circ") < min(a["t"] for a in ascent if a["phase"]=="done")
-# Never came back down. t >= 20 skips the vertical-climb rows (pad deck ~126 m);
-# 251e3 = Moho datum + 800 m terrain amplitude, so anything below means a fall-back.
+# Never came back down. t >= 20 skips the vertical-climb rows (the surveyed pad deck stands
+# 446.6 m ASL); 251e3 = Moho datum + 800 m terrain amplitude, so anything below means a
+# fall-back.
 CHECK min(o["r"] for o in orbit if o["t"] >= 20) > 251e3
