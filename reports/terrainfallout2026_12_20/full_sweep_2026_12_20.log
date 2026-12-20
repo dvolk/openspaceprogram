@@ -1,0 +1,1689 @@
+GL: SDL offscreen/EGL (DRM render node present)
+world fixture: 64 disagreeing path(s) behind res/systems (utils/fixture_drift.py)
+[1/772] ladder-spawn PASS (8.7s)
+[2/772] ladder-climb PASS (12.7s)
+[3/772] ladder-letgo PASS (12.7s)
+[4/772] ladder-kick PASS (12.9s)
+[5/772] ladder-save PASS (13.0s)
+[6/772] ladder-down-compose PASS (14.7s)
+[7/772] ladder-up-compose PASS (15.9s)
+[8/772] kerbal-hugs-the-ladder PASS (1.6s)
+[9/772] regrab-after-descent PASS (14.8s)
+[10/772] hang-on-a-tall-pad-hull-ladder PASS (3.8s)
+[11/772] hang-through-a-ship-switch PASS (5.3s)
+[12/772] remove-a-hull-a-suit-hangs-on-refused PASS (4.6s)
+[13/772] load-a-save-that-parked-the-hull-under-a-hanging-suit PASS (1.6s)
+[14/772] rails-warp-refused-while-a-suit-hangs PASS (18.6s)
+[15/772] eva-walk-reload PASS (14.0s)
+[16/772] eva-yaw-reload PASS (11.8s)
+[17/772] eva-jump-padwall PASS (22.8s)
+[18/772] crew-roster-unknown PASS (1.4s)
+[19/772] crew-roster-named PASS (10.9s)
+[20/772] crew-roster-spent PASS (6.9s)
+[21/772] crew-name-clash PASS (6.7s)
+[22/772] save-name-clash PASS (10.5s)
+[23/772] crew-roster-refill PASS (20.3s)
+[24/772] eva-board-round-trip PASS (8.6s)
+[25/772] eva-free-cam-no-law PASS (8.6s)
+[26/772] ui-board-button PASS (6.6s)
+[27/772] startship-kerbal-multidef PASS (1.4s)
+[28/772] eva-handoff-no-coast PASS (12.6s)
+[29/772] eva-walk PASS (9.8s)
+[30/772] vab-launch-kerbal-multidef PASS (13.8s)
+[31/772] eva-jump PASS (8.9s)
+[32/772] recover-refused-walking PASS (9.9s)
+[33/772] eva-rcs PASS (8.7s)
+[34/772] eva-spawn PASS (10.8s)
+[35/772] eva-orbit PASS (7.0s)
+[36/772] spent-pool-kerbal-refused PASS (1.7s)
+[37/772] eva-rcs-fuel PASS (18.8s)
+[38/772] walking-kerbal-suit-mass-overflow-refused PASS (9.8s)
+[39/772] save-load-crew-noncapsule PASS (10.7s)
+[40/772] save-load-crew-overcapacity PASS (10.6s)
+[41/772] inventory-load PASS (10.6s)
+[42/772] inventory-pocket PASS (23.6s)
+[43/772] staging-basic PASS (12.5s)
+[44/772] platform-eva-stands PASS (34.7s)
+[45/772] thrust-ascent PASS (10.6s)
+[46/772] orbit-burn PASS (12.5s)
+[47/772] rails-warp PASS (10.5s)
+[48/772] ship-switch PASS (8.6s)
+[49/772] mouse-orbit PASS (8.6s)
+[50/772] spin-regression PASS (15.5s)
+[51/772] stage-dump-of-a-shipped-hull PASS (0.9s)
+[52/772] recover-ship PASS (8.6s)
+[53/772] staging-checker-flags-a-mis-authored-ladder PASS (0.9s)
+[54/772] fleet-report-checks-the-order-of-every-shipped-hull PASS (0.2s)
+[55/772] warp-ladder PASS (12.6s)
+[56/772] docking-window-says-why-a-dock-refuses PASS (3.6s)
+[57/772] docking-window-blames-the-rails-not-the-ports PASS (2.6s)
+[58/772] recover-esc-multi PASS (10.5s)
+[59/772] docking-window-says-go-when-the-hulls-mate PASS (5.5s)
+[60/772] undocking-takes-the-held-go-verdict-back PASS (2.6s)
+[61/772] flight-events PASS (12.5s)
+[62/772] stale-dock-arm-keeps-the-target PASS (5.5s)
+[63/772] rails-park-keeps-the-hull-s-spin PASS (6.6s)
+[64/772] a-body-between-the-panels-and-the-star PASS (14.9s)
+[65/772] flank-solar-panel-pays-by-the-face-it-shows-the-sun PASS (20.6s)
+[66/772] rails-coast-turns-the-heading-it-parked-with PASS (6.8s)
+[67/772] recover-refused PASS (8.8s)
+[68/772] stale-dock-target-leaves-with-the-port-it-aimed-at PASS (9.9s)
+[69/772] rcs-authority-dial PASS (0.9s)
+[70/772] rcs-authority-off PASS (1.1s)
+[71/772] pointing-alive-at-rcs-zero PASS (12.6s)
+[72/772] the-sun-sets-and-a-lit-panel-goes-to-exactly-zero PASS (45.9s)
+[73/772] flight-fov-scroll PASS (4.4s)
+[74/772] recover-grounded PASS (9.1s)
+[75/772] g-is-no-camera-key PASS (6.8s)
+[76/772] lander-legs-stand PASS (20.8s)
+[77/772] recover-wrong-body PASS (8.7s)
+[78/772] wingless-lifting-body PASS (0.9s)
+[79/772] rcs-box-pair-clean-translate PASS (8.8s)
+[80/772] tvc-feel-top-engine PASS (12.7s)
+[81/772] rcs-ask-counts-bells PASS (1.6s)
+[82/772] rcs-bell-scarce-axis-honest PASS (1.3s)
+[83/772] pointing-dial-dims-the-rows-not-the-ring PASS (1.1s)
+[84/772] two-rcs-dials-compose-on-one-ring PASS (1.2s)
+[85/772] translation-keys-alive-at-pointing-zero PASS (0.9s)
+[86/772] rcs-box-one-spins PASS (8.8s)
+[87/772] half-dialed-ring-spends-half PASS (1.0s)
+[88/772] legacy-settings-inherit-the-new-brackets PASS (6.8s)
+[89/772] pointing-dead-at-pointing-zero PASS (12.8s)
+[90/772] bracket-ship-cycle PASS (10.0s)
+[91/772] pre-docked-hull-splits-in-two PASS (12.7s)
+[92/772] dock snaps the seam shut PASS (8.5s)
+[93/772] pre-docked-pair-mates-back-together PASS (20.8s)
+[94/772] legs-stand-close-to-their-feet PASS (1.9s)
+[95/772] gear-stands-close-on-the-runway PASS (1.7s)
+[96/772] add-a-key-to-a-slot-without-losing-the-others PASS (9.9s)
+[97/772] alt-holds-the-ring-at-a-third PASS (1.8s)
+[98/772] short-strut-catches-a-hop PASS (2.3s)
+[99/772] alt-composes-with-the-rcs-dials PASS (2.1s)
+[100/772] xr2-throttle-open-envelope PASS (2.7s)
+[101/772] held-alpha-polar-of-the-xr2 PASS (1.1s)
+[102/772] heavy-plane-rolls-off-the-runway PASS (14.8s)
+[103/772] heavy-hull-caught-by-its-struts-at-a-12-m-s-sink KNOWN-RED #1522 (2.7s)
+        #note KNOWN-RED #1522 (6/16 checks): the case fails while #1522 is open, which is what it is for (#1330)
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: -13.0 < min(s["vs"] for s in surf) < -12.0
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: min(r["gap"] for r in leglog if r["comp"] > 0.0 and r["t"] > min(q["t"] for q in leglog if q["gap"] is not None and q["gap"] > 5.0)) > 0.2
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: max(r["comp"] for r in leglog) < 0.25
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: max(r["comp"] for r in leglog if r["t"] > min(q["t"] for q in leglog if q["gap"] is not None and q["gap"] > 5.0)) < 0.2
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: all(s["pitch"] > -20 for s in surf)
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: all(abs(s["roll"]) < 25 for s in surf)
+[104/772] parked-lander-holds-at-warp-10 PASS (25.7s)
+[105/772] hinge-cannot-snap-past-its-rate PASS (1.2s)
+[106/772] heavy-hull-sinks-through-its-struts-at-a-20-m-s-arrival KNOWN-RED #1522 (2.8s)
+        #note KNOWN-RED #1522 (4/13 checks): the case fails while #1522 is open, which is what it is for (#1330)
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: -21.2 < min(s["vs"] for s in surf) < -20.4
+        #note KNOWN-RED #1522 expected while it is open | CHECK raised: 'abs([s for s in surf if s["t"] >= min(r["t"] for r in leglog if r["comp"] > 0.10 and r["t"] > min(q["t"] for q in leglog if q["gap"] is not None and q["gap"] > 5.0))][0]["lon"] - 270.0376) > 0.1' (min() iterable argument is empty)
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: all(s["pitch"] > -20 for s in surf)
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: all(abs(s["roll"]) < 25 for s in surf)
+[107/772] drag-row-names-the-speed-it-billed PASS (1.0s)
+[108/772] a-start-ship-spawns-at-an-angle-of-attack PASS (2.8s)
+[109/772] wind-on-the-pilots-left-reads-beta-negative PASS (6.9s)
+[110/772] wind-on-the-pilots-right-reads-beta-positive PASS (9.0s)
+[111/772] xr2-takes-off-and-holds-its-line PASS (10.0s)
+[112/772] target-window-defaults-to-no-plan PASS (12.8s)
+[113/772] hsi-readout-points-at-the-strip-it-chose PASS (12.7s)
+[114/772] a-ground-target-plans-nothing PASS (6.6s)
+[115/772] start-ship-stands-off-its-bed PASS (4.6s)
+[116/772] two-hulls-start-ten-metres-apart-on-one-bed PASS (3.7s)
+[117/772] cycling-ships-keeps-every-hull-on-its-conic PASS (12.5s)
+[118/772] a-deck-refuses-a-spawn-offset PASS (1.2s)
+[119/772] an-offset-out-of-the-air-refuses PASS (1.5s)
+[120/772] space-dock-spawn-stands-off-the-dock PASS (6.6s)
+[121/772] an-offset-out-of-the-rotating-frame-refuses PASS (1.8s)
+[122/772] gear-lands-gentle-upright PASS (2.0s)
+[123/772] spaceplane-lands-gentle-upright PASS (2.3s)
+[124/772] hsi-card-turns-with-the-hull PASS (10.7s)
+[125/772] drag-row-splits-its-torque-onto-the-hulls-axes PASS (1.5s)
+[126/772] a-no-input-roll-keeps-every-tyre-loaded-inside-the-strip PASS (1.8s)
+[127/772] hsi-needle-past-its-scale-says-so PASS (8.8s)
+[128/772] ground-log-reads-the-forces-under-a-parked-hull PASS (2.5s)
+[129/772] the-same-ground-roll-twice-gives-two-different-runs KNOWN-RED #1262 (10.2s)
+        #note KNOWN-RED #1262 (3/4 checks): the case fails while #1262 is open, which is what it is for (#1330)
+        #note KNOWN-RED #1262 expected while it is open | run 2 of 3 differs from run 1 at line 170: '[terrain] t=0.1s body="Kerbin" patches=62 deepest=12 max_depth=14 collider=12 collision=4 deep_off=158.163 m cam_r=600017 m' vs '[terrain] t=0.1s body="Kerbin" patches=70 deepest=12 max_depth=14 collider=12 collision=4 deep_off=158.163 m cam_r=600017 m'
+        #note KNOWN-RED #1262 expected while it is open | run 2 of 3 differs from run 1 at line 200: '[terrain] t=0.1s body="Kerbin" patches=62 deepest=12 max_depth=14 collider=12 collision=4 deep_off=158.168 m cam_r=600017 m' vs '[terrain] t=0.1s body="Kerbin" patches=70 deepest=12 max_depth=14 collider=12 collision=4 deep_off=158.168 m cam_r=600017 m'
+        #note KNOWN-RED #1262 expected while it is open | run 2 of 3 differs from run 1 at line 230: '[terrain] t=0.2s body="Kerbin" patches=62 deepest=12 max_depth=14 collider=12 collision=4 deep_off=158.175 m cam_r=600017 m' vs '[terrain] t=0.2s body="Kerbin" patches=70 deepest=12 max_depth=14 collider=12 collision=4 deep_off=158.175 m cam_r=600017 m'
+        #note KNOWN-RED #1262 expected while it is open | run 2 of 3 differs from run 1 in 1085 of 8561 compared line(s) (first 3 shown)
+        #note KNOWN-RED #1262 expected while it is open | run 3 of 3 differs from run 1 at line 170: '[terrain] t=0.1s body="Kerbin" patches=62 deepest=12 max_depth=14 collider=12 collision=4 deep_off=158.163 m cam_r=600017 m' vs '[terrain] t=0.1s body="Kerbin" patches=70 deepest=12 max_depth=14 collider=12 collision=4 deep_off=158.163 m cam_r=600017 m'
+        #note KNOWN-RED #1262 expected while it is open | run 3 of 3 differs from run 1 at line 200: '[terrain] t=0.1s body="Kerbin" patches=62 deepest=12 max_depth=14 collider=12 collision=4 deep_off=158.168 m cam_r=600017 m' vs '[terrain] t=0.1s body="Kerbin" patches=70 deepest=12 max_depth=14 collider=12 collision=4 deep_off=158.168 m cam_r=600017 m'
+        #note KNOWN-RED #1262 expected while it is open | run 3 of 3 differs from run 1 at line 230: '[terrain] t=0.2s body="Kerbin" patches=62 deepest=12 max_depth=14 collider=12 collision=4 deep_off=158.175 m cam_r=600017 m' vs '[terrain] t=0.2s body="Kerbin" patches=70 deepest=12 max_depth=14 collider=12 collision=4 deep_off=158.175 m cam_r=600017 m'
+        #note KNOWN-RED #1262 expected while it is open | run 3 of 3 differs from run 1 in 1114 of 8561 compared line(s) (first 3 shown)
+        #note KNOWN-RED #1262 expected while it is open | CHECK failed: run_diffs == 0
+        #note KNOWN-RED #1262 expected while it is open | CHECK failed: runs == 3 and run_lines > 50000
+        #note KNOWN-RED #1262 expected while it is open | CHECK failed: len(surf) == 1200 and 31.5 < max(s["hs"] for s in surf) and max(s["hs"] for s in surf) < 32.0
+[130/772] an-undock-button-on-a-docking-port-takes-the-controls PASS (12.8s)
+[131/772] legged-hull-hops-the-same-at-10x PASS (1.9s)
+[132/772] the-near-port-undocks-without-moving-the-controls PASS (12.7s)
+[133/772] legged-hull-hops-the-same-at-1x PASS (2.0s)
+[134/772] the-drawn-wheel-goes-through-the-runway-at-a-20-m-s-arrival KNOWN-RED #1522 (3.0s)
+        #note KNOWN-RED #1522 (11/11 checks): the case fails while #1522 is open, which is what it is for (#1330)
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: len(grndlog) > 10000
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: -21.2 < min(s["vs"] for s in surf) < -20.4
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: sum(1 for r in grndlog if r["drawgap"] < 0.0) >= 10
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: -0.20 < min(r["drawgap"] for r in grndlog) < -0.15
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: abs(max(r["comp"] for r in grndlog) - 0.500) < 1e-9
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: sum(1 for r in grndlog if r["comp"] >= 0.4995) >= 10
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: -0.32 < min(r["gap"] for r in grndlog) < -0.27
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: len({r["uid"] for r in grndlog if r["drawgap"] < 0.0}) >= 2
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: max(r["Fn"] for r in grndlog) > 900000.0
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: -0.29 < min(r["gap"] for r in leglog) < -0.24
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: -0.16 < min(r["drawgap"] for r in leglog) < -0.12
+[135/772] a-gentle-looking-catch-is-solid-on-its-bump-stop-for-six-substeps KNOWN-RED #1522 (2.2s)
+        #note KNOWN-RED #1522 (12/18 checks): the case fails while #1522 is open, which is what it is for (#1330)
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: -13.0 < min(s["vs"] for s in surf) < -12.0
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: max(r["comp"] for r in leglog if r["t"] > min(q["t"] for q in leglog if q["gap"] > 5.0)) < 0.2
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: min(r["gap"] for r in leglog if r["t"] > min(q["t"] for q in leglog if q["gap"] > 5.0)) > 0.2
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: abs(max(r["comp"] for r in grndlog) - 0.500) < 1e-9
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: sum(1 for r in grndlog if r["comp"] >= 0.4995) == 6
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: len({r["uid"] for r in grndlog if r["comp"] >= 0.4995}) == 1
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: sum(1 for r in grndlog if r["gap"] < 0.0) >= 20
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: -0.13 < min(r["gap"] for r in grndlog) < -0.10
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: len({r["gap"] for r in grndlog if r["comp"] >= 0.4995}) >= 2
+        #note KNOWN-RED #1522 expected while it is open | CHECK raised: 'max(r["gap"] for r in grndlog if r["comp"] >= 0.4995) < -0.1005' (max() iterable argument is empty)
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: min(r["drawgap"] for r in grndlog) < 0.02
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: max(r["Fn"] for r in grndlog) > 400000.0
+[136/772] ten-x-answers-at-the-same-rate-as-one-x PASS (2.4s)
+[137/772] hull-stands-on-the-mountain-pad PASS (8.6s)
+[138/772] far-strip-spawns-nose-along-its-deck FAIL (5.9s)
+        CHECK failed: all(1.25 < s["alt_agl"] - 2.99 < 1.30 for s in surf)
+        CHECK failed: all(11.53 < s["alt_asl"] < 11.58 for s in surf)
+[139/772] gear-on-the-northern-strip PASS (6.7s)
+[140/772] a-hull-in-the-air-cannot-be-refuelled PASS (9.7s)
+[141/772] the-runway-puts-the-burnt-fuel-back PASS (16.9s)
+[142/772] the-pad-tops-up-what-the-hull-spent PASS (12.6s)
+[143/772] a-17-megametre-leg-is-measured-over-the-ground-not-through-the-planet PASS (9.0s)
+[144/772] hsi-card-marks-the-place-as-well-as-the-heading PASS (8.5s)
+[145/772] drag-row-says-which-way-across-the-hull-the-air-pushes PASS (6.9s)
+[146/772] a-hull-pointed-into-the-wind-gets-no-side-push PASS (8.9s)
+[147/772] flown-past-the-abeam-line-the-card-dashes-an-end-instead-of-swapping-it PASS (30.6s)
+[148/772] hsi-on-a-real-earth-leg-the-field-and-the-runway-are-96-deg-apart PASS (8.7s)
+[149/772] the-drawn-strut-wears-its-sleeve PASS (3.1s)
+[150/772] gear-latch-refuses-while-bearing PASS (1.3s)
+[151/772] stowing-gear-sheds-its-wheels-not-its-mass PASS (1.3s)
+[152/772] stowing-gear-in-vacuum-holds-its-attitude PASS (0.6s)
+[153/772] a-pushed-flights-pitch-stops-ride-the-snapshot PASS (9.6s)
+[154/772] hull-whose-root-part-is-a-wheel-cannot-fold-it PASS (0.7s)
+[155/772] hull-that-came-down-on-its-skin-can-put-its-gear-down PASS (1.5s)
+[156/772] hull-that-stages-away-its-gear-lets-its-latch-down PASS (1.8s)
+[157/772] runway-never-lays-down-a-hull-with-no-wheels PASS (6.8s)
+[158/772] the-ground-arrives-on-a-sim-tick-not-a-wall-clock-tick PASS (19.6s)
+[159/772] a-legged-hull-keeps-the-pose-its-legs-stand-on-at-a-strip PASS (2.6s)
+[160/772] force-ledger-closes-on-the-force-the-ship-was-billed PASS (7.0s)
+[161/772] vacuum-burn-bills-every-kilogram PASS (1.7s)
+[162/772] jet-cruise-prices-push-and-costs-per-metre PASS (0.9s)
+[163/772] warped-trace-says-which-seconds-it-covers PASS (1.8s)
+[164/772] approach-gates-step-down-the-runway-funnel PASS (10.8s)
+[165/772] two-runs-of-one-command-answer-the-same-rows PASS (42.3s)
+        #note RUNS 2: 182 line(s) compared against run 1, identical (#1326)
+[166/772] earth-approach-gates-keep-their-vocabulary-at-145-km PASS (9.3s)
+[167/772] too-far-out-the-approach-gates-refuse-with-the-cards-own-word PASS (40.8s)
+[168/772] the-eta-corner-says-which-clock-day-a-leg-arrives-on PASS (12.6s)
+[169/772] force-ledger-names-who-paid-and-who-got-no-row PASS (6.7s)
+[170/772] drag-row-carries-q-and-the-worst-q-it-has-stood-in PASS (0.8s)
+[171/772] wind-tunnel-prints-a-polar-for-a-shipped-hull PASS (1.5s)
+[172/772] wind-tunnel-dashes-what-the-law-refused-to-measure PASS (1.7s)
+[173/772] wind-tunnel-bills-each-point-not-a-blend-of-neighbours PASS (1.8s)
+[174/772] rate-row-without-a-line-of-action-prints-no-arm PASS (1.6s)
+[175/772] the-eta-corner-counts-down-and-dashes-past-closest-approach PASS (55.8s)
+[176/772] the-wind-tunnel-finds-the-skiff-at-its-design-point PASS (1.6s)
+[177/772] the-wind-tunnel-finds-the-xr2-at-its-design-point PASS (1.9s)
+[178/772] a-stack-with-no-lifting-surface-bills-exactly-no-lift PASS (1.8s)
+[179/772] a-posed-polar-asked-to-turn-reads-its-own-damping PASS (1.6s)
+[180/772] hull-lift-dial-turns-the-hull-up-and-nothing-else-moves PASS (1.4s)
+[181/772] stacking-two-shipped-hulls-diverges-at-level-flight KNOWN-RED #1380 (1.7s)
+        #note KNOWN-RED #1380 (1/8 checks): the case fails while #1380 is open, which is what it is for (#1330)
+        #note KNOWN-RED #1380 expected while it is open | CHECK failed: first([r["SM"] for r in asweep if r["alpha_ask"] == 0.0]) >= 0.0
+[182/772] a-lifting-stack-brakes-its-own-rotation-at-every-attitude PASS (1.6s)
+[183/772] tanker-broadside-fall PASS (24.7s)
+[184/772] an-axial-nose-station-is-not-an-axial-lever PASS (1.2s)
+[185/772] a-hull-that-is-the-whole-shape-bills-one-axial-family PASS (1.2s)
+[186/772] aero readout arm columns PASS (12.6s)
+[187/772] hull-terminal-drop PASS (40.8s)
+[188/772] aero readout painted in game debug PASS (12.7s)
+[189/772] lifting hull body row columns FAIL (12.8s)
+        CHECK failed: all(abs(float(re.search(r"BodyCdA: ([-+\d.]+) m2", p["label"]).group(1)) - min(drag, key=lambda d: abs(d["t"] - p["t"]))["bodycda"]) < 0.25 for p in uilist if p["window"] == "Game Debug" and p["label"].startswith("BodyCdA:"))
+[190/772] no-signed-zero-in-the-aero-panel PASS (6.9s)
+[191/772] a-cut-hull-loses-its-rail PASS (2.5s)
+[192/772] aero rows below the game debug fold PASS (12.8s)
+[193/772] banked-deck-edge-is-a-ramp-not-a-kerb KNOWN-RED #1535 (2.3s)
+        #note KNOWN-RED #1535 (5/8 checks): the case fails while #1535 is open, which is what it is for (#1330)
+        #note KNOWN-RED #1535 expected while it is open | CHECK failed: max(10471.98*(s["lat"] + 0.9167) for s in surf) > 31.0
+        #note KNOWN-RED #1535 expected while it is open | CHECK failed: all(r["comp"] > 0.0 for r in leglog if 6.0 < r["t"] < 24.0)
+        #note KNOWN-RED #1535 expected while it is open | CHECK failed: (lambda rs: max((abs(b["gap"] - a["gap"]) for uid in set(r["uid"] for r in rs) for a, b in zip(sorted([r for r in rs if r["uid"] == uid and r["gap"] is not None and r["t"] > 6.0], key=lambda r: r["t"]), sorted([r for r in rs if r["uid"] == uid and r["gap"] is not None and r["t"] > 6.0], key=lambda r: r["t"])[1:]) if b["t"] - a["t"] < 0.06), default=0.0) < 0.15)(leglog)
+        #note KNOWN-RED #1535 expected while it is open | CHECK failed: all(r["comp"] > 0.0 for r in leglog if r["t"] > 28.5)
+        #note KNOWN-RED #1535 expected while it is open | CHECK failed: last(surf)["roll"] > 20.0
+[194/772] hard-impact-prints-flash-lines PASS (12.6s)
+[195/772] chute-deploy PASS (6.7s)
+[196/772] chute-terminal PASS (16.6s)
+[197/772] chute-flip PASS (16.8s)
+[198/772] air-bed-over-a-named-point-stands-over-the-ground-there PASS (1.9s)
+[199/772] air-bed-inside-the-named-point-s-ground-refuses-with-its-own-number PASS (1.6s)
+[200/772] arrival-sink-rate-keys-to-the-asked-height PASS (1.5s)
+[201/772] the-shipped-pad-deck-is-a-level-plate PASS (1.4s)
+[202/772] a-runway-spawn-stands-ten-percent-along-its-deck PASS (3.7s)
+[203/772] a-wheel-takes-the-higher-of-collider-and-ground PASS (1.6s)
+[204/772] a-hull-without-gear-parked-on-a-deck-stays-on-it PASS (13.5s)
+[205/772] nose-wheel-yaw-right-turns-right PASS (9.7s)
+[206/772] nose-wheel-yaw-left-turns-left PASS (10.0s)
+[207/772] hard-impact-breaks-the-parts-it-hits PASS (35.8s)
+[208/772] hard-impact-destroys-the-ship FAIL (37.1s)
+        EXPECT not found: 'window="Flight Summary" label="Science: not recovered"'
+[209/772] impact-costs-nothing-by-default PASS (36.4s)
+[210/772] a-lost-hull-drops-the-science-it-carries PASS (37.2s)
+[211/772] authored-cold-engine PASS (6.7s)
+[212/772] starved-run-says-the-ground-is-missing PASS (6.2s)
+[213/772] pad-rest-settle PASS (3.8s)
+[214/772] transfer-body PASS (13.0s)
+[215/772] a-disc-pushes-and-pays-in-a-sky-you-cannot-burn-in PASS (6.7s)
+[216/772] an-airless-disc-pushes-nothing-and-bills-nothing PASS (6.7s)
+[217/772] a-disc-on-a-small-store-stops-when-the-store-is-gone PASS (8.8s)
+[218/772] a-loaded-disc-is-drawn-turning PASS (3.6s)
+[219/772] a-bad-ascent-number-refuses-at-boot PASS (1.8s)
+[220/772] splash-destroys PASS (10.4s)
+[221/772] splash-floats PASS (14.3s)
+[222/772] mouse-drag-camera PASS (6.7s)
+[223/772] transfer-ship PASS (13.1s)
+[224/772] exhaust-scale PASS (10.6s)
+[225/772] porkchop-range PASS (15.9s)
+[226/772] porkchop PASS (15.7s)
+[227/772] attitude-physics PASS (12.5s)
+[228/772] air-below-datum PASS (2.7s)
+[229/772] tof-past-the-slider-band PASS (16.7s)
+[230/772] rails-atmosphere-refused PASS (8.8s)
+[231/772] soi-warp PASS (90.6s)
+[232/772] rails-atmosphere-drop PASS (10.8s)
+[233/772] rails-departure-periapsis PASS (8.7s)
+[234/772] prograde-dv-budget PASS (26.6s)
+[235/772] soi-warp-max PASS (30.4s)
+[236/772] coast-conserves-orbit PASS (14.6s)
+[237/772] retrograde-burn-costs-energy PASS (20.5s)
+[238/772] asparagus-drain PASS (16.6s)
+[239/772] mass-log-while-paused PASS (12.7s)
+[240/772] spin-log-railed-hull PASS (6.5s)
+[241/772] drain-rate-short-burn PASS (13.0s)
+[242/772] fuel-link-symmetric KNOWN-RED STALE (55.8s)
+        KNOWN-RED STALE: #1331 now passes -- remove the keyword or close the ticket (#1330)
+[243/772] drain-rate-warp-invariant PASS (14.5s)
+[244/772] drain-window-survives-a-ship-switch PASS (20.5s)
+[245/772] power-log-balances-the-battery PASS (20.5s)
+[246/772] prox-fly PASS (6.5s)
+[247/772] angles-dash-above-the-air PASS (0.5s)
+[248/772] sideslip-dashes-only-up-the-mast PASS (0.5s)
+[249/772] surface-aoa-readout PASS (6.6s)
+[250/772] prox-ground PASS (5.8s)
+[251/772] rebind-thrust PASS (12.7s)
+[252/772] sea-level-datum PASS (0.5s)
+[253/772] thrust-latch PASS (14.6s)
+[254/772] asparagus-flight PASS (70.6s)
+[255/772] pilot-loses-to-sas PASS (12.6s)
+[256/772] fin-ring-mixes-axes PASS (1.8s)
+[257/772] ship-rcs PASS (8.7s)
+[258/772] pilot-owns-the-axis PASS (12.6s)
+[259/772] ship-rcs-fuel PASS (18.7s)
+[260/772] dock PASS (1.0s)
+[261/772] drag-log-lift-readings PASS (20.7s)
+[262/772] static-margin PASS (4.3s)
+[263/772] undock PASS (1.2s)
+[264/772] flying-slow-starts-in-air PASS (12.7s)
+[265/772] dock-approach PASS (1.2s)
+[266/772] pad-def-attitude-starts-level PASS (6.9s)
+[267/772] scripted-paused-sim-says-so PASS (1.9s)
+[268/772] scripted-cadence-across-a-load PASS (2.0s)
+[269/772] skiff-per-surface-alpha PASS (1.9s)
+[270/772] com-torque PASS (14.8s)
+[271/772] drag-ascent PASS (12.7s)
+[272/772] skiff-trim-and-weathervane PASS (1.9s)
+[273/772] elevator-trim PASS (2.0s)
+[274/772] air-hold-arrives-from-the-keyboard PASS (1.8s)
+[275/772] air-prograde-hold-versus-the-orbital-hold PASS (1.9s)
+[276/772] air-retrograde-aims-behind-the-nose PASS (2.1s)
+[277/772] surface-prograde PASS (4.4s)
+[278/772] cam-shake PASS (12.9s)
+[279/772] booster-root-decoupler PASS (10.8s)
+[280/772] roll-ailerons PASS (2.1s)
+[281/772] stick-faces-the-root PASS (3.1s)
+[282/772] hud-speaks-the-hull PASS (2.8s)
+[283/772] parked-hull-bills-nothing PASS (11.1s)
+[284/772] three-rcs-keys-thrust-the-even-diagonal PASS (8.7s)
+[285/772] ascent-100km-moho PASS (2.8s)
+[286/772] no-liftoff-verdict PASS (1.4s)
+[287/772] switching-away-parks-the-ascent-mission PASS (1.9s)
+[288/772] rcs-turns-a-wheel-less-hull PASS (12.8s)
+[289/772] earth-air-in-flight PASS (13.0s)
+[290/772] warped-hull-spends-electricity PASS (20.9s)
+[291/772] kill-rot-stops-a-ring-only-hull PASS (12.6s)
+[292/772] killing-the-spin-stops-costing-power PASS (34.7s)
+[293/772] a-turn-rate-ceiling-coasts-instead-of-snapping PASS (22.7s)
+[294/772] earth-jet-bends-ground-speed PASS (2.9s)
+[295/772] holding-a-stopped-ring-hull-does-not-drink PASS (12.7s)
+[296/772] mars-wind-shows-on-the-tape PASS (3.0s)
+[297/772] venus-wind-outruns-the-hull PASS (2.8s)
+[298/772] wind-bends-airspeed PASS (3.9s)
+[299/772] trim-bed-speeds-follow-the-air PASS (3.1s)
+[300/772] start-ship-spawns-over-a-map-point PASS (3.8s)
+[301/772] heading-points-where-the-hull-is-going PASS (4.8s)
+[302/772] skiff-surface-wattage PASS (1.6s)
+[303/772] runway-brake-at-10x PASS (3.1s)
+[304/772] the-giants-and-titan-move-their-air PASS (2.9s)
+[305/772] a-hull-on-the-ground-stands-in-a-wind PASS (12.9s)
+[306/772] dock-save-load PASS (10.6s)
+[307/772] transfer-plan-follows-the-active-ship PASS (12.8s)
+[308/772] startship-alt-asks-a-height PASS (6.7s)
+[309/772] startship-alt-above-the-shell-rides-the-inertial-frame PASS (6.6s)
+[310/772] runway-rest PASS (6.6s)
+[311/772] runway-brakes PASS (13.0s)
+[312/772] runway-takeoff PASS (14.7s)
+[313/772] runway-steer PASS (9.6s)
+[314/772] station-propagates PASS (20.6s)
+[315/772] dock-spawn-coorbit PASS (20.7s)
+[316/772] dock-present-while-paused PASS (4.7s)
+[317/772] orbital-gate-immovable PASS (15.7s)
+[318/772] platform-spawn-rests PASS (20.7s)
+[319/772] platform-drifts PASS (20.7s)
+[320/772] platform-paused-present PASS (4.7s)
+[321/772] parked-ship-keeps-deck PASS (16.8s)
+[322/772] tall-ship-rests PASS (25.7s)
+[323/772] platform-parked-rails-warp PASS (15.9s)
+[324/772] dock-bubble-rest PASS (30.7s)
+[325/772] target-list-carries-stations-and-ground PASS (3.5s)
+[326/772] platform-park-save-load PASS (12.7s)
+[327/772] transfer-to-an-orbital-station PASS (6.5s)
+[328/772] pad-camera-horizon-frame PASS (6.5s)
+[329/772] flying-hull-holds-its-frame PASS (8.5s)
+[330/772] twin-station-labels-get-their-own-target-rows PASS (3.5s)
+[331/772] the-second-twin-station-is-the-one-you-aimed-at PASS (6.5s)
+[332/772] sas-prograde-with-no-conic-refuses PASS (6.4s)
+[333/772] rail-rows-dash-their-apsides PASS (6.5s)
+[334/772] ascent-row-dashes-an-inclination-without-a-plane PASS (4.4s)
+[335/772] warp-landing-hop-bills-ec PASS (6.5s)
+[336/772] sas-normal-at-the-star-resolves PASS (4.5s)
+[337/772] sas-normal-with-no-plane-refuses FAIL (6.4s)
+        CHECK failed: len(slew) <= 20
+[338/772] wide-lens-pan-reaches-the-corner PASS (4.5s)
+[339/772] mmb-pan-off-centre PASS (7.5s)
+[340/772] autopilot-presses-a-drained-stage PASS (2.6s)
+[341/772] staging-keeps-the-warp PASS (2.6s)
+[342/772] far-stage-is-cut-loose PASS (2.3s)
+[343/772] far-stage-in-vacuum-is-parked-not-cut PASS (3.5s)
+[344/772] staged-dv-plan-never-rises PASS (2.4s)
+[345/772] hidden-body-normal-force PASS (5.4s)
+[346/772] tvc-vacuum PASS (12.8s)
+[347/772] tvc-slew-prograde PASS (12.9s)
+[348/772] deck-credits-only-the-air-above-it PASS (1.9s)
+[349/772] atmospheric-ascent-gets-out-of-the-air FAIL (9.7s)
+        CHECK failed: last(ascent)["dv_exp"] < 5.1e3
+[350/772] recorder-window-reads-the-ring PASS (3.0s)
+[351/772] nuclear-engine PASS (8.6s)
+[352/772] deck-launch-starts-on-its-deck PASS (0.9s)
+[353/772] arming-mid-flight-measures-the-climb-from-the-surface PASS (1.9s)
+[354/772] atmo-top PASS (6.6s)
+[355/772] recorder-readout-puts-numbers-back PASS (2.9s)
+[356/772] rails-airless-arc-stop PASS (10.6s)
+[357/772] smoke PASS (5.6s)
+[358/772] ui-list-title PASS (4.5s)
+[359/772] ui-click-failures PASS (6.6s)
+[360/772] key-map-from-a-newer-build-says-so PASS (4.5s)
+[361/772] missed-path-names-its-neighbours PASS (8.5s)
+[362/772] ui-scroll-window-name-vs-row-name PASS (9.5s)
+[363/772] idle-headless-never PASS (2.6s)
+[364/772] green-boot-says-none-of-the-alarm-words PASS (3.5s)
+[365/772] ui-scroll-refuses-a-name-that-is-both-window-and-row PASS (8.5s)
+[366/772] covered-click-fails-loudly PASS (7.7s)
+[367/772] scrolled-out-palette-row-is-not-drawn PASS (9.6s)
+[368/772] sim-press-digit-keys PASS (8.5s)
+[369/772] ui-click-disabled-widget PASS (9.6s)
+[370/772] ui-combo-map-plane PASS (9.5s)
+[371/772] ui-focus-refuses-window-covered-part PASS (14.6s)
+[372/772] ui-focus-after-orbit PASS (13.6s)
+[373/772] ui-focus-unknown-part PASS (12.5s)
+[374/772] screenshot PASS (12.1s)
+[375/772] periodic-log-warp-rate PASS (6.5s)
+[376/772] compound-check PASS (15.5s)
+[377/772] timeout-run-says-what-it-simulated PASS (6.5s)
+[378/772] record-trace-agrees-with-the-log PASS (0.6s)
+[379/772] no-paint-costs-pixels-only PASS (0.8s)
+[380/772] log-rows-name-their-ship PASS (6.5s)
+[381/772] resolution PASS (4.5s)
+[382/772] borderless PASS (4.5s)
+[383/772] fullscreen PASS (4.5s)
+[384/772] no-selected-target-no-mark PASS (5.5s)
+[385/772] surfmap-marks-the-polar-pad PASS (10.6s)
+[386/772] body-target-mark-sits-on-the-authored-mun-distance PASS (5.6s)
+[387/772] target-mark-is-placed-at-the-selected-station PASS (5.5s)
+[388/772] approach-ladder-points-out-of-the-targeted-port PASS (8.5s)
+[389/772] approach-ladder-stays-dark-while-the-gate-refuses-the-pair PASS (6.5s)
+[390/772] exclusive PASS (4.6s)
+[391/772] approach-ladder-counts-rungs-up-to-its-reach-and-then-says-nothing FAIL (24.6s)
+        CHECK failed: (lambda r: len(r) >= 8 and all((int(a[3]) == 0 if float(a[2]) > float(a[1]) * int(a[0]) else int(a[3]) == int(float(a[2]) / float(a[1]) + 0.5)) for a in r))(re.findall(r'rungs=(\d+) edge=[-\d.]+ m step=([-\d.]+) m face=\[[-\d. ]+\] m axis=\[[-\d. ]+\] faceout=([-\d.]+) m near=(\d+) drawn=1', out))
+[392/772] the-map-arrow-points-along-the-ground-track PASS (8.5s)
+[393/772] a-parked-hull-gets-no-arrow-not-a-jitter-stub PASS (8.6s)
+[394/772] surfmap-marks-a-strip-differently-from-a-pad PASS (8.6s)
+[395/772] frame-cap PASS (4.6s)
+[396/772] title-backdrop-stands-over-the-equator PASS (8.5s)
+[397/772] a-backdrop-drag-stays-in-the-equatorial-band PASS (8.5s)
+[398/772] space-center-re-parks-the-backdrop PASS (8.6s)
+[399/772] the-crowded-surfmap-places-names-not-paints-them-together PASS (8.6s)
+[400/772] unchecking-site-labels-says-off-not-hidden PASS (9.6s)
+[401/772] three-airfields-in-one-glyph-count-all-three PASS (8.7s)
+[402/772] seam-site-answers-the-cursor-on-both-copies PASS (14.7s)
+[403/772] parked-hull-shows-its-nose-on-the-surface-map PASS (25.5s)
+[404/772] a-parked-skiff-lays-no-gates-for-either-strip-it-might-be-pointed-at PASS (10.5s)
+[405/772] high-polar-equator PASS (6.5s)
+[406/772] plane-readout-tilted PASS (6.5s)
+[407/772] postfx-stack PASS (5.6s)
+[408/772] plane-readout-untilted PASS (6.5s)
+[409/772] plane-readout-ecliptic PASS (6.5s)
+[410/772] plane-readout-orbital PASS (6.5s)
+[411/772] map-plane-basis PASS (6.5s)
+[412/772] spawn-equatorial-kerbin PASS (6.5s)
+[413/772] spawn-equatorial-uranus PASS (6.6s)
+[414/772] map-plane-basis-venus PASS (6.7s)
+[415/772] map-plane-basis-equatorial PASS (6.5s)
+[416/772] a-parked-pad-reuses-its-shadow-verdict PASS (20.5s)
+[417/772] ocean-flat-earth PASS (6.7s)
+[418/772] sky-dims-toward-its-dim-not-into-a-stray-number PASS (12.5s)
+[419/772] a-parked-pad-goes-dark-before-its-star-sets PASS (45.5s)
+[420/772] ocean-mesh-kerbin PASS (6.5s)
+[421/772] postfx-sharpen-alias PASS (4.6s)
+[422/772] dusk-ground-holds-a-level-under-a-lit-dome PASS (10.4s)
+[423/772] daylight-ratio-holds-while-the-dusk-fill-is-shut PASS (11.0s)
+[424/772] load-starts-the-camera-shake-from-zero PASS (2.3s)
+[425/772] idle-off PASS (2.6s)
+[426/772] idle-occluded PASS (3.7s)
+[427/772] idle-rate-floor PASS (3.6s)
+[428/772] view-live-unpainted PASS (6.5s)
+[429/772] terrain-mesh-cell-law PASS (12.7s)
+[430/772] ground-under-a-hull-does-not-wait-for-the-worker PASS (3.8s)
+[431/772] a-hull-arriving-mid-run-gets-ground-too FAIL (2.4s)
+        FORBID found: '[ground] t='
+[432/772] a banded world refuses the biome picture in the log and on the cursor PASS (10.7s)
+[433/772] the biome picture counts the area it paints PASS (12.7s)
+[434/772] free-cam-look-needs-a-place PASS (0.0s)
+[435/772] free-cam-map-point-pose PASS (7.5s)
+[436/772] terrain-lod-small-window PASS (12.5s)
+[437/772] a-deeper-visual-mesh-does-not-move-the-ground PASS (5.5s)
+[438/772] ground-is-built-where-the-camera-reaches PASS (3.4s)
+[439/772] the-sun-row-says-whether-a-place-is-lit PASS (0.9s)
+[440/772] half-a-place-refuses-the-boot PASS (0.0s)
+[441/772] tracking-lod-live PASS (6.5s)
+[442/772] vab-view-live PASS (10.9s)
+[443/772] boot-never-asks-for-a-uniform-no-stage-names PASS (3.5s)
+[444/772] the region name follows the latitude the ground colour paints PASS (12.5s)
+[445/772] no-draw-site-asks-for-a-name-that-was-never-registered PASS (12.5s)
+[446/772] surfmap-launch-sites PASS (12.8s)
+[447/772] the ice sheet keeps its colour above the fade line PASS (1.2s)
+[448/772] the biome word and the ground colour agree below the mountain cut PASS (1.1s)
+[449/772] an ice word holds above the mountain cut PASS (1.2s)
+[450/772] what a patch painted agrees with the params the body publishes now PASS (1.2s)
+[451/772] an-audit-count-names-what-it-wanted PASS (1.4s)
+[452/772] a colour picture redraws once its body's terrain is measured PASS (20.7s)
+[453/772] the-colour-sheet-says-it-predates-the-terrain-measurements PASS (30.7s)
+[454/772] a-ramp-field-sheet-does-not-re-take-when-the-terrain-lands PASS (14.7s)
+[455/772] terrain-lod-drill PASS (12.6s)
+[456/772] a-banded-world-s-sheet-does-not-wait-for-its-terrain PASS (16.7s)
+[457/772] orbit-plane-overlay PASS (9.5s)
+[458/772] orbit-plane-rot-frame PASS (8.6s)
+[459/772] orbit-plane-coplanar PASS (7.5s)
+[460/772] orbit-plane-no-orbit PASS (6.5s)
+[461/772] orbit-plane-target-none PASS (8.6s)
+[462/772] orbit-plane-target-slot PASS (9.5s)
+[463/772] orbit-plane-target-ship PASS (6.5s)
+[464/772] orbit-plane-target-grounded PASS (14.6s)
+[465/772] target-no-compute PASS (9.5s)
+[466/772] map-node-markers PASS (8.5s)
+[467/772] markers-in-orbit-plane PASS (12.6s)
+[468/772] plane-overlay-while-flying PASS (8.6s)
+[469/772] orbit-plane-keybind PASS (7.5s)
+[470/772] display-mode-cycle PASS (10.6s)
+[471/772] surfmap PASS (15.6s)
+[472/772] scene-target-msaa PASS (6.5s)
+[473/772] surfmap-noshade PASS (15.5s)
+[474/772] postfx-gamma PASS (4.6s)
+[475/772] postfx-gamma-chain PASS (5.6s)
+[476/772] antialiasing PASS (4.5s)
+[477/772] postfx-color PASS (4.5s)
+[478/772] map-fit-earth PASS (4.8s)
+[479/772] map-fit-small-body PASS (4.6s)
+[480/772] map-fit-landed-body-floor PASS (4.7s)
+[481/772] map-fit-follows-focus PASS (6.8s)
+[482/772] map-fit-open-conic PASS (4.9s)
+[483/772] map-fit-switch-same-body PASS (6.8s)
+[484/772] earth-air-levels PASS (6.9s)
+[485/772] air-composition-dossier PASS (6.9s)
+[486/772] perf-rows PASS (2.9s)
+[487/772] perf-rows-no-paint PASS (2.8s)
+[488/772] dossier-says-the-air-moves PASS (7.0s)
+[489/772] atlas-prices-the-sunshine PASS (7.0s)
+[490/772] 745-an-airless-world-still-paints-its-whole-range PASS (10.8s)
+[491/772] 745-asked-for-a-temperature-a-world-without-one-says-why PASS (10.6s)
+[492/772] 745-the-surface-map-prices-every-pixel-it-draws PASS (12.8s)
+[493/772] 745-the-surface-maps-chooser-actually-changes-the-picture PASS (14.8s)
+[494/772] perf-gpu PASS (2.8s)
+[495/772] the-surface-map-says-when-it-was-taken PASS (13.9s)
+[496/772] the-surface-map-draws-the-wind PASS (14.0s)
+[497/772] a-real-world-winds-its-bands PASS (9.9s)
+[498/772] the-shipped-corpus-flies-comets-and-calls-them-comets PASS (7.1s)
+[499/772] 794-a-lagged-world-with-mountains-prices-the-ends-it-can-reach PASS (14.7s)
+[500/772] 794-b-shipped-world-lags-its-star-and-says-so PASS (14.8s)
+[501/772] 794-c-a-shipped-world-the-pass-left-unlagged-peaks-at-noon PASS (8.8s)
+[502/772] 794-the-ground-lags-its-star-and-the-map-says-so PASS (14.4s)
+[503/772] 794-the-worlds-nobody-gave-a-lag-still-peak-at-noon PASS (14.5s)
+[504/772] 831-a-surfmap-asked-wider-than-it-can-resolve-says-so PASS (0.0s)
+[505/772] 831-b-surfmap-asked-smaller-than-its-grid-says-so PASS (0.0s)
+[506/772] map-fit-tracking-switch PASS (6.6s)
+[507/772] 839-a-second-bake-of-a-hill-reuses-its-heights PASS (22.5s)
+[508/772] 841-a-second-ground-picture-reuses-the-hill-the-first-one-measured PASS (20.5s)
+[509/772] parked-on-a-world-that-does-not-turn PASS (4.6s)
+[510/772] prg-dash-on-a-polar-pad PASS (4.7s)
+[511/772] tracking-map-marks-the-stations-too PASS (5.8s)
+[512/772] air-platform-mark-has-no-conic PASS (7.0s)
+[513/772] map-marks-stay-marked-under-warp PASS (3.8s)
+[514/772] orbital-station-on-the-map PASS (6.8s)
+[515/772] relative-velocity-markers-follow-a-station PASS (5.9s)
+[516/772] radial-pair-in-a-tipping-bubble PASS (20.6s)
+[517/772] terrain-lod PASS (20.7s)
+[518/772] new-game-leaves-no-dir PASS (8.6s)
+[519/772] saved-rcs-pointing-dial-refused PASS (1.6s)
+[520/772] terrain-lod-farcam PASS (14.6s)
+[521/772] saved-seam-rcs-pointing-dial-refused PASS (1.6s)
+[522/772] quicksave PASS (8.9s)
+[523/772] boot-load-shipless PASS (8.8s)
+[524/772] reload-refused-shipless PASS (9.1s)
+[525/772] reload-shipless PASS (11.0s)
+[526/772] boot-load-shipless-cross PASS (9.2s)
+[527/772] stowed-gear-survives-save-load PASS (19.9s)
+[528/772] reload-refused-science PASS (10.5s)
+[529/772] engine-switch-survives-save-load PASS (22.5s)
+[530/772] the-impact-options-ride-the-save PASS (26.6s)
+[531/772] title-load-last-save PASS (8.6s)
+[532/772] title-no-save-no-resume PASS (5.6s)
+[533/772] held-terrain-build-dies-with-its-system PASS (16.6s)
+[534/772] resave-round-trip PASS (6.5s)
+[535/772] reload-refused-bad-format PASS (10.5s)
+[536/772] load-active-ship-unknown-slug PASS (1.2s)
+[537/772] load-no-active-ship PASS (8.6s)
+[538/772] save-load-crew-baddef PASS (10.5s)
+[539/772] save-load-crew-kerbal-cargo PASS (10.6s)
+[540/772] save-load-crew-dup-profile PASS (10.6s)
+[541/772] save-load-deep-containment PASS (10.5s)
+[542/772] save-load-crew-multidef PASS (10.6s)
+[543/772] save-load-item-seats PASS (10.6s)
+[544/772] save-load-crew-top-seats PASS (10.5s)
+[545/772] load-crew-capsule-def PASS (1.7s)
+[546/772] load-crew-pocket PASS (9.6s)
+[547/772] crew-pool-load PASS (9.8s)
+[548/772] crew-pool-dup PASS (1.7s)
+[549/772] crew-pool-badpart PASS (22.4s)
+[550/772] new-game-crew-pool PASS (16.9s)
+[551/772] focus-list-seeded-once-across-systems PASS (5.8s)
+[552/772] crew-pool-roster-rollback PASS (14.7s)
+[553/772] new-game-mints-its-own-game-dir PASS (9.6s)
+[554/772] refused-load-restores-clock PASS (8.5s)
+[555/772] refuse-dangling-body-before-switch PASS (12.8s)
+[556/772] refuse-dangling-pose-body PASS (12.5s)
+[557/772] save-leaves-no-temp-files PASS (6.6s)
+[558/772] refuse-bad-building-before-switch PASS (12.7s)
+[559/772] dock-intent-survives-save-load PASS (11.7s)
+[560/772] cross-system-unknown-roster-refuses-before-switch PASS (10.6s)
+[561/772] load-from-the-save-load-sheet PASS (6.6s)
+[562/772] cross-system-save-carries-its-own-roster PASS (10.9s)
+[563/772] save-game PASS (8.9s)
+[564/772] cross-system-deep-containment-refuses-before-switch PASS (10.9s)
+[565/772] load-active-ship-none PASS (9.2s)
+[566/772] cross-system-seat-on-non-capsule-refuses-before-switch PASS (10.8s)
+[567/772] reload-refused-active-ship PASS (8.8s)
+[568/772] recover-leaves-nothing-flown PASS (10.8s)
+[569/772] saved-part-mass-is-ignored PASS (9.7s)
+[570/772] deep-tree-rolls-back-roster PASS (11.0s)
+[571/772] unprofiled-seat-refused PASS (1.8s)
+[572/772] saved-virtual-part-refused PASS (10.0s)
+[573/772] saved-parent-shape-drift-refused PASS (9.7s)
+[574/772] saved-part-geometry-drift-refused PASS (9.7s)
+[575/772] save PASS (15.7s)
+[576/772] save-load PASS (10.8s)
+[577/772] saved-ship-mass-overflow-refused PASS (9.8s)
+[578/772] engine-shroud PASS (12.5s)
+[579/772] saved-ship-pose-spread-refused PASS (9.6s)
+[580/772] ask-survives-a-round-trip PASS (6.6s)
+[581/772] reload PASS (10.5s)
+[582/772] reload-refused PASS (10.5s)
+[583/772] cross-system-bubble-load PASS (10.6s)
+[584/772] science-experiment PASS (8.6s)
+[585/772] science-recover-load PASS (11.6s)
+[586/772] research-lab PASS (12.5s)
+[587/772] science-landed PASS (8.6s)
+[588/772] materials-pod PASS (8.6s)
+[589/772] materials-pod-dance PASS (9.6s)
+[590/772] courier-two-findings PASS (10.5s)
+[591/772] barometer PASS (8.6s)
+[592/772] barometer-landed PASS (8.6s)
+[593/772] barometer-flying-low PASS (8.6s)
+[594/772] barometer-flying-high PASS (8.6s)
+[595/772] jool-shell-vacuum PASS (3.5s)
+[596/772] science-star-orbit PASS (8.5s)
+[597/772] duna-flying-high PASS (6.5s)
+[598/772] phobos-inertial-orbit PASS (4.8s)
+[599/772] 1356-b-the-sun-stands-on-the-horizon-when-the-clock-says-so-twenty-six-years-in PASS (3.7s)
+[600/772] courier-pairs-across-the-fleet PASS (9.6s)
+[601/772] seat-experiment-names-the-sitter PASS (7.5s)
+[602/772] barometer-records-its-reading PASS (8.6s)
+[603/772] suit-experiment-from-the-walker PASS (9.5s)
+[604/772] 724-the-air-under-a-hull-follows-the-ground-it-stands-on PASS (5.6s)
+[605/772] thermometer-instrument PASS (8.6s)
+[606/772] 727-solar-log-dashes-what-a-world-does-not-state PASS (3.5s)
+[607/772] 724-the-ground-prices-a-swing-when-a-source-or-a-rule-does PASS (6.7s)
+[608/772] 727-solar-log-weighs-the-star-against-the-ground PASS (4.7s)
+[609/772] 735-the-shipped-world-prices-its-sunshine PASS (6.6s)
+[610/772] 744-solar-log-dashes-what-a-railed-hull-stopped-measuring PASS (3.0s)
+[611/772] 801-an-estimated-ground-anchor-says-it-estimated PASS (4.8s)
+[612/772] 829-a-lagged-worlds-air-follows-the-ground-the-map-paints PASS (5.4s)
+[613/772] 829-b-world-nobody-gave-a-lag-still-answers-this-instant PASS (5.5s)
+[614/772] 830-the-dossier-carries-the-lag-beside-the-swing-it-modifies PASS (14.5s)
+[615/772] 840-a-lagged-summit-prices-the-forcing-its-own-world-wears PASS (14.4s)
+[616/772] stage-dump-of-the-vab-build PASS (12.6s)
+[617/772] staging-checker-flags-the-vabs-own-build PASS (14.6s)
+[618/772] auto-stage-numbers-the-vabs-own-build PASS (14.6s)
+[619/772] undo-takes-a-bulk-renumber-back PASS (16.6s)
+[620/772] auto-stage-keeps-an-authored-asparagus-sequence PASS (14.6s)
+[621/772] auto-stage-numbers-a-fresh-asparagus-stack PASS (14.6s)
+[622/772] the-staging-window-is-a-ladder-of-labels PASS (12.6s)
+[623/772] a-step-button-moves-a-part-one-rung-and-one-undo-takes-the-run-back PASS (16.6s)
+[624/772] a-rung-shift-moves-everything-on-the-label-and-one-undo-takes-the-rung-back PASS (16.5s)
+[625/772] auto-stage-says-one-short-line-and-logs-its-detail PASS (18.6s)
+[626/772] fuel-link-staging-sequences-an-unnumbered-asparagus-stack PASS (14.6s)
+[627/772] stage-from-scratch-rebuilds-a-hand-numbered-hull PASS (14.6s)
+[628/772] undo-takes-a-from-scratch-rebuild-back PASS (14.6s)
+[629/772] hull-card-form-row PASS (3.0s)
+[630/772] esc-spacecenter-noop PASS (8.6s)
+[631/772] surfmap-body-switch PASS (12.6s)
+[632/772] part-card-dashes-in-vacuum PASS (0.9s)
+[633/772] jet-card-says-why-it-makes-what-it-makes PASS (1.9s)
+[634/772] research-esc-back PASS (10.6s)
+[635/772] the-target-combo-can-clear-back-to-no-target PASS (10.5s)
+[636/772] the-target-combo-says-which-rows-are-runways PASS (8.5s)
+[637/772] title-and-hub-name-the-world-behind-them PASS (8.5s)
+[638/772] the-title-footer-names-whatever-body-the-title-picked PASS (5.5s)
+[639/772] atlas-names-every-strip-and-which-way-it-points PASS (22.7s)
+[640/772] the-body-dossier-ranks-its-strips-worst-across-first PASS (8.7s)
+[641/772] a-strip-on-a-world-with-no-air-dashes-its-wind PASS (6.4s)
+[642/772] show-checkboxes-filter-the-list-and-the-dump-together PASS (6.6s)
+[643/772] atlas-hide-hides-rows-not-facts-and-keeps-the-counts-honest PASS (6.7s)
+[644/772] a-typo-in-atlas-hide-refuses-the-boot PASS (1.1s)
+[645/772] ui-click-new-game PASS (8.5s)
+[646/772] ui-click-scene-nav PASS (10.5s)
+[647/772] 1356-a-the-dossier-s-day-row-for-the-home-world-reads-the-civil-day PASS (4.8s)
+[648/772] newgame-sheet-reaches-start-at-scaled-dpi PASS (8.5s)
+[649/772] f1-open-still-lets-the-title-menu-press PASS (3.5s)
+[650/772] no-drawn-row-overflows-its-window PASS (10.5s)
+[651/772] f1-open-keeps-the-title-menu-clear PASS (8.5s)
+[652/772] f1-panel-in-flight-clears-the-top-strip PASS (8.5s)
+[653/772] f1-panel-opened-at-the-hub-re-slots-in-flight PASS (9.6s)
+[654/772] f1-panel-in-the-vab-clears-the-top-bar PASS (9.6s)
+[655/772] digits-free-by-default PASS (6.5s)
+[656/772] hub-surface-cam-steerable PASS (12.6s)
+[657/772] engine-switch-in-the-part-window PASS (12.6s)
+[658/772] remove-dropped-stage PASS (11.5s)
+[659/772] question-stay PASS (8.6s)
+[660/772] question-quit PASS (4.0s)
+[661/772] question-return PASS (8.5s)
+[662/772] question-quit-title-free PASS (2.1s)
+[663/772] question-modal PASS (9.6s)
+[664/772] autopilot-keys PASS (12.6s)
+[665/772] question-modal-esc-twice PASS (9.6s)
+[666/772] midpass-ship-switch PASS (12.6s)
+[667/772] target-selection-survives-reshuffle PASS (16.5s)
+[668/772] remove-ship-with-no-active-vessel PASS (8.5s)
+[669/772] porkchop-plan-survives-reshuffle PASS (22.6s)
+[670/772] ui-type-game-name PASS (9.6s)
+[671/772] ui-type-illegal-game-name PASS (12.6s)
+[672/772] save-slot-through-the-window PASS (8.6s)
+[673/772] quit-title-stops-warp PASS (10.6s)
+[674/772] staff-lounge PASS (12.8s)
+[675/772] autopilot-window-click PASS (1.5s)
+[676/772] part-window-trim PASS (1.2s)
+[677/772] readout-rows-are-readable PASS (2.1s)
+[678/772] title-boot PASS (4.5s)
+[679/772] guidance-window-cancel PASS (5.9s)
+[680/772] guidance-window-types PASS (6.5s)
+[681/772] guidance-window-ascent PASS (15.6s)
+[682/772] title-newgame PASS (8.6s)
+[683/772] part-card-shows-what-a-part-costs-the-pool PASS (9.5s)
+[684/772] systems-window-switches-a-group-off PASS (12.5s)
+[685/772] vab-prints-what-the-assembly-costs-the-pool PASS (14.6s)
+[686/772] paused-hull-still-has-its-balance PASS (4.5s)
+[687/772] quit-title PASS (8.5s)
+[688/772] vab-quit-title PASS (10.5s)
+[689/772] tracking-quit-title PASS (10.5s)
+[690/772] tracking-back PASS (10.5s)
+[691/772] spacecenter-back PASS (10.5s)
+[692/772] tracking-esc-back PASS (10.5s)
+[693/772] tab-reset-scene-entry PASS (10.5s)
+[694/772] wing-card-holds-its-numbers PASS (3.0s)
+[695/772] esc-scene-pop PASS (10.5s)
+[696/772] 741-the-debug-clock-solar-row-is-wired-to-the-sun-the-sim-uses PASS (12.5s)
+[697/772] esc-vab-back PASS (16.0s)
+[698/772] scene-switch-keys PASS (8.5s)
+[699/772] hold-the-job-runner-and-read-a-window-mid-bake PASS (14.7s)
+[700/772] scene-switch-title-denied PASS (6.6s)
+[701/772] systems-window-shuts-the-nozzles PASS (12.5s)
+[702/772] save-selection-follows-the-row-not-the-index PASS (12.6s)
+[703/772] exit-midstream-full PASS (2.2s)
+[704/772] title-boot-full PASS (7.2s)
+[705/772] pick-the-station-in-the-target-window PASS (6.5s)
+[706/772] switch-system PASS (10.5s)
+[707/772] 885-orbital-map-legend-fits-one-line PASS (8.5s)
+[708/772] switch-save-load PASS (12.5s)
+[709/772] 886-the-atlas-lists-every-station PASS (6.6s)
+[710/772] charging-hull-dashes-its-hours PASS (1.2s)
+[711/772] switch-save-bad-system PASS (10.5s)
+[712/772] boot-load-cross-system PASS (5.8s)
+[713/772] load-fail-before-system-switch PASS (12.5s)
+[714/772] title-load-spin PASS (25.6s)
+[715/772] title-load-spin-t0 PASS (25.5s)
+[716/772] boot-load-nonhome PASS (8.6s)
+[717/772] vab-part-window-placement PASS (18.6s)
+[718/772] ladder-click-places PASS (12.6s)
+[719/772] small-ladders-click-place PASS (12.6s)
+[720/772] catalog-rcs-rating-needs-authored-bells PASS (0.2s)
+[721/772] vab-hull-lift-row-says-what-the-air-sees PASS (12.6s)
+[722/772] vab-polar-pad-in-the-dropdown PASS (15.6s)
+[723/772] a-flipped-port-becomes-a-dock-on-launch PASS (26.5s)
+[724/772] a-port-armed-over-a-port-turns-itself-over PASS (14.6s)
+[725/772] cylinder-capsule-root-place PASS (12.1s)
+[726/772] fitted-ortho-views PASS (12.6s)
+[727/772] startship-pad-heading-yaws-the-hull PASS (8.6s)
+[728/772] startship-pad-bed-refuses-a-flying-state PASS (1.2s)
+[729/772] vab-save-rename PASS (12.6s)
+[730/772] parts-list-says-what-a-part-does PASS (8.6s)
+[731/772] parts-list-keeps-its-rows-at-a-scaled-dpi PASS (8.5s)
+[732/772] vab-pad-occupied PASS (17.9s)
+[733/772] vab-pad-neighbour-clear PASS (17.9s)
+[734/772] vab-launch-no-ship PASS (17.7s)
+[735/772] vab-pad-launch-no-ship PASS (17.7s)
+[736/772] startship-bad-site PASS (1.2s)
+[737/772] startship-site-on-orbit PASS (1.2s)
+[738/772] newgame-exhaust-clamp PASS (8.6s)
+[739/772] vab-seat-assign PASS (19.6s)
+[740/772] vab-seat-partial PASS (16.1s)
+[741/772] vab-seat-autofill PASS (16.1s)
+[742/772] vab-seat-full PASS (16.1s)
+[743/772] vab-seat-emptied PASS (16.1s)
+[744/772] vab-seat-detached PASS (19.7s)
+[745/772] load-resolves-engine-shroud PASS (9.6s)
+[746/772] vab-seat-detached-two PASS (19.6s)
+[747/772] vab-launch-fuel-cycle PASS (13.5s)
+[748/772] vab-link-loop-refused PASS (15.6s)
+[749/772] part-pick PASS (15.5s)
+[750/772] vab-link-parent PASS (11.5s)
+[751/772] vab-click-places PASS (10.1s)
+[752/772] vab-click-through-window PASS (10.1s)
+[753/772] tall-part-window-stays-on-screen PASS (7.5s)
+[754/772] part-window-grows-for-late-rows PASS (9.6s)
+[755/772] inventory-drop-row-addressable PASS (11.6s)
+[756/772] vab-launch-site-by-name PASS (15.5s)
+[757/772] vab-part-window-resources PASS (17.6s)
+[758/772] vab-clear PASS (17.6s)
+[759/772] vab-dev-vehicles PASS (16.1s)
+[760/772] vab-launch PASS (19.6s)
+[761/772] vab-root-place PASS (12.1s)
+[762/772] vab-launch-orbit PASS (19.6s)
+[763/772] vab-launch-body PASS (19.5s)
+[764/772] vab-close PASS (16.2s)
+[765/772] vab-load PASS (19.6s)
+[766/772] vab-detach-lone PASS (15.6s)
+[767/772] vab-detach-asm PASS (15.5s)
+[768/772] startship-alt-on-a-pad-bed PASS (1.2s)
+[769/772] startship-alt-with-no-air-there PASS (1.3s)
+[770/772] startship-alt-under-the-relief PASS (1.1s)
+[771/772] startship-alt-outside-the-shell PASS (1.2s)
+[772/772] startship-alt-outside-the-sphere-of-influence PASS (1.2s)
+note: e2e/INDEX.md is stale; run: python3 e2e/index.py -- claim/kind moved: flight/36-fuel-link-symmetric.txt
+ladder-spawn                                                                        8.7s             PASS
+ladder-climb                                                                       12.7s             PASS
+ladder-letgo                                                                       12.7s             PASS
+ladder-kick                                                                        12.9s             PASS
+ladder-save                                                                        13.0s             PASS
+ladder-down-compose                                                                14.7s             PASS
+ladder-up-compose                                                                  15.9s             PASS
+regrab-after-descent                                                               14.8s             PASS
+kerbal-hugs-the-ladder                                                              1.6s             PASS
+hang-on-a-tall-pad-hull-ladder                                                      3.8s             PASS
+hang-through-a-ship-switch                                                          5.3s             PASS
+rails-warp-refused-while-a-suit-hangs                                              18.6s             PASS
+remove-a-hull-a-suit-hangs-on-refused                                               4.6s             PASS
+load-a-save-that-parked-the-hull-under-a-hanging-suit                               1.6s             PASS
+eva-walk-reload                                                                    14.0s             PASS
+eva-jump-padwall                                                                   22.8s             PASS
+eva-yaw-reload                                                                     11.8s             PASS
+crew-roster-named                                                                  10.9s             PASS
+crew-roster-unknown                                                                 1.4s             PASS
+crew-roster-spent                                                                   6.9s             PASS
+crew-roster-refill                                                                 20.3s             PASS
+crew-name-clash                                                                     6.7s             PASS
+save-name-clash                                                                    10.5s             PASS
+eva-board-round-trip                                                                8.6s             PASS
+eva-free-cam-no-law                                                                 8.6s             PASS
+eva-handoff-no-coast                                                               12.6s             PASS
+ui-board-button                                                                     6.6s             PASS
+startship-kerbal-multidef                                                           1.4s             PASS
+vab-launch-kerbal-multidef                                                         13.8s             PASS
+eva-walk                                                                            9.8s             PASS
+eva-jump                                                                            8.9s             PASS
+recover-refused-walking                                                             9.9s             PASS
+eva-rcs                                                                             8.7s             PASS
+eva-spawn                                                                          10.8s             PASS
+eva-rcs-fuel                                                                       18.8s             PASS
+eva-orbit                                                                           7.0s             PASS
+spent-pool-kerbal-refused                                                           1.7s             PASS
+walking-kerbal-suit-mass-overflow-refused                                           9.8s             PASS
+save-load-crew-noncapsule                                                          10.7s             PASS
+save-load-crew-overcapacity                                                        10.6s             PASS
+inventory-load                                                                     10.6s             PASS
+inventory-pocket                                                                   23.6s             PASS
+platform-eva-stands                                                                34.7s             PASS
+staging-basic                                                                      12.5s             PASS
+thrust-ascent                                                                      10.6s             PASS
+orbit-burn                                                                         12.5s             PASS
+rails-warp                                                                         10.5s             PASS
+ship-switch                                                                         8.6s             PASS
+spin-regression                                                                    15.5s             PASS
+mouse-orbit                                                                         8.6s             PASS
+warp-ladder                                                                        12.6s             PASS
+stage-dump-of-a-shipped-hull                                                        0.9s             PASS
+recover-ship                                                                        8.6s             PASS
+staging-checker-flags-a-mis-authored-ladder                                         0.9s             PASS
+fleet-report-checks-the-order-of-every-shipped-hull                                 0.2s             PASS
+recover-esc-multi                                                                  10.5s             PASS
+docking-window-says-why-a-dock-refuses                                              3.6s             PASS
+docking-window-blames-the-rails-not-the-ports                                       2.6s             PASS
+flight-events                                                                      12.5s             PASS
+docking-window-says-go-when-the-hulls-mate                                          5.5s             PASS
+undocking-takes-the-held-go-verdict-back                                            2.6s             PASS
+stale-dock-arm-keeps-the-target                                                     5.5s             PASS
+rails-park-keeps-the-hull-s-spin                                                    6.6s             PASS
+flank-solar-panel-pays-by-the-face-it-shows-the-sun                                20.6s             PASS
+a-body-between-the-panels-and-the-star                                             14.9s             PASS
+the-sun-sets-and-a-lit-panel-goes-to-exactly-zero                                  45.9s             PASS
+rails-coast-turns-the-heading-it-parked-with                                        6.8s             PASS
+recover-refused                                                                     8.8s             PASS
+stale-dock-target-leaves-with-the-port-it-aimed-at                                  9.9s             PASS
+rcs-authority-dial                                                                  0.9s             PASS
+rcs-authority-off                                                                   1.1s             PASS
+pointing-alive-at-rcs-zero                                                         12.6s             PASS
+flight-fov-scroll                                                                   4.4s             PASS
+recover-grounded                                                                    9.1s             PASS
+lander-legs-stand                                                                  20.8s             PASS
+g-is-no-camera-key                                                                  6.8s             PASS
+recover-wrong-body                                                                  8.7s             PASS
+tvc-feel-top-engine                                                                12.7s             PASS
+wingless-lifting-body                                                               0.9s             PASS
+rcs-box-pair-clean-translate                                                        8.8s             PASS
+rcs-box-one-spins                                                                   8.8s             PASS
+rcs-ask-counts-bells                                                                1.6s             PASS
+rcs-bell-scarce-axis-honest                                                         1.3s             PASS
+pointing-dial-dims-the-rows-not-the-ring                                            1.1s             PASS
+two-rcs-dials-compose-on-one-ring                                                   1.2s             PASS
+translation-keys-alive-at-pointing-zero                                             0.9s             PASS
+pointing-dead-at-pointing-zero                                                     12.8s             PASS
+half-dialed-ring-spends-half                                                        1.0s             PASS
+legacy-settings-inherit-the-new-brackets                                            6.8s             PASS
+bracket-ship-cycle                                                                 10.0s             PASS
+pre-docked-hull-splits-in-two                                                      12.7s             PASS
+pre-docked-pair-mates-back-together                                                20.8s             PASS
+dock snaps the seam shut                                                            8.5s             PASS
+add-a-key-to-a-slot-without-losing-the-others                                       9.9s             PASS
+legs-stand-close-to-their-feet                                                      1.9s             PASS
+gear-stands-close-on-the-runway                                                     1.7s             PASS
+short-strut-catches-a-hop                                                           2.3s             PASS
+alt-holds-the-ring-at-a-third                                                       1.8s             PASS
+alt-composes-with-the-rcs-dials                                                     2.1s             PASS
+parked-lander-holds-at-warp-10                                                     25.7s             PASS
+xr2-throttle-open-envelope                                                          2.7s             PASS
+held-alpha-polar-of-the-xr2                                                         1.1s             PASS
+heavy-plane-rolls-off-the-runway                                                   14.8s             PASS
+heavy-hull-caught-by-its-struts-at-a-12-m-s-sink                                    2.7s  KNOWN-RED #1522
+        #note KNOWN-RED #1522 (6/16 checks): the case fails while #1522 is open, which is what it is for (#1330)
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: -13.0 < min(s["vs"] for s in surf) < -12.0
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: min(r["gap"] for r in leglog if r["comp"] > 0.0 and r["t"] > min(q["t"] for q in leglog if q["gap"] is not None and q["gap"] > 5.0)) > 0.2
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: max(r["comp"] for r in leglog) < 0.25
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: max(r["comp"] for r in leglog if r["t"] > min(q["t"] for q in leglog if q["gap"] is not None and q["gap"] > 5.0)) < 0.2
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: all(s["pitch"] > -20 for s in surf)
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: all(abs(s["roll"]) < 25 for s in surf)
+heavy-hull-sinks-through-its-struts-at-a-20-m-s-arrival                             2.8s  KNOWN-RED #1522
+        #note KNOWN-RED #1522 (4/13 checks): the case fails while #1522 is open, which is what it is for (#1330)
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: -21.2 < min(s["vs"] for s in surf) < -20.4
+        #note KNOWN-RED #1522 expected while it is open | CHECK raised: 'abs([s for s in surf if s["t"] >= min(r["t"] for r in leglog if r["comp"] > 0.10 and r["t"] > min(q["t"] for q in leglog if q["gap"] is not None and q["gap"] > 5.0))][0]["lon"] - 270.0376) > 0.1' (min() iterable argument is empty)
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: all(s["pitch"] > -20 for s in surf)
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: all(abs(s["roll"]) < 25 for s in surf)
+hinge-cannot-snap-past-its-rate                                                     1.2s             PASS
+drag-row-names-the-speed-it-billed                                                  1.0s             PASS
+a-start-ship-spawns-at-an-angle-of-attack                                           2.8s             PASS
+wind-on-the-pilots-left-reads-beta-negative                                         6.9s             PASS
+wind-on-the-pilots-right-reads-beta-positive                                        9.0s             PASS
+xr2-takes-off-and-holds-its-line                                                   10.0s             PASS
+target-window-defaults-to-no-plan                                                  12.8s             PASS
+hsi-readout-points-at-the-strip-it-chose                                           12.7s             PASS
+a-ground-target-plans-nothing                                                       6.6s             PASS
+cycling-ships-keeps-every-hull-on-its-conic                                        12.5s             PASS
+start-ship-stands-off-its-bed                                                       4.6s             PASS
+two-hulls-start-ten-metres-apart-on-one-bed                                         3.7s             PASS
+space-dock-spawn-stands-off-the-dock                                                6.6s             PASS
+a-deck-refuses-a-spawn-offset                                                       1.2s             PASS
+an-offset-out-of-the-air-refuses                                                    1.5s             PASS
+an-offset-out-of-the-rotating-frame-refuses                                         1.8s             PASS
+hsi-card-turns-with-the-hull                                                       10.7s             PASS
+gear-lands-gentle-upright                                                           2.0s             PASS
+spaceplane-lands-gentle-upright                                                     2.3s             PASS
+hsi-needle-past-its-scale-says-so                                                   8.8s             PASS
+drag-row-splits-its-torque-onto-the-hulls-axes                                      1.5s             PASS
+a-no-input-roll-keeps-every-tyre-loaded-inside-the-strip                            1.8s             PASS
+ground-log-reads-the-forces-under-a-parked-hull                                     2.5s             PASS
+the-same-ground-roll-twice-gives-two-different-runs                                10.2s  KNOWN-RED #1262
+        #note KNOWN-RED #1262 (3/4 checks): the case fails while #1262 is open, which is what it is for (#1330)
+        #note KNOWN-RED #1262 expected while it is open | run 2 of 3 differs from run 1 at line 170: '[terrain] t=0.1s body="Kerbin" patches=62 deepest=12 max_depth=14 collider=12 collision=4 deep_off=158.163 m cam_r=600017 m' vs '[terrain] t=0.1s body="Kerbin" patches=70 deepest=12 max_depth=14 collider=12 collision=4 deep_off=158.163 m cam_r=600017 m'
+        #note KNOWN-RED #1262 expected while it is open | run 2 of 3 differs from run 1 at line 200: '[terrain] t=0.1s body="Kerbin" patches=62 deepest=12 max_depth=14 collider=12 collision=4 deep_off=158.168 m cam_r=600017 m' vs '[terrain] t=0.1s body="Kerbin" patches=70 deepest=12 max_depth=14 collider=12 collision=4 deep_off=158.168 m cam_r=600017 m'
+        #note KNOWN-RED #1262 expected while it is open | run 2 of 3 differs from run 1 at line 230: '[terrain] t=0.2s body="Kerbin" patches=62 deepest=12 max_depth=14 collider=12 collision=4 deep_off=158.175 m cam_r=600017 m' vs '[terrain] t=0.2s body="Kerbin" patches=70 deepest=12 max_depth=14 collider=12 collision=4 deep_off=158.175 m cam_r=600017 m'
+        #note KNOWN-RED #1262 expected while it is open | run 2 of 3 differs from run 1 in 1085 of 8561 compared line(s) (first 3 shown)
+        #note KNOWN-RED #1262 expected while it is open | run 3 of 3 differs from run 1 at line 170: '[terrain] t=0.1s body="Kerbin" patches=62 deepest=12 max_depth=14 collider=12 collision=4 deep_off=158.163 m cam_r=600017 m' vs '[terrain] t=0.1s body="Kerbin" patches=70 deepest=12 max_depth=14 collider=12 collision=4 deep_off=158.163 m cam_r=600017 m'
+        #note KNOWN-RED #1262 expected while it is open | run 3 of 3 differs from run 1 at line 200: '[terrain] t=0.1s body="Kerbin" patches=62 deepest=12 max_depth=14 collider=12 collision=4 deep_off=158.168 m cam_r=600017 m' vs '[terrain] t=0.1s body="Kerbin" patches=70 deepest=12 max_depth=14 collider=12 collision=4 deep_off=158.168 m cam_r=600017 m'
+        #note KNOWN-RED #1262 expected while it is open | run 3 of 3 differs from run 1 at line 230: '[terrain] t=0.2s body="Kerbin" patches=62 deepest=12 max_depth=14 collider=12 collision=4 deep_off=158.175 m cam_r=600017 m' vs '[terrain] t=0.2s body="Kerbin" patches=70 deepest=12 max_depth=14 collider=12 collision=4 deep_off=158.175 m cam_r=600017 m'
+        #note KNOWN-RED #1262 expected while it is open | run 3 of 3 differs from run 1 in 1114 of 8561 compared line(s) (first 3 shown)
+        #note KNOWN-RED #1262 expected while it is open | CHECK failed: run_diffs == 0
+        #note KNOWN-RED #1262 expected while it is open | CHECK failed: runs == 3 and run_lines > 50000
+        #note KNOWN-RED #1262 expected while it is open | CHECK failed: len(surf) == 1200 and 31.5 < max(s["hs"] for s in surf) and max(s["hs"] for s in surf) < 32.0
+an-undock-button-on-a-docking-port-takes-the-controls                              12.8s             PASS
+the-near-port-undocks-without-moving-the-controls                                  12.7s             PASS
+legged-hull-hops-the-same-at-10x                                                    1.9s             PASS
+legged-hull-hops-the-same-at-1x                                                     2.0s             PASS
+a-gentle-looking-catch-is-solid-on-its-bump-stop-for-six-substeps                   2.2s  KNOWN-RED #1522
+        #note KNOWN-RED #1522 (12/18 checks): the case fails while #1522 is open, which is what it is for (#1330)
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: -13.0 < min(s["vs"] for s in surf) < -12.0
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: max(r["comp"] for r in leglog if r["t"] > min(q["t"] for q in leglog if q["gap"] > 5.0)) < 0.2
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: min(r["gap"] for r in leglog if r["t"] > min(q["t"] for q in leglog if q["gap"] > 5.0)) > 0.2
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: abs(max(r["comp"] for r in grndlog) - 0.500) < 1e-9
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: sum(1 for r in grndlog if r["comp"] >= 0.4995) == 6
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: len({r["uid"] for r in grndlog if r["comp"] >= 0.4995}) == 1
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: sum(1 for r in grndlog if r["gap"] < 0.0) >= 20
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: -0.13 < min(r["gap"] for r in grndlog) < -0.10
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: len({r["gap"] for r in grndlog if r["comp"] >= 0.4995}) >= 2
+        #note KNOWN-RED #1522 expected while it is open | CHECK raised: 'max(r["gap"] for r in grndlog if r["comp"] >= 0.4995) < -0.1005' (max() iterable argument is empty)
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: min(r["drawgap"] for r in grndlog) < 0.02
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: max(r["Fn"] for r in grndlog) > 400000.0
+the-drawn-wheel-goes-through-the-runway-at-a-20-m-s-arrival                         3.0s  KNOWN-RED #1522
+        #note KNOWN-RED #1522 (11/11 checks): the case fails while #1522 is open, which is what it is for (#1330)
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: len(grndlog) > 10000
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: -21.2 < min(s["vs"] for s in surf) < -20.4
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: sum(1 for r in grndlog if r["drawgap"] < 0.0) >= 10
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: -0.20 < min(r["drawgap"] for r in grndlog) < -0.15
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: abs(max(r["comp"] for r in grndlog) - 0.500) < 1e-9
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: sum(1 for r in grndlog if r["comp"] >= 0.4995) >= 10
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: -0.32 < min(r["gap"] for r in grndlog) < -0.27
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: len({r["uid"] for r in grndlog if r["drawgap"] < 0.0}) >= 2
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: max(r["Fn"] for r in grndlog) > 900000.0
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: -0.29 < min(r["gap"] for r in leglog) < -0.24
+        #note KNOWN-RED #1522 expected while it is open | CHECK failed: -0.16 < min(r["drawgap"] for r in leglog) < -0.12
+ten-x-answers-at-the-same-rate-as-one-x                                             2.4s             PASS
+hull-stands-on-the-mountain-pad                                                     8.6s             PASS
+far-strip-spawns-nose-along-its-deck                                                5.9s             FAIL
+        CHECK failed: all(1.25 < s["alt_agl"] - 2.99 < 1.30 for s in surf)
+        CHECK failed: all(11.53 < s["alt_asl"] < 11.58 for s in surf)
+gear-on-the-northern-strip                                                          6.7s             PASS
+the-runway-puts-the-burnt-fuel-back                                                16.9s             PASS
+a-hull-in-the-air-cannot-be-refuelled                                               9.7s             PASS
+the-pad-tops-up-what-the-hull-spent                                                12.6s             PASS
+a-17-megametre-leg-is-measured-over-the-ground-not-through-the-planet               9.0s             PASS
+hsi-card-marks-the-place-as-well-as-the-heading                                     8.5s             PASS
+flown-past-the-abeam-line-the-card-dashes-an-end-instead-of-swapping-it            30.6s             PASS
+drag-row-says-which-way-across-the-hull-the-air-pushes                              6.9s             PASS
+a-hull-pointed-into-the-wind-gets-no-side-push                                      8.9s             PASS
+hsi-on-a-real-earth-leg-the-field-and-the-runway-are-96-deg-apart                   8.7s             PASS
+a-pushed-flights-pitch-stops-ride-the-snapshot                                      9.6s             PASS
+the-drawn-strut-wears-its-sleeve                                                    3.1s             PASS
+gear-latch-refuses-while-bearing                                                    1.3s             PASS
+stowing-gear-sheds-its-wheels-not-its-mass                                          1.3s             PASS
+stowing-gear-in-vacuum-holds-its-attitude                                           0.6s             PASS
+hull-that-came-down-on-its-skin-can-put-its-gear-down                               1.5s             PASS
+hull-whose-root-part-is-a-wheel-cannot-fold-it                                      0.7s             PASS
+hull-that-stages-away-its-gear-lets-its-latch-down                                  1.8s             PASS
+runway-never-lays-down-a-hull-with-no-wheels                                        6.8s             PASS
+the-ground-arrives-on-a-sim-tick-not-a-wall-clock-tick                             19.6s             PASS
+two-runs-of-one-command-answer-the-same-rows                                       42.3s             PASS
+        #note RUNS 2: 182 line(s) compared against run 1, identical (#1326)
+a-legged-hull-keeps-the-pose-its-legs-stand-on-at-a-strip                           2.6s             PASS
+force-ledger-closes-on-the-force-the-ship-was-billed                                7.0s             PASS
+vacuum-burn-bills-every-kilogram                                                    1.7s             PASS
+jet-cruise-prices-push-and-costs-per-metre                                          0.9s             PASS
+warped-trace-says-which-seconds-it-covers                                           1.8s             PASS
+approach-gates-step-down-the-runway-funnel                                         10.8s             PASS
+too-far-out-the-approach-gates-refuse-with-the-cards-own-word                      40.8s             PASS
+earth-approach-gates-keep-their-vocabulary-at-145-km                                9.3s             PASS
+the-eta-corner-counts-down-and-dashes-past-closest-approach                        55.8s             PASS
+the-eta-corner-says-which-clock-day-a-leg-arrives-on                               12.6s             PASS
+force-ledger-names-who-paid-and-who-got-no-row                                      6.7s             PASS
+drag-row-carries-q-and-the-worst-q-it-has-stood-in                                  0.8s             PASS
+wind-tunnel-prints-a-polar-for-a-shipped-hull                                       1.5s             PASS
+wind-tunnel-dashes-what-the-law-refused-to-measure                                  1.7s             PASS
+wind-tunnel-bills-each-point-not-a-blend-of-neighbours                              1.8s             PASS
+rate-row-without-a-line-of-action-prints-no-arm                                     1.6s             PASS
+the-wind-tunnel-finds-the-skiff-at-its-design-point                                 1.6s             PASS
+the-wind-tunnel-finds-the-xr2-at-its-design-point                                   1.9s             PASS
+a-stack-with-no-lifting-surface-bills-exactly-no-lift                               1.8s             PASS
+a-posed-polar-asked-to-turn-reads-its-own-damping                                   1.6s             PASS
+hull-lift-dial-turns-the-hull-up-and-nothing-else-moves                             1.4s             PASS
+stacking-two-shipped-hulls-diverges-at-level-flight                                 1.7s  KNOWN-RED #1380
+        #note KNOWN-RED #1380 (1/8 checks): the case fails while #1380 is open, which is what it is for (#1330)
+        #note KNOWN-RED #1380 expected while it is open | CHECK failed: first([r["SM"] for r in asweep if r["alpha_ask"] == 0.0]) >= 0.0
+a-lifting-stack-brakes-its-own-rotation-at-every-attitude                           1.6s             PASS
+hull-terminal-drop                                                                 40.8s             PASS
+tanker-broadside-fall                                                              24.7s             PASS
+an-axial-nose-station-is-not-an-axial-lever                                         1.2s             PASS
+a-hull-that-is-the-whole-shape-bills-one-axial-family                               1.2s             PASS
+aero readout arm columns                                                           12.6s             PASS
+aero readout painted in game debug                                                 12.7s             PASS
+lifting hull body row columns                                                      12.8s             FAIL
+        CHECK failed: all(abs(float(re.search(r"BodyCdA: ([-+\d.]+) m2", p["label"]).group(1)) - min(drag, key=lambda d: abs(d["t"] - p["t"]))["bodycda"]) < 0.25 for p in uilist if p["window"] == "Game Debug" and p["label"].startswith("BodyCdA:"))
+aero rows below the game debug fold                                                12.8s             PASS
+no-signed-zero-in-the-aero-panel                                                    6.9s             PASS
+a-cut-hull-loses-its-rail                                                           2.5s             PASS
+hard-impact-prints-flash-lines                                                     12.6s             PASS
+banked-deck-edge-is-a-ramp-not-a-kerb                                               2.3s  KNOWN-RED #1535
+        #note KNOWN-RED #1535 (5/8 checks): the case fails while #1535 is open, which is what it is for (#1330)
+        #note KNOWN-RED #1535 expected while it is open | CHECK failed: max(10471.98*(s["lat"] + 0.9167) for s in surf) > 31.0
+        #note KNOWN-RED #1535 expected while it is open | CHECK failed: all(r["comp"] > 0.0 for r in leglog if 6.0 < r["t"] < 24.0)
+        #note KNOWN-RED #1535 expected while it is open | CHECK failed: (lambda rs: max((abs(b["gap"] - a["gap"]) for uid in set(r["uid"] for r in rs) for a, b in zip(sorted([r for r in rs if r["uid"] == uid and r["gap"] is not None and r["t"] > 6.0], key=lambda r: r["t"]), sorted([r for r in rs if r["uid"] == uid and r["gap"] is not None and r["t"] > 6.0], key=lambda r: r["t"])[1:]) if b["t"] - a["t"] < 0.06), default=0.0) < 0.15)(leglog)
+        #note KNOWN-RED #1535 expected while it is open | CHECK failed: all(r["comp"] > 0.0 for r in leglog if r["t"] > 28.5)
+        #note KNOWN-RED #1535 expected while it is open | CHECK failed: last(surf)["roll"] > 20.0
+chute-deploy                                                                        6.7s             PASS
+chute-terminal                                                                     16.6s             PASS
+chute-flip                                                                         16.8s             PASS
+a-hull-without-gear-parked-on-a-deck-stays-on-it                                   13.5s             PASS
+air-bed-over-a-named-point-stands-over-the-ground-there                             1.9s             PASS
+air-bed-inside-the-named-point-s-ground-refuses-with-its-own-number                 1.6s             PASS
+arrival-sink-rate-keys-to-the-asked-height                                          1.5s             PASS
+the-shipped-pad-deck-is-a-level-plate                                               1.4s             PASS
+a-runway-spawn-stands-ten-percent-along-its-deck                                    3.7s             PASS
+a-wheel-takes-the-higher-of-collider-and-ground                                     1.6s             PASS
+nose-wheel-yaw-right-turns-right                                                    9.7s             PASS
+nose-wheel-yaw-left-turns-left                                                     10.0s             PASS
+hard-impact-breaks-the-parts-it-hits                                               35.8s             PASS
+hard-impact-destroys-the-ship                                                      37.1s             FAIL
+        EXPECT not found: 'window="Flight Summary" label="Science: not recovered"'
+impact-costs-nothing-by-default                                                    36.4s             PASS
+a-lost-hull-drops-the-science-it-carries                                           37.2s             PASS
+authored-cold-engine                                                                6.7s             PASS
+starved-run-says-the-ground-is-missing                                              6.2s             PASS
+transfer-body                                                                      13.0s             PASS
+pad-rest-settle                                                                     3.8s             PASS
+a-disc-pushes-and-pays-in-a-sky-you-cannot-burn-in                                  6.7s             PASS
+an-airless-disc-pushes-nothing-and-bills-nothing                                    6.7s             PASS
+a-disc-on-a-small-store-stops-when-the-store-is-gone                                8.8s             PASS
+a-loaded-disc-is-drawn-turning                                                      3.6s             PASS
+a-bad-ascent-number-refuses-at-boot                                                 1.8s             PASS
+splash-floats                                                                      14.3s             PASS
+splash-destroys                                                                    10.4s             PASS
+transfer-ship                                                                      13.1s             PASS
+mouse-drag-camera                                                                   6.7s             PASS
+soi-warp                                                                           90.6s             PASS
+exhaust-scale                                                                      10.6s             PASS
+porkchop-range                                                                     15.9s             PASS
+porkchop                                                                           15.7s             PASS
+attitude-physics                                                                   12.5s             PASS
+air-below-datum                                                                     2.7s             PASS
+tof-past-the-slider-band                                                           16.7s             PASS
+rails-atmosphere-refused                                                            8.8s             PASS
+rails-atmosphere-drop                                                              10.8s             PASS
+rails-departure-periapsis                                                           8.7s             PASS
+soi-warp-max                                                                       30.4s             PASS
+prograde-dv-budget                                                                 26.6s             PASS
+retrograde-burn-costs-energy                                                       20.5s             PASS
+coast-conserves-orbit                                                              14.6s             PASS
+fuel-link-symmetric                                                                55.8s  KNOWN-RED STALE
+        KNOWN-RED STALE: #1331 now passes -- remove the keyword or close the ticket (#1330)
+asparagus-drain                                                                    16.6s             PASS
+mass-log-while-paused                                                              12.7s             PASS
+spin-log-railed-hull                                                                6.5s             PASS
+drain-rate-short-burn                                                              13.0s             PASS
+drain-rate-warp-invariant                                                          14.5s             PASS
+drain-window-survives-a-ship-switch                                                20.5s             PASS
+power-log-balances-the-battery                                                     20.5s             PASS
+asparagus-flight                                                                   70.6s             PASS
+prox-fly                                                                            6.5s             PASS
+angles-dash-above-the-air                                                           0.5s             PASS
+sideslip-dashes-only-up-the-mast                                                    0.5s             PASS
+surface-aoa-readout                                                                 6.6s             PASS
+prox-ground                                                                         5.8s             PASS
+rebind-thrust                                                                      12.7s             PASS
+sea-level-datum                                                                     0.5s             PASS
+thrust-latch                                                                       14.6s             PASS
+pilot-loses-to-sas                                                                 12.6s             PASS
+pilot-owns-the-axis                                                                12.6s             PASS
+fin-ring-mixes-axes                                                                 1.8s             PASS
+ship-rcs                                                                            8.7s             PASS
+ship-rcs-fuel                                                                      18.7s             PASS
+drag-log-lift-readings                                                             20.7s             PASS
+dock                                                                                1.0s             PASS
+flying-slow-starts-in-air                                                          12.7s             PASS
+static-margin                                                                       4.3s             PASS
+undock                                                                              1.2s             PASS
+pad-def-attitude-starts-level                                                       6.9s             PASS
+dock-approach                                                                       1.2s             PASS
+scripted-cadence-across-a-load                                                      2.0s             PASS
+scripted-paused-sim-says-so                                                         1.9s             PASS
+com-torque                                                                         14.8s             PASS
+skiff-per-surface-alpha                                                             1.9s             PASS
+drag-ascent                                                                        12.7s             PASS
+skiff-trim-and-weathervane                                                          1.9s             PASS
+elevator-trim                                                                       2.0s             PASS
+air-hold-arrives-from-the-keyboard                                                  1.8s             PASS
+air-prograde-hold-versus-the-orbital-hold                                           1.9s             PASS
+air-retrograde-aims-behind-the-nose                                                 2.1s             PASS
+surface-prograde                                                                    4.4s             PASS
+cam-shake                                                                          12.9s             PASS
+booster-root-decoupler                                                             10.8s             PASS
+parked-hull-bills-nothing                                                          11.1s             PASS
+roll-ailerons                                                                       2.1s             PASS
+stick-faces-the-root                                                                3.1s             PASS
+hud-speaks-the-hull                                                                 2.8s             PASS
+three-rcs-keys-thrust-the-even-diagonal                                             8.7s             PASS
+rcs-turns-a-wheel-less-hull                                                        12.8s             PASS
+ascent-100km-moho                                                                   2.8s             PASS
+no-liftoff-verdict                                                                  1.4s             PASS
+switching-away-parks-the-ascent-mission                                             1.9s             PASS
+earth-air-in-flight                                                                13.0s             PASS
+warped-hull-spends-electricity                                                     20.9s             PASS
+killing-the-spin-stops-costing-power                                               34.7s             PASS
+kill-rot-stops-a-ring-only-hull                                                    12.6s             PASS
+a-turn-rate-ceiling-coasts-instead-of-snapping                                     22.7s             PASS
+holding-a-stopped-ring-hull-does-not-drink                                         12.7s             PASS
+earth-jet-bends-ground-speed                                                        2.9s             PASS
+mars-wind-shows-on-the-tape                                                         3.0s             PASS
+venus-wind-outruns-the-hull                                                         2.8s             PASS
+wind-bends-airspeed                                                                 3.9s             PASS
+trim-bed-speeds-follow-the-air                                                      3.1s             PASS
+start-ship-spawns-over-a-map-point                                                  3.8s             PASS
+heading-points-where-the-hull-is-going                                              4.8s             PASS
+a-hull-on-the-ground-stands-in-a-wind                                              12.9s             PASS
+skiff-surface-wattage                                                               1.6s             PASS
+runway-brake-at-10x                                                                 3.1s             PASS
+the-giants-and-titan-move-their-air                                                 2.9s             PASS
+dock-save-load                                                                     10.6s             PASS
+transfer-plan-follows-the-active-ship                                              12.8s             PASS
+startship-alt-asks-a-height                                                         6.7s             PASS
+startship-alt-above-the-shell-rides-the-inertial-frame                              6.6s             PASS
+runway-rest                                                                         6.6s             PASS
+runway-takeoff                                                                     14.7s             PASS
+runway-brakes                                                                      13.0s             PASS
+runway-steer                                                                        9.6s             PASS
+station-propagates                                                                 20.6s             PASS
+dock-spawn-coorbit                                                                 20.7s             PASS
+orbital-gate-immovable                                                             15.7s             PASS
+dock-present-while-paused                                                           4.7s             PASS
+platform-spawn-rests                                                               20.7s             PASS
+platform-drifts                                                                    20.7s             PASS
+platform-paused-present                                                             4.7s             PASS
+parked-ship-keeps-deck                                                             16.8s             PASS
+tall-ship-rests                                                                    25.7s             PASS
+dock-bubble-rest                                                                   30.7s             PASS
+platform-parked-rails-warp                                                         15.9s             PASS
+platform-park-save-load                                                            12.7s             PASS
+target-list-carries-stations-and-ground                                             3.5s             PASS
+transfer-to-an-orbital-station                                                      6.5s             PASS
+flying-hull-holds-its-frame                                                         8.5s             PASS
+pad-camera-horizon-frame                                                            6.5s             PASS
+the-second-twin-station-is-the-one-you-aimed-at                                     6.5s             PASS
+twin-station-labels-get-their-own-target-rows                                       3.5s             PASS
+sas-prograde-with-no-conic-refuses                                                  6.4s             PASS
+rail-rows-dash-their-apsides                                                        6.5s             PASS
+warp-landing-hop-bills-ec                                                           6.5s             PASS
+ascent-row-dashes-an-inclination-without-a-plane                                    4.4s             PASS
+sas-normal-at-the-star-resolves                                                     4.5s             PASS
+sas-normal-with-no-plane-refuses                                                    6.4s             FAIL
+        CHECK failed: len(slew) <= 20
+mmb-pan-off-centre                                                                  7.5s             PASS
+wide-lens-pan-reaches-the-corner                                                    4.5s             PASS
+autopilot-presses-a-drained-stage                                                   2.6s             PASS
+staging-keeps-the-warp                                                              2.6s             PASS
+far-stage-in-vacuum-is-parked-not-cut                                               3.5s             PASS
+far-stage-is-cut-loose                                                              2.3s             PASS
+hidden-body-normal-force                                                            5.4s             PASS
+staged-dv-plan-never-rises                                                          2.4s             PASS
+tvc-vacuum                                                                         12.8s             PASS
+tvc-slew-prograde                                                                  12.9s             PASS
+atmospheric-ascent-gets-out-of-the-air                                              9.7s             FAIL
+        CHECK failed: last(ascent)["dv_exp"] < 5.1e3
+deck-credits-only-the-air-above-it                                                  1.9s             PASS
+nuclear-engine                                                                      8.6s             PASS
+recorder-window-reads-the-ring                                                      3.0s             PASS
+deck-launch-starts-on-its-deck                                                      0.9s             PASS
+atmo-top                                                                            6.6s             PASS
+arming-mid-flight-measures-the-climb-from-the-surface                               1.9s             PASS
+rails-airless-arc-stop                                                             10.6s             PASS
+recorder-readout-puts-numbers-back                                                  2.9s             PASS
+smoke                                                                               5.6s             PASS
+ui-list-title                                                                       4.5s             PASS
+ui-click-failures                                                                   6.6s             PASS
+key-map-from-a-newer-build-says-so                                                  4.5s             PASS
+ui-scroll-window-name-vs-row-name                                                   9.5s             PASS
+missed-path-names-its-neighbours                                                    8.5s             PASS
+ui-scroll-refuses-a-name-that-is-both-window-and-row                                8.5s             PASS
+idle-headless-never                                                                 2.6s             PASS
+green-boot-says-none-of-the-alarm-words                                             3.5s             PASS
+covered-click-fails-loudly                                                          7.7s             PASS
+scrolled-out-palette-row-is-not-drawn                                               9.6s             PASS
+sim-press-digit-keys                                                                8.5s             PASS
+ui-click-disabled-widget                                                            9.6s             PASS
+ui-combo-map-plane                                                                  9.5s             PASS
+ui-focus-refuses-window-covered-part                                               14.6s             PASS
+ui-focus-after-orbit                                                               13.6s             PASS
+ui-focus-unknown-part                                                              12.5s             PASS
+screenshot                                                                         12.1s             PASS
+compound-check                                                                     15.5s             PASS
+periodic-log-warp-rate                                                              6.5s             PASS
+timeout-run-says-what-it-simulated                                                  6.5s             PASS
+log-rows-name-their-ship                                                            6.5s             PASS
+record-trace-agrees-with-the-log                                                    0.6s             PASS
+no-paint-costs-pixels-only                                                          0.8s             PASS
+resolution                                                                          4.5s             PASS
+borderless                                                                          4.5s             PASS
+fullscreen                                                                          4.5s             PASS
+surfmap-marks-the-polar-pad                                                        10.6s             PASS
+no-selected-target-no-mark                                                          5.5s             PASS
+body-target-mark-sits-on-the-authored-mun-distance                                  5.6s             PASS
+target-mark-is-placed-at-the-selected-station                                       5.5s             PASS
+approach-ladder-points-out-of-the-targeted-port                                     8.5s             PASS
+approach-ladder-counts-rungs-up-to-its-reach-and-then-says-nothing                 24.6s             FAIL
+        CHECK failed: (lambda r: len(r) >= 8 and all((int(a[3]) == 0 if float(a[2]) > float(a[1]) * int(a[0]) else int(a[3]) == int(float(a[2]) / float(a[1]) + 0.5)) for a in r))(re.findall(r'rungs=(\d+) edge=[-\d.]+ m step=([-\d.]+) m face=\[[-\d. ]+\] m axis=\[[-\d. ]+\] faceout=([-\d.]+) m near=(\d+) drawn=1', out))
+approach-ladder-stays-dark-while-the-gate-refuses-the-pair                          6.5s             PASS
+exclusive                                                                           4.6s             PASS
+the-map-arrow-points-along-the-ground-track                                         8.5s             PASS
+a-parked-hull-gets-no-arrow-not-a-jitter-stub                                       8.6s             PASS
+surfmap-marks-a-strip-differently-from-a-pad                                        8.6s             PASS
+frame-cap                                                                           4.6s             PASS
+title-backdrop-stands-over-the-equator                                              8.5s             PASS
+a-backdrop-drag-stays-in-the-equatorial-band                                        8.5s             PASS
+space-center-re-parks-the-backdrop                                                  8.6s             PASS
+the-crowded-surfmap-places-names-not-paints-them-together                           8.6s             PASS
+unchecking-site-labels-says-off-not-hidden                                          9.6s             PASS
+three-airfields-in-one-glyph-count-all-three                                        8.7s             PASS
+parked-hull-shows-its-nose-on-the-surface-map                                      25.5s             PASS
+seam-site-answers-the-cursor-on-both-copies                                        14.7s             PASS
+a-parked-skiff-lays-no-gates-for-either-strip-it-might-be-pointed-at               10.5s             PASS
+high-polar-equator                                                                  6.5s             PASS
+plane-readout-tilted                                                                6.5s             PASS
+postfx-stack                                                                        5.6s             PASS
+plane-readout-untilted                                                              6.5s             PASS
+plane-readout-ecliptic                                                              6.5s             PASS
+plane-readout-orbital                                                               6.5s             PASS
+map-plane-basis                                                                     6.5s             PASS
+spawn-equatorial-kerbin                                                             6.5s             PASS
+spawn-equatorial-uranus                                                             6.6s             PASS
+map-plane-basis-venus                                                               6.7s             PASS
+map-plane-basis-equatorial                                                          6.5s             PASS
+a-parked-pad-goes-dark-before-its-star-sets                                        45.5s             PASS
+a-parked-pad-reuses-its-shadow-verdict                                             20.5s             PASS
+ocean-flat-earth                                                                    6.7s             PASS
+sky-dims-toward-its-dim-not-into-a-stray-number                                    12.5s             PASS
+ocean-mesh-kerbin                                                                   6.5s             PASS
+postfx-sharpen-alias                                                                4.6s             PASS
+dusk-ground-holds-a-level-under-a-lit-dome                                         10.4s             PASS
+daylight-ratio-holds-while-the-dusk-fill-is-shut                                   11.0s             PASS
+load-starts-the-camera-shake-from-zero                                              2.3s             PASS
+idle-occluded                                                                       3.7s             PASS
+idle-off                                                                            2.6s             PASS
+idle-rate-floor                                                                     3.6s             PASS
+terrain-mesh-cell-law                                                              12.7s             PASS
+view-live-unpainted                                                                 6.5s             PASS
+ground-under-a-hull-does-not-wait-for-the-worker                                    3.8s             PASS
+a-hull-arriving-mid-run-gets-ground-too                                             2.4s             FAIL
+        FORBID found: '[ground] t='
+the biome picture counts the area it paints                                        12.7s             PASS
+a banded world refuses the biome picture in the log and on the cursor              10.7s             PASS
+free-cam-map-point-pose                                                             7.5s             PASS
+free-cam-look-needs-a-place                                                         0.0s             PASS
+terrain-lod-small-window                                                           12.5s             PASS
+a-deeper-visual-mesh-does-not-move-the-ground                                       5.5s             PASS
+ground-is-built-where-the-camera-reaches                                            3.4s             PASS
+tracking-lod-live                                                                   6.5s             PASS
+the-sun-row-says-whether-a-place-is-lit                                             0.9s             PASS
+half-a-place-refuses-the-boot                                                       0.0s             PASS
+vab-view-live                                                                      10.9s             PASS
+the region name follows the latitude the ground colour paints                      12.5s             PASS
+boot-never-asks-for-a-uniform-no-stage-names                                        3.5s             PASS
+no-draw-site-asks-for-a-name-that-was-never-registered                             12.5s             PASS
+surfmap-launch-sites                                                               12.8s             PASS
+the ice sheet keeps its colour above the fade line                                  1.2s             PASS
+the biome word and the ground colour agree below the mountain cut                   1.1s             PASS
+an ice word holds above the mountain cut                                            1.2s             PASS
+a colour picture redraws once its body's terrain is measured                       20.7s             PASS
+what a patch painted agrees with the params the body publishes now                  1.2s             PASS
+an-audit-count-names-what-it-wanted                                                 1.4s             PASS
+the-colour-sheet-says-it-predates-the-terrain-measurements                         30.7s             PASS
+a-ramp-field-sheet-does-not-re-take-when-the-terrain-lands                         14.7s             PASS
+a-banded-world-s-sheet-does-not-wait-for-its-terrain                               16.7s             PASS
+terrain-lod-drill                                                                  12.6s             PASS
+orbit-plane-overlay                                                                 9.5s             PASS
+orbit-plane-rot-frame                                                               8.6s             PASS
+orbit-plane-coplanar                                                                7.5s             PASS
+orbit-plane-no-orbit                                                                6.5s             PASS
+orbit-plane-target-slot                                                             9.5s             PASS
+orbit-plane-target-none                                                             8.6s             PASS
+orbit-plane-target-ship                                                             6.5s             PASS
+orbit-plane-target-grounded                                                        14.6s             PASS
+target-no-compute                                                                   9.5s             PASS
+map-node-markers                                                                    8.5s             PASS
+markers-in-orbit-plane                                                             12.6s             PASS
+plane-overlay-while-flying                                                          8.6s             PASS
+orbit-plane-keybind                                                                 7.5s             PASS
+display-mode-cycle                                                                 10.6s             PASS
+surfmap                                                                            15.6s             PASS
+surfmap-noshade                                                                    15.5s             PASS
+scene-target-msaa                                                                   6.5s             PASS
+postfx-gamma                                                                        4.6s             PASS
+postfx-gamma-chain                                                                  5.6s             PASS
+antialiasing                                                                        4.5s             PASS
+postfx-color                                                                        4.5s             PASS
+map-fit-earth                                                                       4.8s             PASS
+map-fit-small-body                                                                  4.6s             PASS
+map-fit-follows-focus                                                               6.8s             PASS
+map-fit-landed-body-floor                                                           4.7s             PASS
+map-fit-open-conic                                                                  4.9s             PASS
+map-fit-switch-same-body                                                            6.8s             PASS
+earth-air-levels                                                                    6.9s             PASS
+air-composition-dossier                                                             6.9s             PASS
+perf-rows                                                                           2.9s             PASS
+perf-rows-no-paint                                                                  2.8s             PASS
+dossier-says-the-air-moves                                                          7.0s             PASS
+atlas-prices-the-sunshine                                                           7.0s             PASS
+745-an-airless-world-still-paints-its-whole-range                                  10.8s             PASS
+745-asked-for-a-temperature-a-world-without-one-says-why                           10.6s             PASS
+745-the-surface-map-prices-every-pixel-it-draws                                    12.8s             PASS
+745-the-surface-maps-chooser-actually-changes-the-picture                          14.8s             PASS
+the-surface-map-says-when-it-was-taken                                             13.9s             PASS
+perf-gpu                                                                            2.8s             PASS
+the-surface-map-draws-the-wind                                                     14.0s             PASS
+a-real-world-winds-its-bands                                                        9.9s             PASS
+the-shipped-corpus-flies-comets-and-calls-them-comets                               7.1s             PASS
+794-a-lagged-world-with-mountains-prices-the-ends-it-can-reach                     14.7s             PASS
+794-b-shipped-world-lags-its-star-and-says-so                                      14.8s             PASS
+794-c-a-shipped-world-the-pass-left-unlagged-peaks-at-noon                          8.8s             PASS
+794-the-ground-lags-its-star-and-the-map-says-so                                   14.4s             PASS
+794-the-worlds-nobody-gave-a-lag-still-peak-at-noon                                14.5s             PASS
+map-fit-tracking-switch                                                             6.6s             PASS
+831-a-surfmap-asked-wider-than-it-can-resolve-says-so                               0.0s             PASS
+831-b-surfmap-asked-smaller-than-its-grid-says-so                                   0.0s             PASS
+839-a-second-bake-of-a-hill-reuses-its-heights                                     22.5s             PASS
+841-a-second-ground-picture-reuses-the-hill-the-first-one-measured                 20.5s             PASS
+parked-on-a-world-that-does-not-turn                                                4.6s             PASS
+prg-dash-on-a-polar-pad                                                             4.7s             PASS
+air-platform-mark-has-no-conic                                                      7.0s             PASS
+tracking-map-marks-the-stations-too                                                 5.8s             PASS
+map-marks-stay-marked-under-warp                                                    3.8s             PASS
+orbital-station-on-the-map                                                          6.8s             PASS
+relative-velocity-markers-follow-a-station                                          5.9s             PASS
+radial-pair-in-a-tipping-bubble                                                    20.6s             PASS
+terrain-lod                                                                        20.7s             PASS
+terrain-lod-farcam                                                                 14.6s             PASS
+new-game-leaves-no-dir                                                              8.6s             PASS
+saved-rcs-pointing-dial-refused                                                     1.6s             PASS
+saved-seam-rcs-pointing-dial-refused                                                1.6s             PASS
+quicksave                                                                           8.9s             PASS
+boot-load-shipless                                                                  8.8s             PASS
+reload-shipless                                                                    11.0s             PASS
+reload-refused-shipless                                                             9.1s             PASS
+stowed-gear-survives-save-load                                                     19.9s             PASS
+boot-load-shipless-cross                                                            9.2s             PASS
+reload-refused-science                                                             10.5s             PASS
+the-impact-options-ride-the-save                                                   26.6s             PASS
+engine-switch-survives-save-load                                                   22.5s             PASS
+held-terrain-build-dies-with-its-system                                            16.6s             PASS
+title-load-last-save                                                                8.6s             PASS
+title-no-save-no-resume                                                             5.6s             PASS
+reload-refused-bad-format                                                          10.5s             PASS
+resave-round-trip                                                                   6.5s             PASS
+load-no-active-ship                                                                 8.6s             PASS
+load-active-ship-unknown-slug                                                       1.2s             PASS
+save-load-crew-baddef                                                              10.5s             PASS
+save-load-crew-kerbal-cargo                                                        10.6s             PASS
+save-load-crew-dup-profile                                                         10.6s             PASS
+save-load-deep-containment                                                         10.5s             PASS
+save-load-crew-multidef                                                            10.6s             PASS
+save-load-item-seats                                                               10.6s             PASS
+save-load-crew-top-seats                                                           10.5s             PASS
+load-crew-pocket                                                                    9.6s             PASS
+load-crew-capsule-def                                                               1.7s             PASS
+crew-pool-load                                                                      9.8s             PASS
+crew-pool-badpart                                                                  22.4s             PASS
+crew-pool-dup                                                                       1.7s             PASS
+new-game-crew-pool                                                                 16.9s             PASS
+crew-pool-roster-rollback                                                          14.7s             PASS
+focus-list-seeded-once-across-systems                                               5.8s             PASS
+new-game-mints-its-own-game-dir                                                     9.6s             PASS
+refused-load-restores-clock                                                         8.5s             PASS
+refuse-dangling-body-before-switch                                                 12.8s             PASS
+refuse-dangling-pose-body                                                          12.5s             PASS
+refuse-bad-building-before-switch                                                  12.7s             PASS
+save-leaves-no-temp-files                                                           6.6s             PASS
+dock-intent-survives-save-load                                                     11.7s             PASS
+cross-system-unknown-roster-refuses-before-switch                                  10.6s             PASS
+cross-system-save-carries-its-own-roster                                           10.9s             PASS
+load-from-the-save-load-sheet                                                       6.6s             PASS
+cross-system-deep-containment-refuses-before-switch                                10.9s             PASS
+save-game                                                                           8.9s             PASS
+cross-system-seat-on-non-capsule-refuses-before-switch                             10.8s             PASS
+load-active-ship-none                                                               9.2s             PASS
+recover-leaves-nothing-flown                                                       10.8s             PASS
+reload-refused-active-ship                                                          8.8s             PASS
+deep-tree-rolls-back-roster                                                        11.0s             PASS
+saved-part-mass-is-ignored                                                          9.7s             PASS
+saved-virtual-part-refused                                                         10.0s             PASS
+unprofiled-seat-refused                                                             1.8s             PASS
+saved-parent-shape-drift-refused                                                    9.7s             PASS
+saved-part-geometry-drift-refused                                                   9.7s             PASS
+save                                                                               15.7s             PASS
+save-load                                                                          10.8s             PASS
+saved-ship-mass-overflow-refused                                                    9.8s             PASS
+engine-shroud                                                                      12.5s             PASS
+saved-ship-pose-spread-refused                                                      9.6s             PASS
+ask-survives-a-round-trip                                                           6.6s             PASS
+reload                                                                             10.5s             PASS
+reload-refused                                                                     10.5s             PASS
+cross-system-bubble-load                                                           10.6s             PASS
+science-experiment                                                                  8.6s             PASS
+science-recover-load                                                               11.6s             PASS
+research-lab                                                                       12.5s             PASS
+science-landed                                                                      8.6s             PASS
+materials-pod                                                                       8.6s             PASS
+materials-pod-dance                                                                 9.6s             PASS
+courier-two-findings                                                               10.5s             PASS
+barometer                                                                           8.6s             PASS
+barometer-landed                                                                    8.6s             PASS
+barometer-flying-low                                                                8.6s             PASS
+barometer-flying-high                                                               8.6s             PASS
+science-star-orbit                                                                  8.5s             PASS
+jool-shell-vacuum                                                                   3.5s             PASS
+duna-flying-high                                                                    6.5s             PASS
+phobos-inertial-orbit                                                               4.8s             PASS
+1356-b-the-sun-stands-on-the-horizon-when-the-clock-says-so-twenty-six-years-in     3.7s             PASS
+courier-pairs-across-the-fleet                                                      9.6s             PASS
+seat-experiment-names-the-sitter                                                    7.5s             PASS
+suit-experiment-from-the-walker                                                     9.5s             PASS
+barometer-records-its-reading                                                       8.6s             PASS
+thermometer-instrument                                                              8.6s             PASS
+724-the-air-under-a-hull-follows-the-ground-it-stands-on                            5.6s             PASS
+724-the-ground-prices-a-swing-when-a-source-or-a-rule-does                          6.7s             PASS
+727-solar-log-dashes-what-a-world-does-not-state                                    3.5s             PASS
+727-solar-log-weighs-the-star-against-the-ground                                    4.7s             PASS
+735-the-shipped-world-prices-its-sunshine                                           6.6s             PASS
+744-solar-log-dashes-what-a-railed-hull-stopped-measuring                           3.0s             PASS
+801-an-estimated-ground-anchor-says-it-estimated                                    4.8s             PASS
+829-a-lagged-worlds-air-follows-the-ground-the-map-paints                           5.4s             PASS
+829-b-world-nobody-gave-a-lag-still-answers-this-instant                            5.5s             PASS
+830-the-dossier-carries-the-lag-beside-the-swing-it-modifies                       14.5s             PASS
+840-a-lagged-summit-prices-the-forcing-its-own-world-wears                         14.4s             PASS
+stage-dump-of-the-vab-build                                                        12.6s             PASS
+staging-checker-flags-the-vabs-own-build                                           14.6s             PASS
+auto-stage-numbers-the-vabs-own-build                                              14.6s             PASS
+undo-takes-a-bulk-renumber-back                                                    16.6s             PASS
+auto-stage-keeps-an-authored-asparagus-sequence                                    14.6s             PASS
+auto-stage-numbers-a-fresh-asparagus-stack                                         14.6s             PASS
+the-staging-window-is-a-ladder-of-labels                                           12.6s             PASS
+a-step-button-moves-a-part-one-rung-and-one-undo-takes-the-run-back                16.6s             PASS
+a-rung-shift-moves-everything-on-the-label-and-one-undo-takes-the-rung-back        16.5s             PASS
+auto-stage-says-one-short-line-and-logs-its-detail                                 18.6s             PASS
+fuel-link-staging-sequences-an-unnumbered-asparagus-stack                          14.6s             PASS
+stage-from-scratch-rebuilds-a-hand-numbered-hull                                   14.6s             PASS
+undo-takes-a-from-scratch-rebuild-back                                             14.6s             PASS
+surfmap-body-switch                                                                12.6s             PASS
+hull-card-form-row                                                                  3.0s             PASS
+esc-spacecenter-noop                                                                8.6s             PASS
+part-card-dashes-in-vacuum                                                          0.9s             PASS
+research-esc-back                                                                  10.6s             PASS
+jet-card-says-why-it-makes-what-it-makes                                            1.9s             PASS
+the-target-combo-can-clear-back-to-no-target                                       10.5s             PASS
+the-target-combo-says-which-rows-are-runways                                        8.5s             PASS
+atlas-names-every-strip-and-which-way-it-points                                    22.7s             PASS
+title-and-hub-name-the-world-behind-them                                            8.5s             PASS
+the-title-footer-names-whatever-body-the-title-picked                               5.5s             PASS
+the-body-dossier-ranks-its-strips-worst-across-first                                8.7s             PASS
+a-strip-on-a-world-with-no-air-dashes-its-wind                                      6.4s             PASS
+show-checkboxes-filter-the-list-and-the-dump-together                               6.6s             PASS
+atlas-hide-hides-rows-not-facts-and-keeps-the-counts-honest                         6.7s             PASS
+a-typo-in-atlas-hide-refuses-the-boot                                               1.1s             PASS
+ui-click-new-game                                                                   8.5s             PASS
+ui-click-scene-nav                                                                 10.5s             PASS
+1356-a-the-dossier-s-day-row-for-the-home-world-reads-the-civil-day                 4.8s             PASS
+newgame-sheet-reaches-start-at-scaled-dpi                                           8.5s             PASS
+no-drawn-row-overflows-its-window                                                  10.5s             PASS
+f1-open-still-lets-the-title-menu-press                                             3.5s             PASS
+f1-open-keeps-the-title-menu-clear                                                  8.5s             PASS
+f1-panel-in-flight-clears-the-top-strip                                             8.5s             PASS
+f1-panel-opened-at-the-hub-re-slots-in-flight                                       9.6s             PASS
+f1-panel-in-the-vab-clears-the-top-bar                                              9.6s             PASS
+digits-free-by-default                                                              6.5s             PASS
+hub-surface-cam-steerable                                                          12.6s             PASS
+engine-switch-in-the-part-window                                                   12.6s             PASS
+remove-dropped-stage                                                               11.5s             PASS
+question-stay                                                                       8.6s             PASS
+question-return                                                                     8.5s             PASS
+question-quit                                                                       4.0s             PASS
+question-quit-title-free                                                            2.1s             PASS
+question-modal                                                                      9.6s             PASS
+autopilot-keys                                                                     12.6s             PASS
+question-modal-esc-twice                                                            9.6s             PASS
+midpass-ship-switch                                                                12.6s             PASS
+target-selection-survives-reshuffle                                                16.5s             PASS
+porkchop-plan-survives-reshuffle                                                   22.6s             PASS
+remove-ship-with-no-active-vessel                                                   8.5s             PASS
+ui-type-game-name                                                                   9.6s             PASS
+ui-type-illegal-game-name                                                          12.6s             PASS
+save-slot-through-the-window                                                        8.6s             PASS
+staff-lounge                                                                       12.8s             PASS
+quit-title-stops-warp                                                              10.6s             PASS
+autopilot-window-click                                                              1.5s             PASS
+part-window-trim                                                                    1.2s             PASS
+readout-rows-are-readable                                                           2.1s             PASS
+title-boot                                                                          4.5s             PASS
+guidance-window-ascent                                                             15.6s             PASS
+guidance-window-cancel                                                              5.9s             PASS
+guidance-window-types                                                               6.5s             PASS
+title-newgame                                                                       8.6s             PASS
+part-card-shows-what-a-part-costs-the-pool                                          9.5s             PASS
+vab-prints-what-the-assembly-costs-the-pool                                        14.6s             PASS
+systems-window-switches-a-group-off                                                12.5s             PASS
+paused-hull-still-has-its-balance                                                   4.5s             PASS
+quit-title                                                                          8.5s             PASS
+vab-quit-title                                                                     10.5s             PASS
+tracking-quit-title                                                                10.5s             PASS
+tracking-back                                                                      10.5s             PASS
+spacecenter-back                                                                   10.5s             PASS
+tracking-esc-back                                                                  10.5s             PASS
+tab-reset-scene-entry                                                              10.5s             PASS
+esc-scene-pop                                                                      10.5s             PASS
+wing-card-holds-its-numbers                                                         3.0s             PASS
+esc-vab-back                                                                       16.0s             PASS
+741-the-debug-clock-solar-row-is-wired-to-the-sun-the-sim-uses                     12.5s             PASS
+hold-the-job-runner-and-read-a-window-mid-bake                                     14.7s             PASS
+scene-switch-keys                                                                   8.5s             PASS
+scene-switch-title-denied                                                           6.6s             PASS
+systems-window-shuts-the-nozzles                                                   12.5s             PASS
+save-selection-follows-the-row-not-the-index                                       12.6s             PASS
+title-boot-full                                                                     7.2s             PASS
+exit-midstream-full                                                                 2.2s             PASS
+switch-system                                                                      10.5s             PASS
+pick-the-station-in-the-target-window                                               6.5s             PASS
+switch-save-load                                                                   12.5s             PASS
+885-orbital-map-legend-fits-one-line                                                8.5s             PASS
+886-the-atlas-lists-every-station                                                   6.6s             PASS
+switch-save-bad-system                                                             10.5s             PASS
+charging-hull-dashes-its-hours                                                      1.2s             PASS
+load-fail-before-system-switch                                                     12.5s             PASS
+boot-load-cross-system                                                              5.8s             PASS
+title-load-spin                                                                    25.6s             PASS
+title-load-spin-t0                                                                 25.5s             PASS
+boot-load-nonhome                                                                   8.6s             PASS
+vab-part-window-placement                                                          18.6s             PASS
+ladder-click-places                                                                12.6s             PASS
+small-ladders-click-place                                                          12.6s             PASS
+vab-hull-lift-row-says-what-the-air-sees                                           12.6s             PASS
+catalog-rcs-rating-needs-authored-bells                                             0.2s             PASS
+vab-polar-pad-in-the-dropdown                                                      15.6s             PASS
+a-flipped-port-becomes-a-dock-on-launch                                            26.5s             PASS
+a-port-armed-over-a-port-turns-itself-over                                         14.6s             PASS
+cylinder-capsule-root-place                                                        12.1s             PASS
+fitted-ortho-views                                                                 12.6s             PASS
+vab-save-rename                                                                    12.6s             PASS
+startship-pad-heading-yaws-the-hull                                                 8.6s             PASS
+startship-pad-bed-refuses-a-flying-state                                            1.2s             PASS
+parts-list-says-what-a-part-does                                                    8.6s             PASS
+parts-list-keeps-its-rows-at-a-scaled-dpi                                           8.5s             PASS
+vab-pad-occupied                                                                   17.9s             PASS
+vab-pad-neighbour-clear                                                            17.9s             PASS
+vab-launch-no-ship                                                                 17.7s             PASS
+vab-pad-launch-no-ship                                                             17.7s             PASS
+startship-bad-site                                                                  1.2s             PASS
+startship-site-on-orbit                                                             1.2s             PASS
+newgame-exhaust-clamp                                                               8.6s             PASS
+vab-seat-assign                                                                    19.6s             PASS
+vab-seat-partial                                                                   16.1s             PASS
+vab-seat-autofill                                                                  16.1s             PASS
+vab-seat-full                                                                      16.1s             PASS
+vab-seat-emptied                                                                   16.1s             PASS
+vab-seat-detached                                                                  19.7s             PASS
+vab-seat-detached-two                                                              19.6s             PASS
+load-resolves-engine-shroud                                                         9.6s             PASS
+vab-launch-fuel-cycle                                                              13.5s             PASS
+vab-link-loop-refused                                                              15.6s             PASS
+part-pick                                                                          15.5s             PASS
+vab-link-parent                                                                    11.5s             PASS
+vab-click-places                                                                   10.1s             PASS
+vab-click-through-window                                                           10.1s             PASS
+tall-part-window-stays-on-screen                                                    7.5s             PASS
+part-window-grows-for-late-rows                                                     9.6s             PASS
+inventory-drop-row-addressable                                                     11.6s             PASS
+vab-launch-site-by-name                                                            15.5s             PASS
+vab-part-window-resources                                                          17.6s             PASS
+vab-clear                                                                          17.6s             PASS
+vab-dev-vehicles                                                                   16.1s             PASS
+vab-launch                                                                         19.6s             PASS
+vab-root-place                                                                     12.1s             PASS
+vab-launch-orbit                                                                   19.6s             PASS
+vab-launch-body                                                                    19.5s             PASS
+vab-load                                                                           19.6s             PASS
+vab-close                                                                          16.2s             PASS
+vab-detach-lone                                                                    15.6s             PASS
+vab-detach-asm                                                                     15.5s             PASS
+startship-alt-on-a-pad-bed                                                          1.2s             PASS
+startship-alt-with-no-air-there                                                     1.3s             PASS
+startship-alt-under-the-relief                                                      1.1s             PASS
+startship-alt-outside-the-shell                                                     1.2s             PASS
+startship-alt-outside-the-sphere-of-influence                                       1.2s             PASS
+------------------------------------------------------------------------------------------------------
+757/772 passed, 7 known-red
+8 failure(s) with 2 worker(s) on 16 core(s), load avg peaked at 18.6 (peak sample outside e2e: strata-host at ~1370% of a core): wall-clock-scheduled cases can redden on a loaded box for reasons the tree does not have; every red has already been re-run alone, below (#1475)
+logs:    /home/ubuntu/openspaceprogram/tmp/e2e/runs/20261220T192710Z
+history: /home/ubuntu/openspaceprogram/tmp/e2e/history.csv
+#1475: reds re-run at --jobs 1 -- 5 green, 2 still red
+  green alone (box-shaped; the case still presses on wall clock, #1483): far-strip-spawns-nose-along-its-deck, lifting hull body row columns, hard-impact-destroys-the-ship, approach-ladder-counts-rungs-up-to-its-reach-and-then-says-nothing, a-hull-arriving-mid-run-gets-ground-too
+  red alone (tree-shaped; chase these): sas-normal-with-no-plane-refuses, atmospheric-ascent-gets-out-of-the-air

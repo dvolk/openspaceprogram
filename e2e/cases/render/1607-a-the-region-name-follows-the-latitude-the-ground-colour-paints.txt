@@ -18,7 +18,7 @@
 # floor and lon 265.7 is -294 m, so the old desert pixel is water now and a desert row cannot be
 # had there at all. Re-pinned 2026-12-20 off the rebuilt world's census -- ocean 47.1, lowlands
 # 32.0, midlands 8.2, mountains 2.0, desert 7.3, polar 3.4 %. Blind to the colour itself -- no
-# look-hist here; tests/test_terrain.cpp pins which end of the ramp is tan and which is pale. 
+# look-hist here; tests/test_terrain.cpp pins which end of the ramp is tan and which is pale.
 NAME the region name follows the latitude the ground colour paints
 CLAIM A body that authors a latitude colour ramp names its dry and polar belts in the census and under the cursor, not only its height buckets.
 KIND invariant
