@@ -20,7 +20,7 @@ paces a run: how much e2e a change deserves is the caller's
 judgement. Select by number, name or path, e.g.
 `python3 e2e/run.py save/172 262`.
 
-## known-red (8)
+## known-red (7)
 
 These cases assert by FAILING: each is the end of a curve its
 ticket has not reached, and `KNOWN-RED #NNN` keeps the red out of
@@ -30,7 +30,6 @@ witness that stopped witnessing asserts nothing.
 
 | case | witness for | pins |
 |---|---|---|
-| `flight/36-fuel-link-symmetric.txt` | #1331 | A symmetric fuel link drains both tanks at the same rate. |
 | `flight/1216-a-heavy-hull-caught-by-its-struts-at-a-12-m-s-sink.txt` | #1522 | Dead bed (#1522): no scripted hold reaches the 12.5 m/s arrival since the runway grew, so this red witnesses the missing arrival bed, not the springs that used to hold it. |
 | `flight/1216-b-heavy-hull-sinks-through-its-struts-at-a-20-m-s-arrival.txt` | #1522 | Dead bed (#1522): no scripted hold reaches the 20.8 m/s arrival since the runway grew, so this red witnesses the missing arrival bed, not #1216’s struts. |
 | `flight/1262-a-the-same-ground-roll-twice-gives-two-different-runs.txt` | #1262 | Two boots of one ground-roll command must answer the same rows. On the shipped async ground they still disagree from t=0.1-6.6 s -- 607 to 1,170 of 31,014 compared lines per pair, every one of them a [terrain] row, because how far the async worker reached at a sim instant is still a function of the machine -- so this case asserts by failing until #1262's decision lands, even though every physics row now matches. |
