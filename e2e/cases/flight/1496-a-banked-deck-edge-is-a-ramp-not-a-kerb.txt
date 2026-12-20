@@ -32,10 +32,11 @@ CHECK len(leglog) >= 500
 CHECK len(surf) >= 200
 # It really rolled and really left the deck: cross-track is the offset from where this run spawned
 # (the deck's long axis runs east-west, so latitude IS cross-track), 10471.98 m/deg, absolute
-# because which side the yaw taps throw it is the rig's luck -- today it drifts 34.6 m SOUTH of the
-# spawn by t=8.5 where the old sign assumed north. Keyed on surf[0] rather than the deck's authored
-# degrees: #1655 moved ksc_runway to -12.7/89.5 and a literal here was still quoting -0.9167, which
-# reddened on the map rather than on the kerb.
+# because which side the yaw taps throw it is the rig's luck -- measured today: 10.4 m at t=8.5,
+# crossing 30 m at t=21.5 and peaking at 34.9 m at t=24.5 of a 29.1 s run, southward where the old
+# sign assumed north. So the 31 m floor rides a late transient with ~11% margin. Keyed on surf[0]
+# rather than the deck's authored degrees: #1655 moved ksc_runway to -12.7/89.5 and a literal here
+# was still quoting -0.9167, which reddened by 123 km -- on the map, not on the kerb.
 CHECK max(s["hs"] for s in surf) > 8.0
 CHECK max(abs(10471.98 * (s["lat"] - surf[0]["lat"])) for s in surf) > 31.0
 # Loaded on the deck before the crossing (the steer transients settle by t=6).

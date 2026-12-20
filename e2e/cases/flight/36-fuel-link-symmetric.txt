@@ -7,8 +7,10 @@ KIND golden
 # whole 54 s run, against a guard of 0.01. #1331 measured the 0.01 crossing at t~34.6 s on the
 # 2026-12-01 world, and the last re-measure slid it to ~37.7 s with the last in-window row passing
 # by 0.0009. The lean still grows while the throttle is open and flattens after; it just no longer
-# reaches the line. The tag is gone and #1331 keeps its own repro table -- what moved is the ground
-# the rig stands on (#1655 put the pad on 1.75 m of deck over datum), not the fuel or attitude law.
+# reaches the line. The tag is gone and #1331 keeps its own repro table. Cause unresolved: the rig is
+# quiet at main_space_port (0.000911), north_airstrip (0.000866) and moho_pad (0.000224) alike, so
+# "the pad moved" does not explain it -- it is the ground-contact path (#1331's own theory) or the
+# lean's rate law, and nobody has pinned which.
 ARGS --time-accel 1 --startship heavy_two,res/ships/heavy_two.json,Kerbin,pad
 ARGS --fuel-log --att-log --timeout 55
 ARGS --sim-press 1000,40000,T

@@ -4,10 +4,10 @@
 # "KSC runway" -- and the launch lands where that pad stands.
 #
 # The degrees are the oracle: since #1655 re-surveyed Kerbin's decks, main_space_port
-# stands at -12.85/89.65 and ksc_runway at -12.70/89.50 -- 1.73 km apart on Kerbin's
-# 10.472 km/deg (1.57 km of latitude, 0.73 km of longitude), so a dropdown pick that
-# never reached the launch leaves the ship at the main port's spot and fails the CHECK.
-# That is a 1.7 km question (the 0.01 deg tolerance is ~105 m, a sixteenth of the
+# stands at -12.85/89.65 and ksc_runway at -12.70/89.50 -- decks 2.19 km apart on Kerbin's
+# 10.472 km/deg (1571 m of latitude, 1532 m of longitude at this latitude), so a dropdown
+# pick that never reached the launch leaves the ship at the main port's spot and fails the
+# CHECK. That is a 2.2 km question (the 0.01 deg tolerance is ~105 m, a twenty-first of the
 # separation) where it used to be a 941 km one --
 # the picked pad was the polar one at lat 90, and #1063 deleted it once #1007
 # had already moved it off Kerbin's sea. The rule it pins does not care how far

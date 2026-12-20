@@ -44,13 +44,16 @@ CHECK min(a["pitch"] for a in ascent if 4e3 < a["alt_asl"] < 8e3) > 70.0
 # orbit, so flying away is a failure in the same direction #962 measured on Duna.
 CHECK max(a["apo_asl"] for a in ascent) < 250e3
 # The budget line, re-pinned 2026-12-20 to 5.3e3 from a measured 5126.4 m/s (grav 1135.3, drag
-# 1000.4, steer 742.3, 3 burns). It was already over 5.1e3 at b1930a8d -- tmp/e2e_all_1.log:358 and
-# tmp/e2e_all_2.log:364 both print this same CHECK red -- so this is not the terrain batch, and the
-# question of WHERE the ~300 m/s entered is #1681 with its controls: zeroing Kerbin's wind column
-# makes it worse (5169.5), and north_airstrip / far_pad bill 5204 / 5216, so no pad choice explains
-# it either. 3.4% of headroom instead of the old 50%: this line is now a tight cost claim, and the
-# fly-away mutation it used to double-cover (402 km at dv 5245) is still caught, by the apoapsis
-# ceiling above it.
+# 1000.4, steer 742.3, 3 burns). The old 5.1e3 was already living on 2.4 m/s: the last run retained
+# from before the terrain batch (tmp/e2e/runs/20261217T020840Z) billed 5097.6 m/s at 150.0 x 151.7
+# km. Inside the batch era the same bed swung hard -- tmp/e2e/runs/20261219T230948Z (a run at the
+# b1930a8d tip) billed 6216.1 m/s and reached apo 284.6 km, which reddened the apoapsis ceiling too,
+# and today it is back at 5126.4 / 151.36 km. So "where did the cost go" is the wrong question and
+# #1681 is framed as "why does this flight's bill move by 1000 m/s between runs of the same ask";
+# its controls today: zeroing Kerbin's wind column makes it worse (5169.5), north_airstrip / far_pad
+# bill 5204 / 5216. 3.4% of headroom, and the header's older prose about "half again as slack" never
+# described the arithmetic. The fly-away mutation this line used to double-cover (402 km at dv 5245)
+# is still caught, by the apoapsis ceiling above it.
 CHECK last(ascent)["dv_exp"] < 5.3e3
 # And the reason it was worth the gravity loss: drag is no longer most of the
 # bill. It used to be 11695 m/s against a 10667 m/s mission; this flight pays

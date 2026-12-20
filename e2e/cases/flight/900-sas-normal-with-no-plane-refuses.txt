@@ -29,17 +29,19 @@ CHECK all(o["r"] > 5.9e5 and o["r"] < 6.1e5 for o in orbinfo)
 # The plane really does arrive: last-row peri 0.82-1.58 m against pad residue 1.65e-7..9.47e-7
 # m -- the 100x pin is 16x clear of the worst run, 20x of windless; itself a wind witness.
 CHECK last(orbinfo)["peri_r"] > 100.0 * max(o["peri_r"] for o in orbinfo if o["vel"] < 0.01)
-# Refusal for most of the latched run, not one lucky tick. Floor 20 where the run measures 32 of 53
-# refused and the conicNormal() guard deleted leaves ~6; the refusal count is what the wind eats as
-# it hands the climb sideways velocity earlier (first acceptance 3.267 s today, 4.5-4.7 s at the
-# last measure), so the floor sits clear of that instead of tracking it.
-CHECK out.count("mode=normal no-target") >= 20
+# Refusal stays the MAJORITY of the row stream. `slew` is the resolved rows only (the reader's regex
+# wants E=, so no-target rows never enter it), so this compares 21 accepted against 32 refused today;
+# a lower kConicNormalFloor that hands the plane over at ~2.5 s would put it near 30 vs 23 and redden,
+# and the guard deleted leaves ~6 refused. The old `len(slew) <= 20` cap is gone because it tracked
+# how early the authored wind shows up (4.5-4.7 s at the last measure, 3.367 s now) rather than what
+# the guard does.
+CHECK len(slew) <= out.count("mode=normal no-target")
 # The keep-end: a floor set absurdly HIGH passes every other CHECK vacuously -- three rows is it.
 CHECK len(slew) >= 3
-# And nothing may resolve before t=2.0 s: the guard is what holds the first seconds, refusals run
-# from t=0.017 (measured to 3.15, first acceptance 3.267). Deleting the guard resolves rows from the
-# first frame, so this window -- not the old `len(slew) <= 20` cap -- is the mutation's door, and it
-# does not care how early the wind shows up.
+# Nothing may resolve in the first 2.0 s: refusals run from t=0.017 through 3.483, first acceptance
+# t=3.367. Deleting the guard resolves rows from the first frame, so this window is the second door
+# for that mutation; the margin is 1.37 s, which is why the majority CHECK above carries the earlier-
+# arrival class instead of this one.
 CHECK not any(s["t"] < 2.0 for s in slew)
 CHECK all(s["mode"] == "normal" for s in slew)
 # Marker and autopilot cannot claim different planes -- both ask conicNormalOk. First marker

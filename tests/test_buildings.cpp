@@ -2596,9 +2596,9 @@ int main(int argc, char **argv) {
         // Of those, the ones res/data/earth_airfields.json put on Earth, counted
         // for the fragment-load pin below.
         int earthStrips = 0;
-        /* Pad decks the prose quotes (#983): GENERATED -- terrain height at the pad's
-           dir plus authored height_m -- so nothing else watches them, and seen[] below
-           refuses an id that vanished. Re-measure off [padalt], never remember them. */
+        /* Pad decks this table is the only place they are written (#983): GENERATED -- terrain
+           height at the pad's dir plus authored height_m -- so nothing else watches them, and seen[]
+           below refuses an id that vanished. Re-measure off [padalt], never remember them. */
         struct PadWant { const char *id; double asl; double len; };
         static const PadWant kWant[] = {
             {"main_space_port", 19.9, 0.0},
@@ -2893,8 +2893,8 @@ int main(int argc, char **argv) {
                     if(w.id != e.id) { continue; }
                     if(std::fabs(asl - e.asl) > 2.0) {
                         printf("FAIL %s: pad '%s' deck is at %.1f m above "
-                               "the datum, not the %.1f m the prose quotes "
-                               "-- fix the comment or re-measure the pin\n",
+                               "the datum, not the %.1f m kWant pins "
+                               "-- fix the deck or re-measure the pin\n",
                                logical.c_str(), w.id.c_str(), asl, e.asl);
                         g_failures++;
                     }

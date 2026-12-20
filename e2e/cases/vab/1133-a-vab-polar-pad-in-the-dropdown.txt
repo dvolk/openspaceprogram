@@ -14,12 +14,12 @@
 # registry, so a pad that stops loading -- or loses VAB_LAUNCH_PAD, which is what the
 # dropdown's loop filters on (gameui.cpp) -- fails with "not found" rather than clicking
 # empty space. test_buildings pins the same data from the other end (the shipped count,
-# the 50.1 m deck, the default site); this is the end where a human picks it.
+# the 933.5 m polar deck kWant holds, the default site); this is the end where a human picks it.
 #
 # The two "." presses at 10.2 s / 10.6 s matter. A launch hands flight a PAUSED sim --
 # WarpDown bottoms out at time_accel 0 (events.cpp) and the New Game that opened this VAB
 # starts there too (game.cpp) -- so with no presses every [surfinfo] and [orbinfo] row is
-# one spawn instant repeated. That is what 288's rows are, which suits a 1 km
+# one spawn instant repeated. That is what 288's rows are, which suits a 2.2 km
 # question and not this one. "." is WarpUp (keys.cpp:17); from paused it steps to 1x, so the second
 # press gives 10x. Measured: the rows then run t=0.0 -> 40.2 s of SIM time and the hull is
 # still at 88.799997 / 171.40046, sit="landed", vel=3.667. Forty seconds resting on a
