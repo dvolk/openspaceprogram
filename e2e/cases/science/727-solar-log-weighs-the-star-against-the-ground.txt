@@ -23,7 +23,7 @@ KIND invariant
 # so sigma is pinned to roughly that tight end to end. (An earlier 0.5 K tolerance
 # did NOT bite -- the mutation survived it, which is why the number is 0.05.)
 ARGS --timeout 4 --solar-log --system res/systems/solar_system.json
-ARGS --startship v,res/ships/skiff_trim.json,Venus,flying-trim
+ARGS --startship v,res/ships/skiff_trim.json,Venus,flying-trim,lat=0,lon=90
 CHECK len(solar) >= 1
 CHECK all(d["body"] == "Venus" and d["star"] == "Sun" for d in solar)
 CHECK all(d["dist"] is not None and 1.0e11 < d["dist"] < 1.2e11 for d in solar)
@@ -41,6 +41,11 @@ CHECK all(d["ground_T"] > 2.5 * d["bb_T"] for d in solar)
 # authored reading at every instant -- even this one, with the sun 75 degrees up and 2537
 # W/m2 landing flat. That is the corpus being obeyed rather than the model having an opinion,
 # and it is the difference between Venus (stated no swing) and Mercury (no statement).
+# The bed asks a POINT for that identity: #793 discounts the authored reading by the profile's
+# lapse to the height the ground actually stands at, and an unasked flying-trim spawn sits over
+# ~751 m of Venus relief (731.14 K against the authored 737.00, at -0.0078 K/m). (0, 90) and
+# (30, -60) both put the ground at the datum; (0, 0) reads 728.82 K, about 1.05 km up. If
+# Venus's relief regenerates, re-pick a datum point rather than widening the band below.
 CHECK all(d["swing"] is not None and abs(d["swing"] - 1.0) < 1e-3 for d in solar)
 CHECK all(abs(d["underfoot_T"] - d["ground_T"]) < 0.01 for d in solar)
 CHECK all(d["underfoot_T"] is not None and 736.0 < d["underfoot_T"] < 738.0 for d in solar)

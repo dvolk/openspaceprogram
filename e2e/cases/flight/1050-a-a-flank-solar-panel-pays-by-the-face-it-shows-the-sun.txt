@@ -1,14 +1,15 @@
 # A flank-mounted panel pays, and pays by the face it shows the sun (#1050). solar_flank is
 # one 4 m^2 panel of 0.30 cells bolted flat to a 4.5 m capsule, and the bed asks its own azimuth
-# -- pad,heading=140 (#1520) -- because a site's authored heading_deg is scenery that pad moves
-# re-aim: #1508 turned main_space_port's from 0 to 140 deg, which spun the old 270 rig away from
-# the star. Probing the part's angle at this heading, 0/270/310 read 0.0W in the bed's 20 s
-# window, 130 reads 1131W and 90 reads 1219W; 90 is brightest but lands 3% under this bed's own
-# ceiling, so the bed keeps the angle that reproduces the cosine it always weighed. The pad bed
-# stands the rocket and holds the sun at a steady elevation, so every row is the same geometry --
-# the cleanest place to weigh the cosine. solar_test, the rig 1050-b flies at rot-orbit, stays at
-# 270 rather than following this one: at 130 its orbit panel catches 1412W and the edge-on bed
-# stops being edge-on.
+# (#1520) because a site's authored heading_deg is scenery that pad moves re-aim: #1508 turned
+# main_space_port's from 0 to 140 deg, which spun the old 270 rig away from the star. The ask is
+# heading=60 now, and it was chosen the same way -- sweep the azimuth at the bed's start time and
+# keep the angle that reproduces the cosine this bed has weighed since #1050. At --start-time
+# 10500: h0 1037.0 W, h30 1248.7 W (dead on the star's azimuth -- 0.30 x 4 x flux x cos elev =
+# 1249 W, so that row is the aperture limit), h60 1125.9 W, h90 701.3 W, h120 88.9 W, h150/180/210
+# 0.0 W. The pad bed stands the rocket and holds the sun at a steady elevation, so every row is
+# the same geometry -- the cleanest place to weigh the cosine. solar_test, the rig 1050-b flies at
+# rot-orbit, keeps its own azimuth rather than following this one: at 130 its orbit panel catches
+# 1412W and the edge-on bed stops being edge-on.
 # What reddens it: wiring solar= to flux alone (would read 4 x 1361 = 5444W, 4.3x the band's
 # ceiling); dropping the cell term -- 3.3x the ceiling, which is why 0.30 sits INSIDE the band
 # below rather than the band being widened; dropping solar from powerTick -- solar= still prints,
@@ -21,18 +22,27 @@
 # panel at that elevation beating a level plate (cos 39.9 / sin 39.9 x the 25 deg it is off the
 # star's azimuth). 0.8/1.2 is ~15% of room each way, and no part of it is a fudge for the sim:
 # the 4.0 and the 0.30 are pinned the way 377 pins its RTG's 296.5W.
+# WHY A START TIME IS PART OF THE ASK NOW: a pad's own longitude fixes its local solar time, and
+# #1655 moved main_space_port, so t=0 stopped being day -- the star read elev -33.3 deg and every
+# sunlit row was 0. --start-time 10500 puts the bed back at elev 39.97..40.28 across its 20 s
+# (the star crosses ~0.0156 deg/s here), which is where the cosine above was weighed. The
+# elevation band below is what keeps that honest: a bed that only asked for "lit" would drift
+# off the geometry its own 1.08 factor came from.
 NAME flank-solar-panel-pays-by-the-face-it-shows-the-sun
 CLAIM --power-log's solar= is the panel's area x the star's flux x its own facing, and it pays.
 KIND golden
-ARGS --timeout 20 --startship solar_flank,res/ships/solar_flank.json,Kerbin,pad,heading=140
+ARGS --timeout 20 --start-time 10500 --startship solar_flank,res/ships/solar_flank.json,Kerbin,pad,heading=60
 ARGS --power-log --solar-log
 EXPECT [powerlog]
 FORBID error:
 FORBID FAILED
-# The bed: sunlit all the way (no body in the way), and the star's own figures on every row.
+# The bed: sunlit all the way (no body in the way), and the star's own figures on every row. The
+# elevation band is the geometry the 1.08 below was weighed at (measured 39.97..40.27 across the
+# 20 s), not a fudge: a bed that only asked for "lit" would let the cosine drift and the panel
+# band would have to widen with it.
 CHECK len(power) >= 20 and len(solar) >= 5
 CHECK all(r["sunlit"] == 1 for r in power)
-CHECK all(s["flux"] > 1000.0 and s["elev"] > 20.0 for s in solar)
+CHECK all(s["flux"] > 1000.0 and 39.0 < s["elev"] < 41.0 for s in solar)
 # One panel, no RTG: gen IS the panels, and it is a large fraction of what the aperture could
 # collect at this elevation. `gen == solar` is the #1050 half of 659's identity: the variable
 # term is inside the printed total, not hiding beside it.

@@ -1,25 +1,32 @@
 # A lit panel goes to EXACTLY zero when the body steps in (#1050). solar_dusk is solar_test
 # with the panel at angle 310 rather than 270, stood on the pad at warp 500, so Kerbin's own
-# rotation carries the sun down and the hull never moves. The bed asks its own azimuth,
-# pad,heading=140 (#1520) -- a site's heading_deg is scenery, and #1508 turning it 0 -> 140 is
-# why every part angle got probed again: at 90/130/180/220 the panel reads 0.0 W at the flip, at
-# 270 it is down to 805.3 W, at 0 it is at 1416.1 W, and only 310 clears this bed's 1.4 kW pin
-# with room -- 1527.3 W on the row before the flip.
-# What reddens it: dropping the shadow test (those 18 night rows keep their ~1.5 kW); letting
-# "in shadow" and "no star" collapse (the flux > 1000 pin dies); reading the panel's normal as
-# the local vertical -- the flip lands at elev ~+4 deg, where flat= is 104.1 W/m^2 while the
-# panel is showing 1527.3 W, so the adjacency pin and the peak pin die together.
-# Where the numbers came from: 1527.3 W at t=8025.0s, then sunlit=0 and solar=0.0W from
-# t=8275.0s on; the ceiling is the shipped part's 4 m^2 x its 0.30 solar_eff x the 1361.1
-# W/m^2 every [solar] row prints; the night drain is the capsule's own 600 W, 672.2 Wh gone
-# between the first shadow row and the last, so the 300 Wh pin wants under half of what the
-# run shows.
+# rotation carries the sun down and the hull never moves. The bed asks its own azimuth (#1520)
+# AND its own window: a pad's longitude decides what the sky looks like at t=0, and once #1655
+# moved main_space_port, t=0 opened at elev -33 deg -- 25 s at warp 500 (12.5 ks) could reach
+# the sunset flip but never with the store in the shape the charge pins want. 45 s x 500 is
+# 22.5 ks, which covers night (elev to -56.74), sunrise ~6.9 ks, noon ~13.7 ks (+82.35), the
+# flip at ~19.3 ks and the night behind it.
+# The azimuth is a probe, not a guess, and it is taken ON the flipping row: h0 544.4 W, h30
+# 1242.1, h60 1604.1, h90 1535.3, h120 1054.6, h150 295.0, h180/210/240/270/300/330 all 0.0 W
+# there. h60 is the brightest row in the whole run and it spends that peak on the flip itself.
+# A flank plate on a hull that stands nose-up makes little near noon -- the star is above the
+# plate, not off to one side -- so 31 of the 44 lit rows sit under 1 kW and the store still ends
+# the window 2 089 Wh down on the integrated net.
+# What reddens it: dropping the shadow test (the ~1.6 kW leg keeps billing through the flip);
+# letting "in shadow" and "no star" collapse (the flux > 1000 pin dies); reading the panel's
+# normal as the local vertical -- the flip lands at elev +4.4 deg, where flat= is 103.6 W/m^2
+# while the panel is showing 1604.1 W, so the adjacency pin and the peak pin die together.
+# Where the numbers came from: 1604.1 W at t=19100.0s, sunlit=0 and solar=0.0W from t=19350.0s
+# on; the ceiling is the shipped part's 4 m^2 x its 0.30 solar_eff x the 1360.9..1361.1 W/m^2
+# every [solar] row prints. The 300 Wh charge pin spans the FIRST shadow row (t=158.3s -- the
+# window opens at night) to the last (t=22425.0s): 2056.1 Wh, of which the night after the flip
+# is 600 W over ~3.1 ks, about 512 Wh.
 # Blind to: a hull's own shape and every body but the one it stands on (#1454) -- the pad
 # hull never moves, so only the planet it sits on ever gets between it and the star.
 NAME the-sun-sets-and-a-lit-panel-goes-to-exactly-zero
 CLAIM --power-log's sunlit= zeroes the panels' watts at an eclipse that the cosine would miss.
 KIND golden
-ARGS --timeout 25 --startship solar_dusk,res/ships/solar_dusk.json,Kerbin,pad,heading=140
+ARGS --timeout 45 --startship solar_dusk,res/ships/solar_dusk.json,Kerbin,pad,heading=60
 ARGS --power-log --solar-log --time-accel 500
 EXPECT [powerlog]
 FORBID error:
@@ -40,9 +47,9 @@ CHECK any(s["elev"] > 20.0 for s in solar) and any(s["elev"] < 0.0 for s in sola
 CHECK 1400.0 < max(r["solar"] for r in power) <= 4.0 * 0.30 * max(s["flux"] for s in solar) + 0.11
 CHECK all(r["net"] > 0.0 for r in power if r["sunlit"] == 1 and r["solar"] > 1000.0)
 CHECK all(r["net"] < 0.0 for r in power if r["sunlit"] == 0)
-# The pool follows the sky rather than the clock: it climbs while the panel pays (the panel
-# starts the run facing AWAY, so the store falls first, then the sun swings around it) and
-# falls all night -- 730.5 Wh from the first shadow row to the last.
+# The pool follows the sky rather than the clock: it falls through the opening night and the
+# edge-on noon (9632.2 Wh at t=14991.7, 631.6 W), climbs up the evening leg as the plate finally
+# faces the star, and falls again all night -- 2056.1 Wh from the first shadow row to the last.
 CHECK any(b["charge"] > a["charge"] for a, b in zip(power, power[1:]) if a["sunlit"] == 1 and a["solar"] > 1000.0)
 CHECK all(b["charge"] <= a["charge"] for a, b in zip(power, power[1:]) if a["sunlit"] == 0)
 CHECK first([r for r in power if r["sunlit"] == 0])["charge"] - last(power)["charge"] > 300.0
