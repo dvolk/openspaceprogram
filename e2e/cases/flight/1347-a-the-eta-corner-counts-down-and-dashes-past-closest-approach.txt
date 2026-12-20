@@ -1,3 +1,6 @@
+# Re-sited 2026-12-20: #1655 moved ksc_runway to -12.7/89.5, so the spawn above is the
+# SAME metre offset from the new point, not the same degrees (Kerbin is 10.472 km/deg of
+# latitude and 10.217 km/deg of longitude here). The deck axis now reads hdg 270.1.
 NAME the-eta-corner-counts-down-and-dashes-past-closest-approach
 CLAIM The HSI card's bottom-right corner counts an ETA down as the hull closes, is the range the card shows over that range's own rate, says it as a time on the shipped world's clock, and dashes once the hull is past the strip and receding -- while the card itself keeps drawing.
 KIND invariant
@@ -14,7 +17,7 @@ KIND invariant
 # 55 s -- long enough to cross closest approach at t~44, giving the countdown, the refusal
 # and the "a dash is not a missing card" distinction in one run. --orbit-interval is NOT
 # used: [hsi] ticks at the docking panel's own 2 Hz (kDockReadSec).
-ARGS --hsi-log --time-accel 1 --timeout 55 --startship skiff,res/ships/racer.json,Kerbin,flying-low,lat=0.38540,lon=270.3227,alt=6000,speed=90,heading=265
+ARGS --hsi-log --time-accel 1 --timeout 55 --startship skiff,res/ships/racer.json,Kerbin,flying-low,lat=-11.3979,lon=91.02826,alt=6000,speed=90,heading=265
 ARGS --ui-click 1500,"Windows/Target"
 ARGS --ui-click 1700,"Target/HSI"
 ARGS --ui-click 2600,"Target/Target"

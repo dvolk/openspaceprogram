@@ -1,3 +1,6 @@
+# Re-sited 2026-12-20: #1655 moved ksc_runway to -12.7/89.5, so the spawn above is the
+# SAME metre offset from the new point, not the same degrees (Kerbin is 10.472 km/deg of
+# latitude and 10.217 km/deg of longitude here). The deck axis now reads hdg 270.1.
 NAME too-far-out-the-approach-gates-refuse-with-the-cards-own-word
 CLAIM Flying in from 20 km, the approach-gate ladder refuses while the HSI card cannot answer for the strip, then comes on at that strip's own reach on the 2 km rung with nine of its ten squares standing on answered ground, and never draws a square the card has refused.
 KIND invariant
@@ -22,7 +25,7 @@ KIND invariant
 # test_hsi.cpp.
 # 40 s is margin, not slack: out ends at ~18.5 km, and 18000 m is where a cut ladder stops
 # falling short of the hull, which is the CHECK below that says so.
-ARGS --gatehud-log --time-accel 1 --timeout 40 --startship skiff,res/ships/racer.json,Kerbin,flying-low,lat=-0.91479,lon=270.82760,alt=6000,speed=90,heading=270 --transfer-target "KSC runway"
+ARGS --gatehud-log --time-accel 1 --timeout 40 --startship skiff,res/ships/racer.json,Kerbin,flying-low,lat=-12.69809,lon=91.545590,alt=6000,speed=90,heading=270 --transfer-target "KSC runway"
 # Both arms reach stdout: a refusal is an answer, not silence (#873's lesson).
 EXPECT [gatehud] t=
 CHECK len(gatehud) >= 30

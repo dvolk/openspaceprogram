@@ -1,3 +1,6 @@
+# Re-sited 2026-12-20: #1655 moved ksc_runway to -12.7/89.5, so the spawn above is the
+# SAME metre offset from the new point, not the same degrees (Kerbin is 10.472 km/deg of
+# latitude and 10.217 km/deg of longitude here). The deck axis now reads hdg 270.1.
 NAME the-eta-corner-says-which-clock-day-a-leg-arrives-on
 CLAIM A flight whose estimate crosses the end of the world's clock day shows the arrival as a time with a +1 day suffix, and drops the suffix as the estimate tightens back inside the day -- the two spellings #1347 asked for, on the shipped calendar.
 KIND invariant
@@ -24,7 +27,7 @@ KIND invariant
 # needs a hull more than kEtaMaxClockDays * kTrackFloorMps -- 151.2 km -- out at the slowest
 # closing the rule accepts, which is an orbital leg rather than an approach, and one of the
 # reasons #1285 matters. test_calendar.cpp owns that refusal.
-ARGS --hsi-log --time-accel 1 --timeout 12 --start-time 21500 --startship skiff,res/ships/racer.json,Kerbin,flying-low,lat=0.38540,lon=270.51374,alt=6000,speed=90,heading=265
+ARGS --hsi-log --time-accel 1 --timeout 12 --start-time 21500 --startship skiff,res/ships/racer.json,Kerbin,flying-low,lat=-11.3979,lon=91.22408,alt=6000,speed=90,heading=265
 ARGS --ui-click 1500,"Windows/Target"
 ARGS --ui-click 1700,"Target/HSI"
 ARGS --ui-click 2600,"Target/Target"

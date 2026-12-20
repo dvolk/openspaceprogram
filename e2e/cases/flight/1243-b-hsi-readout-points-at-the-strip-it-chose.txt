@@ -1,3 +1,6 @@
+# Re-sited 2026-12-20: #1655 moved ksc_runway to -12.7/89.5, so the spawn above is the
+# SAME metre offset from the new point, not the same degrees (Kerbin is 10.472 km/deg of
+# latitude and 10.217 km/deg of longitude here). The deck axis now reads hdg 270.1.
 NAME hsi-readout-points-at-the-strip-it-chose
 CLAIM A hull that selects a ground building as its target gets an HSI card whose needles point at the strip it chose, which refuses in words until a strip is picked, and the docking panel keeps its own verdicts rather than being taken over.
 KIND invariant
@@ -26,7 +29,7 @@ KIND invariant
 # crab=+0 and an x SIGN check goes vacuous (#653 says so on the run) -- the x is pinned to the
 # index instead. A crab needs heading off the wind; 1253-a flies 3 deg off-axis and owns the
 # dot's side. The dot's RING (y) is live here at crab 0.
-ARGS --dock-log --hsi-log --time-accel 1 --timeout 12 --startship skiff,res/ships/racer.json,Kerbin,flying-low,lat=-0.91479,lon=269.36214,alt=6000,speed=90,heading=270
+ARGS --dock-log --hsi-log --time-accel 1 --timeout 12 --startship skiff,res/ships/racer.json,Kerbin,flying-low,lat=-12.69809,lon=90.04357,alt=6000,speed=90,heading=270
 ARGS --ui-click 1500,"Windows/Target"
 ARGS --ui-click 1600,"Target/Docking"
 ARGS --ui-click 1700,"Target/HSI"
@@ -47,7 +50,7 @@ CHECK sum(1 for r in hsi if r["why"] == "measured") >= 6
 CHECK all(r["pad"] == "KSC runway" for r in hsi if r["why"] == "measured")
 CHECK all(r["ship"] == "skiff" for r in hsi)
 # The hull sits east of the strip, so the end approached reads 27; a wrong end reads 09.
-CHECK all(abs(r["hdg"] - 270.0) < 0.1 for r in hsi if r["why"] == "measured")
+CHECK all(abs(r["hdg"] - 270.1) < 0.1 for r in hsi if r["why"] == "measured")
 CHECK all(r["rwy"] == 27 for r in hsi if r["why"] == "measured")
 CHECK all(abs(r["off"]) < 1.0 for r in hsi if r["why"] == "measured")
 CHECK all(abs(r["across"]) < 50.0 for r in hsi if r["why"] == "measured")

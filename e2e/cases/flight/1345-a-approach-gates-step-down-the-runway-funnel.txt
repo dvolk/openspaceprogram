@@ -1,3 +1,6 @@
+# Re-sited 2026-12-20: #1655 moved ksc_runway to -12.7/89.5, so the spawn above is the
+# SAME metre offset from the new point, not the same degrees (Kerbin is 10.472 km/deg of
+# latitude and 10.217 km/deg of longitude here). The deck axis now reads hdg 270.1.
 NAME approach-gates-step-down-the-runway-funnel
 CLAIM Flying in toward the chosen strip, the world carries ten gate squares along that strip's 3 deg funnel at a step that sits on a round rung instead of sliding with range, they are wider than they are tall, they stay on one funnel all the way in, and the gate the hull is level with counts down as the hull closes.
 KIND invariant
@@ -23,7 +26,7 @@ KIND invariant
 # the bed inside its rung: gateStep() is the smallest step with kGateCount*step >= out, so the
 # 500 m rung ends at out=2000 -- ~2.3 km of headroom here, and reaching the NEXT rung is
 # test_hsi.cpp's job, not this bed's.
-ARGS --gatehud-log --orbit-interval 0.5 --time-accel 1 --timeout 10 --startship skiff,res/ships/racer.json,Kerbin,flying-low,lat=-0.91479,lon=269.36214,alt=6000,speed=90,heading=270 --transfer-target "KSC runway"
+ARGS --gatehud-log --orbit-interval 0.5 --time-accel 1 --timeout 10 --startship skiff,res/ships/racer.json,Kerbin,flying-low,lat=-12.69809,lon=90.04357,alt=6000,speed=90,heading=270 --transfer-target "KSC runway"
 # The ladder asked, and answered, in the first paint tick.
 EXPECT [gatehud] t=
 CHECK len(gatehud) >= 16

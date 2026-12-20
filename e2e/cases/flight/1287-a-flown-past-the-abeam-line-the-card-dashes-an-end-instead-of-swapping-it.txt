@@ -1,3 +1,6 @@
+# Re-sited 2026-12-20: #1655 moved ksc_runway to -12.7/89.5, so the spawn above is the
+# SAME metre offset from the new point, not the same degrees (Kerbin is 10.472 km/deg of
+# latitude and 10.217 km/deg of longitude here). The deck axis now reads hdg 270.1.
 NAME flown-past-the-abeam-line-the-card-dashes-an-end-instead-of-swapping-it
 CLAIM A hull flown across a strip's abeam line gets its runway designation, localizer bar and off-scale chevrons DASHED through the stretch where the two ends sit closer together than the card's own course hair, so the bar never jumps to the other edge of its box; it names an end on both sides of that stretch, and the two ends it names are different.
 KIND invariant
@@ -21,7 +24,7 @@ KIND invariant
 # against. Re-measured (tmp/e2e/runs/20261212T230632Z): 53 measured ticks, dist
 # 4789.0..7046.7 (the band below is unchanged), across -4038.1..+4039.9 m, 16 abeam ticks
 # from t=4.4 to 12.1, exactly two end changes (3.8->4.4 and 12.1->12.6), ends 09 and 27.
-ARGS --hsi-log --time-accel 1 --timeout 30 --startship racer,res/ships/racer.json,Kerbin,flying-low,lat=-1.2987,lon=268.7838,alt=6000,speed=40,heading=90
+ARGS --hsi-log --time-accel 1 --timeout 30 --startship racer,res/ships/racer.json,Kerbin,flying-low,lat=-13.082,lon=89.45081,alt=6000,speed=40,heading=90
 ARGS --ui-click 1500,"Windows/Target"
 ARGS --ui-click 1700,"Target/HSI"
 ARGS --ui-click 2600,"Target/Target"
@@ -55,7 +58,9 @@ CHECK all(abs(abs(r["latx"]) - 0.30 * r["rad"]) <= 1.5 for r in hsi if r["end"] 
 CHECK len(set(r["rwy"] for r in hsi if r["why"] == "measured" and r["rwy"] != 0)) == 2
 # What the refusal does NOT take: the strip is still there, its line still crosses the card,
 # and the card still says where the deck lies.
-CHECK all(4700.0 < r["dist"] < 7100.0 for r in hsi if r["why"] == "measured")
+# Measured 2026-12-20 over the moved strip: 4872..7168 m of 3D range across the 53 measured
+# rows (6000 m of it is the altitude), so the ceiling is 7250 rather than the old 7100.
+CHECK all(4700.0 < r["dist"] < 7250.0 for r in hsi if r["why"] == "measured")
 # Either end of the strip, within 0.6 deg: the card prints the END it chose, so hdg=+90.0
 # west of the wedge and +270.0 east. min() over both ends, not abs(x) % 180 -- that wraps
 # one side only, leaving 269.4 (0.6 off the intended 270) outside while 90.5 is inside.
