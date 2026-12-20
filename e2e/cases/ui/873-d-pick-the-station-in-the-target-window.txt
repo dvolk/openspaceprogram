@@ -30,4 +30,11 @@ CHECK any(r["window"] == "##Combo_00" and r["label"] == "Kerbin space dock" for 
 # names the station.
 CHECK len(xfer) >= 2
 CHECK all(x["target"] == "Kerbin station" for x in xfer)
-CHECK all(x["t"] > 3.0 for x in xfer)
+# Both clocks, not a wall literal (#1483). [xferlog] stamps --orbit-interval ticks, so the
+# first solve after the click carries the tick that was CURRENT when it landed: the click
+# row reads loop=3.22s and the solve under it is stamped t=3.0s. The old `x["t"] > 3.0`
+# called that a violation. One tick of lag is the most a row can predate the click, and a
+# planner that aimed at something from the boot still reddens (its first row would stamp
+# 1.0s, two ticks short).
+CHECK len(uiclick) == 3
+CHECK all(x["t"] + 1.0 >= uiclick[-1]["t"] for x in xfer)

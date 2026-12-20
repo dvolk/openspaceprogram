@@ -594,6 +594,8 @@ void TransferPlanner::porkchopCompute() {
     JobRunner *jobs = &g->jobs;           // stopping() is thread-safe (job.h)
 
     pc_in_flight++;
+    /* The grid the player just asked for, same as the surface map (#1657): at the default
+       0.0 this queues behind every Terrain job, so a P press at boot answers seconds late. */
     g->jobs.post("Porkchop grid", [r1,v1,r2,v2,mu_p,mu_t,r_cap,
                                   t_dep_lo,t_dep_hi,tof_lo,tof_hi,
                                   sizes,capture,log,tname,t_kind,t_now,
@@ -654,5 +656,5 @@ void TransferPlanner::porkchopCompute() {
             }
             if(pc_in_flight > 0) { pc_in_flight--; }
         };
-    });
+    }, kPrioInteractive);
 }
