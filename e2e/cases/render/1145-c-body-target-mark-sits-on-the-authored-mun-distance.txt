@@ -10,9 +10,11 @@
 # radius it implies: a = (mu / n^2)^(1/3) with mu = 6.674e-11 * 5.292e22 =
 # 3.5319e12, so a = 1.2000e7 m. The row's r_f is the Mun's centre distance from
 # Kerbin, so it has to sit on that -- which also means the mark is aimed at the
-# centre of a body the player is standing on: 3 m below the horizon line from the
-# pad, and drawn there anyway because depth is off for the whole HUD block (that
-# is the #1156 conversation, not a bug in the placement).
+# centre of a body the player is standing on, and it draws wherever that lands
+# because depth is off for the whole HUD block (that is the #1156 conversation, not
+# a bug in the placement). Where it lands moves with the pad: #1655 re-surveyed
+# main_space_port, and today the Mun stands 57 deg up from it rather than on the
+# horizon line.
 NAME body-target-mark-sits-on-the-authored-mun-distance
 CLAIM A body target gets the mark at its centre, at the Kerbin-Mun distance its authored orbital rate implies.
 KIND invariant
@@ -24,11 +26,12 @@ CHECK all(r["kind"] == "body" and r["target"] == "Mun" for r in tgtmark)
 CHECK all(r["drawn"] == 1 for r in tgtmark)
 # (6.674e-11 * 5.292e22 / 4.520797578987212e-05^2)^(1/3) = 1.20003e7 m.
 CHECK all(abs(r["r_f"] - 1.2e7) < 1.0e4 for r in tgtmark)
-# Eye to target: measured 1.2505e7 m, falling ~76 m/s as the Mun comes around. Not
-# the lift guard -- at 1.2e7 m a 600 km frame error is 5% and stays inside any sane
-# band (dropping the lift reads 1.2596e7). It is here to hold the mark to the Mun
-# rather than to something near Kerbin.
-CHECK all(1.19e7 < r["dist"] < 1.31e7 for r in tgtmark)
+# Eye to target: 1.1494e7 m, rising ~82 m/s as the Mun comes around. Re-pinned after #1655
+# moved the pad's longitude -- the rows read 1.2505e7 when main_space_port sat on the far side
+# of Kerbin from the Mun, and a 600 km pad is 5% of this span, so the band is geometry of the
+# day. Not the lift guard (that is r_f above and the com= rows below); it holds the mark to the
+# Mun rather than to something beside Kerbin.
+CHECK all(1.10e7 < r["dist"] < 1.20e7 for r in tgtmark)
 # The Mun's phase at t=0 is authored -- orbits Kerbin, inertial orb_ang_speed
 # 4.520797578987212e-05, arg_peri 0, true_anomaly0 1.7 -- so its position in
 # Kerbin's inertial frame, which is this run's render frame, is a fixture fact

@@ -1,5 +1,8 @@
-# #1321's other half. A hull parked on a strip turns: measured at north_airstrip over 25 s,
-# its heading walks 323.41 -> 320.01 deg, still "landed", still in the same metre of ground.
+# #1321's other half. A hull parked on a strip turns: at north_airstrip its heading walks
+# 40.31 -> 40.05 deg over 25 s, still "landed", still in the same metre of ground. That is
+# 0.011 deg/s, a tenth of the 0.136 deg/s this bed measured when the site sat at |lat| 29: the
+# generated belt at lat 46.34 answers 1/sqrt(10) of the authored wind column (#1675). The turn
+# is smaller now, not different.
 # What this case pins is that the Surface Map can now SAY so. Before, the ship dot showed a ring
 # and nothing else: #1283's arrow has a 1 m/s deadband, and a standing hull's rotating-frame
 # ground speed is ~0, so `arrow=0.0 px hdg=-`. A direction the map refuses to invent off physics
@@ -15,9 +18,10 @@
 # The drift itself is the WIND, and that is measured, not assumed. With Kerbin's surface wind
 # zeroed in a copy of the system file (tmp/night14/sys_kerbin_nowind.json), the same hull at the
 # same site holds hdg 324.153 -> 324.035 over 30 s -- 0.004 deg/s -- and [surfinfo] prints
-# tas="-" because there is no air moving over it. With the shipped wind (5 m/s east at the
-# surface, ksp_system.json) it runs 322.537 -> 317.681, 0.16 deg/s, at tas 5.04 m/s on a hull
-# that has not moved. The bearing decreases, i.e. the nose turns from 323 toward 270, and 270 is
+# tas="-" because there is no air moving over it. That control ran at the old |lat| 29 site; at
+# the surveyed north_airstrip the shipped column (5 m/s east at the datum, ksp_system.json)
+# reaches the hull as tas 1.596 m/s, and it runs hdg 40.271 -> 40.050, 0.011 deg/s, on a hull
+# that has not moved. The bearing decreases, i.e. the nose turns toward 270, and 270 is
 # INTO a wind blowing due east: the hull weathervanes, so its aero centre sits behind the gear
 # triangle. That is honest physics, and the tyres do not hold it -- which is the open question on
 # #1321 (a parking brake, or static friction in the wheel law's yaw path) and lands on the same
@@ -42,12 +46,12 @@ CHECK all(s["hdg"] is None for s in surfv)
 CHECK all(s["hs"] < 0.05 for s in surfv)
 # And it is on the ground, in one place: the turn is a turn, not a taxi.
 CHECK all(s["sit"] == "landed" for s in surf)
-CHECK all(abs(s["lat"] - 29.31165) < 1e-4 for s in surf)
-# The hull's own 2.598 m above the deck north_airstrip authors (height_m 1.81 in
-# res/data/ksp_launch_sites.json), 4.4084 m agl at the #1533 tenth. Pinned relative: #1496
-# re-authored every deck's height_m and an absolute agl band here went red for the world's
-# sake, not the map's.
-CHECK all(2.55 < s["alt_agl"] - 1.81 < 2.65 for s in surf)
+CHECK all(abs(s["lat"] - 46.341692) < 1e-4 for s in surf)
+# The hull's own 2.599 m above the deck north_airstrip authors (height_m 2.08 in the e2e
+# site table since #1655 re-surveyed the strip to 46.4/256.8; 1.81 at the old |lat| 29 site).
+# Pinned relative: #1496 re-authored every deck's height_m and an absolute agl band here went
+# red for the world's sake, not the map's.
+CHECK all(2.55 < s["alt_agl"] - 2.08 < 2.65 for s in surf)
 # THE WIRING. The tick's number and the pilot's heading are one fact. The two logs print on
 # different gates -- 1 s for [surfv], 5 s for [surfinfo] -- so the nearest pair can be 2.6 s
 # apart, and a heading moving 0.165 deg/s is then 0.43 deg off on its own. Measured worst residual
@@ -56,12 +60,15 @@ CHECK all(2.55 < s["alt_agl"] - 1.81 < 2.65 for s in surf)
 # 0.25 deg/s x |dt|, i.e. 0.70 deg at the worst pair) -- three times the measured value, and
 # 100x tighter than the jitter bearing this column deliberately does NOT print.
 CHECK (lambda v,i: all(abs(s["nose"] - min(i, key=lambda j: abs(j["t"] - s["t"]))["hdg"]) <= 0.05 + 0.25 * min(abs(j["t"] - s["t"]) for j in i) for s in v if s["t"] >= i[0]["t"] - 0.6))(surfv, surf)
-# And the thing the player could not see is now a moving number: 323.84 -> 320.07 over the run,
-# strictly one way. Monotone because the weathervane is slow and damped here -- a reading that
-# swung back and forth would be the jitter the deadband exists to refuse, arriving by the back
-# door as an attitude.
-CHECK (lambda v: v[-1]["nose"] - v[0]["nose"] < -2.0 and v[-1]["nose"] - v[0]["nose"] > -8.0)(surfv)
-CHECK (lambda v: all(a["nose"] > b["nose"] for a, b in zip(v, v[1:])))(surfv)
+# And the thing the player could not see is now a moving number: 40.31 -> 40.05 over the run,
+# one way. Monotone because the weathervane is slow and damped here -- a reading that swung back
+# and forth would be the jitter the deadband exists to refuse, arriving by the back door as an
+# attitude. The band is a tenth of what it was (2.0..8.0 deg) because the belt at this latitude
+# is a tenth of the wind; a parking brake that ends the drift reddens here, as #1321 wants.
+# Non-increasing rather than strictly decreasing: the column prints 2 decimals and the drift is
+# 0.012 deg/s, so neighbours land on the same hundredth (40.26, 40.26 at t=4.8 and 5.9).
+CHECK (lambda v: -0.45 < v[-1]["nose"] - v[0]["nose"] < -0.15)(surfv)
+CHECK (lambda v: all(b["nose"] <= a["nose"] + 1e-9 for a, b in zip(v, v[1:])))(surfv)
 FORBID error:
 FORBID FAILED
 # MUTATION (measured, tmp/night14/1321_mut_tracknose.log): print nose= from the ground-track

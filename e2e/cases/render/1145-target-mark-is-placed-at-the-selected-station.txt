@@ -31,10 +31,12 @@ CHECK all(r["kind"] == "station" and r["target"] == "Kerbin station" for r in tg
 CHECK all(r["drawn"] == 1 for r in tgtmark)
 # 600 km of Kerbin plus the station's authored 400 km.
 CHECK all(abs(r["r_f"] - 1.0e6) < 1.0 for r in tgtmark)
-# Measured rows drift 7.648e5 -> 7.666e5 across the run (the station moves while
-# the pad turns), so a 7.0e5..8.5e5 band is loose on the physics and tight on the
-# geometry: no frame lift reads 1.164e6.
-CHECK all(7.0e5 < r["dist"] < 8.5e5 for r in tgtmark)
+# Rows drift 1.4195e6 -> 1.4200e6 across the run (the station moves while the pad turns).
+# Re-pinned 2026-12-20: #1655 re-surveyed main_space_port, and a pad at a different longitude
+# sees the station somewhere else in the sky -- these rows used to read 7.65e5 with the station
+# overhead. r_f above is the frame-lift guard (authored 1.0e6, to the metre); this band is the
+# pad's own geometry, and the no-lift arm still lands outside it at 1.164e6.
+CHECK all(1.40e6 < r["dist"] < 1.44e6 for r in tgtmark)
 # The vector the marker holds IS the unit eye->target direction of the two points
 # the same row prints. (1e-5: com/cam are at mm and dir at 1e-6.)
 CHECK all(abs(sum(d * d for d in r["dir"]) - 1.0) < 1e-5 for r in tgtmark)
