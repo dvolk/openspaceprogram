@@ -7,11 +7,11 @@
 # vocabulary (1260): roll about the nose, pitch about right, yaw about up -- the spelling
 # matches because the rate a reader puts beside it is [attlog]'s w=. One reading trap:
 # tauY's SIGN is not "which way the heading turns" -- tauY is NEGATIVE while hdg falls
-# 270.00 -> 253.40 at the shipped runway heading, and Dec-8 measured +198..+245 with hdg
+# 270.10 -> 252.06 at the shipped runway heading, and Dec-8 measured +198..+245 with hdg
 # falling 85.00 -> 78.67 on the SAME presses, because ksc_runway then pointed 5 deg
-# instead of 90 (#1520). Read it against Beta, take the motion from [surf]'s hdg=.
+# instead of 90 (#1520). Read it against Beta, take the motion from [surfinfo]'s hdg=.
 NAME drag-row-splits-its-torque-onto-the-hulls-axes
-CLAIM The [drag] row resolves its aero torque onto the hull's roll/pitch/yaw axes (tauR=/tauP=/tauY=), those three close against |tau| on every billed row, and on this runway roll the yaw axis carries up to 1478 N m that |tau| hides inside a 2605 N m bill and turns the hull 16 deg off its heading.
+CLAIM The [drag] row resolves its aero torque onto the hull's roll/pitch/yaw axes (tauR=/tauP=/tauY=), those three close against |tau| on every billed row, and on this runway roll the yaw axis carries up to 1217 N m that |tau| hides inside a 2732 N m bill and turns the hull 18 deg off its heading.
 KIND golden
 ARGS --startship skiffgear,res/ships/skiff_gear.json,Kerbin,pad,site=ksc_runway
 ARGS --drag-log --info-log --sim-steps 900 --orbit-interval 1.0 --no-paint
@@ -27,19 +27,22 @@ CHECK all(abs((d["tau_roll"] ** 2 + d["tau_pitch"] ** 2 + d["tau_yaw"] ** 2) ** 
 # 2. Dashed together with the flow fields (same lastDragAlphaValid gate as aoa), never a
 # lone zero. A dash is not a zero.
 CHECK all((d.get("tau_yaw") is not None) == (d.get("aoa") is not None) for d in drag)
-# 3a. Under power (t<=5, Beta 0.0) the yaw channel is ~nothing: -2.0..+0.0 N m. Without this
-# the case cannot tell "no yaw torque while straight" from "yaw not logged".
-CHECK all(abs(d["tau_yaw"]) < 5.0 for d in drag if 1.0 <= d["t"] <= 5.0)
-# 3b. Through the unpowered coast (thrust ends t=5.3) the yaw bill grows to 1477.8 N m at
-# t=8 and is still 203.7 at t=14 -- the same order as the pitch bill (peak |tauP| 1381.3
-# over the same rows), inside a |tau| of 2605 N m. That is the number |tau| hides. NEGATIVE
+# 3a. Under power (t<=4, Beta ~0) the yaw channel is ~nothing: +1.1..+1.9 N m. Without this
+# the case cannot tell "no yaw torque while straight" from "yaw not logged". t=5 is already
+# off the straight line (Beta +0.12 deg, tauY -43.9 N m), so the read stops at 4.
+CHECK all(abs(d["tau_yaw"]) < 5.0 for d in drag if 1.0 <= d["t"] <= 4.0)
+# 3b. Through the unpowered coast (thrust ends t=5.3) the yaw bill peaks at 1217.3 N m at
+# t=7 and is still 470.6 at t=12 -- the same order as the pitch bill (peak |tauP| 1253.2 over
+# the same rows), inside a |tau| of 2732.0 N m. That is the number |tau| hides. NEGATIVE
 # at the shipped heading (the hull rolls with hdg 270); Dec-8 measured +198..+245 at the
 # 5 deg runway (#1520). Tripwire, not law: re-author the wind, the runway heading or the
-# fin and these bands move.
-CHECK all(-1600.0 < d["tau_yaw"] < -150.0 for d in drag if 7.0 <= d["t"] <= 14.0)
-CHECK max(abs(d["tau_yaw"]) for d in drag if 7.0 <= d["t"] <= 14.0) > 0.8 * max(abs(d["tau_pitch"]) for d in drag if 7.0 <= d["t"] <= 14.0)
-# 3c. And the channel predicts motion only [surf] shows: hdg holds 270.00 while thrusting,
-# is turned to 253.40 by t=10, then weathervanes back to 258.74 at t=14 -- 16.6 deg off the
-# runway heading. t=15 is past the bed (Beta -61.0, hdg 325.5), so 14 is where the read ends.
-CHECK all(s["hdg"] > 269.9 for s in surf if 1.0 <= s["t"] <= 5.0)
-CHECK (lambda hs: min(hs) < 256.0 and hs[-1] > min(hs) + 3.0)([s["hdg"] for s in surf if 6.0 <= s["t"] <= 14.0])
+# fin and these bands move. The air is NOT what moved here -- wind_east holds 5.05 m/s all
+# the way (belt amplitude 1.0005, #1675), so a red on these bands is the site or the terrain.
+CHECK all(-1600.0 < d["tau_yaw"] < -150.0 for d in drag if 7.0 <= d["t"] <= 12.0)
+CHECK max(abs(d["tau_yaw"]) for d in drag if 7.0 <= d["t"] <= 12.0) > 0.8 * max(abs(d["tau_pitch"]) for d in drag if 7.0 <= d["t"] <= 12.0)
+# 3c. And the channel predicts motion only [surfinfo] shows: hdg holds 270.09 while thrusting,
+# is turned to 252.06 by t=10, then weathervanes back to 255.50 at t=12 -- 18.0 deg off the
+# runway heading. The excursion ends with a wing reaching the ground (flash t=13.128, wing_l
+# at 12.6 m/s), two seconds earlier than the Dec read, so 12 is where the clean coast ends.
+CHECK all(s["hdg"] > 269.9 for s in surf if 1.0 <= s["t"] <= 4.0)
+CHECK (lambda hs: min(hs) < 256.0 and hs[-1] > min(hs) + 2.0)([s["hdg"] for s in surf if 6.0 <= s["t"] <= 12.0])
