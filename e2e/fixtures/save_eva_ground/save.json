@@ -125,6 +125,8 @@
   "experiments": "res/data/experiments.json",
   "format": 4,
   "hull_lift_scale": 1.0,
+  "impact_damage": false,
+  "impact_destroy": false,
   "kerbals": "res/data/kerbals.json",
   "parts": "res/data/parts.json",
   "roster": [
@@ -185,11 +187,11 @@
       "science": 4
     }
   ],
-  "saved_at": "2026-12-12T16:32:12Z",
+  "saved_at": "2026-12-20T10:13:15Z",
   "ships": [
     "v0"
   ],
   "system": "res/systems/ksp_system.json",
-  "time": 3.049999999999994,
+  "time": 2.749999999999995,
   "time_accel": 1
 }

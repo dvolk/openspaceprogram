@@ -4,6 +4,11 @@
 # to its bottom end and clamps there (no tank ladder to transfer to), W climbs
 # back to the hatch. Altitude is the along-slope proxy (the slope is ~70 deg
 # from horizontal, so 1 m of climb is ~0.94 m of altitude).
+#
+# Every window below is anchored on the MOTION, never on a wall-clock second: --sim-press
+# counts wall milliseconds, so on a loaded box the press lands at a different SIM second
+# (#1483 -- this bed reddened under --jobs 6 for exactly that). Row spacing is set by
+# --orbit-interval, so t differences and row counts are safe; absolute t is not.
 NAME ladder-climb
 CLAIM S climbs down the hatch ladder, release holds, W climbs back up.
 KIND invariant
@@ -14,14 +19,20 @@ ARGS --sim-press 1000,0,V,3000,1000,S,5500,1000,W
 EXPECT [evalog]
 CHECK len(eva) > 20
 CHECK all(e["mode"] == "ladder" for e in eva)
-# The descent: between the S press and its release the altitude drops > 1 m.
-CHECK (lambda es: min(e["alt"] for e in es) < max(e["alt"] for e in es) - 1.0)([e for e in eva if 3.0 < e["t"] < 5.0])
-# The hold after S release: altitude steady within the sag band.
-CHECK (lambda es: max(e["alt"] for e in es) - min(e["alt"] for e in es) < 0.15)([e for e in eva if 4.3 < e["t"] < 5.4])
-# The climb back: W regains > 1 m of altitude.
-CHECK (lambda es: max(e["alt"] for e in es) - min(e["alt"] for e in es) > 1.0)([e for e in eva if 5.5 < e["t"] < 7.5])
-# Climb speed band: the descent covers ~1.3 m of altitude in ~1 s of travel
-# (1.5 m/s along the slope x 0.94), not a teleport and not a crawl.
-CHECK (lambda es: 0.5 < (max(e["alt"] for e in es) - min(e["alt"] for e in es)) < 2.0)([e for e in eva if 3.2 < e["t"] < 4.6])
+# The descent, edge to edge: j = last row within 0.06 m of the settled hatch altitude (the
+# LAST row, not the first -- a loaded boot sinks the hull a couple of metres before settling),
+# i = first row at the run's minimum. Measured j at t=2.7, i at t=4.0: 1.33 m down over 1.3 s
+# = 1.0 m/s of altitude, the 1.5 m/s along the slope times the 0.94 slope factor. The band
+# reddens on a teleport, a crawl, or a descent that stops short of 1 m.
+CHECK (lambda e: (lambda i: (lambda j: e[j]["alt"] - e[i]["alt"] > 1.0 and 0.5 < e[i]["t"] - e[j]["t"] < 2.5)(max(x for x in range(i) if e[x]["alt"] > e[-1]["alt"] - 0.06)))(min(x for x in range(len(e)) if e[x]["alt"] < min(v["alt"] for v in e) + 0.02)))(eva)
+# The hold after S release: the bottom plateau is at least four rows (a full second of a
+# position servo holding, not a bounce through) and its own spread is under 0.15 m.
+CHECK (lambda e: (lambda b: len(b) >= 4 and max(x["alt"] for x in b) - min(x["alt"] for x in b) < 0.15)([x for x in e if x["alt"] < min(v["alt"] for v in e) + 0.05]))(eva)
+# The climb back: W brings her up past 1 m again, and the last row (back at the hatch, 7.38)
+# is the proof -- no time window to drift out of.
+CHECK last(eva)["alt"] - min(e["alt"] for e in eva) > 1.0
+# No teleport anywhere: the biggest single-row altitude step in the whole run is 0.37 m
+# measured, 0.375 m is exactly one 0.25 s row at the servo's 1.5 m/s along the slope.
+CHECK max(abs(a["alt"] - b["alt"]) for a, b in zip(eva, eva[1:])) < 0.6
 FORBID error:
 FORBID FAILED

@@ -1,1 +1,161 @@
-{"active_stage": 1, "brakes_on": true, "controller": 9, "defPath": "res/ships/ladder_stack.json", "flog": {"events": [{"body": "Kerbin", "enter": true, "t": 0.0}], "last_body": "Kerbin", "start_body": "Kerbin", "start_t": 0.0, "started": true}, "gear_stowed": false, "home": "Kerbin", "is_crew": false, "name": "ladderstack", "onRails": true, "parts": [{"fuel": [0.0, 0.0, 1999.9143518518952, 0.0, 0.0, 0.0, 0.0, 0.0], "geom": "9a383a704eb8b426", "id": "capsule_1", "part": "capsule", "stage": 1, "uid": 9}, {"fuel": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "geom": "90e639e8e5f6f0dc", "id": "reaction_wheel_1", "parent": 9, "part": "reaction_wheel", "pos": [0.0, 0.0, -1.125], "stage": 1, "uid": 10}, {"fuel": [415.15, 415.15, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "geom": "7ee642a820f1996f", "id": "fuel_tank_1", "parent": 10, "part": "fuel_tank", "pos": [0.0, 0.0, -2.25], "stage": 1, "uid": 11}, {"fuel": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "geom": "3f3b8022619eae4a", "id": "ladder_1", "parent": 11, "part": "ladder", "pos": [1.0460044329963327, 0.09151352988504108, -2.25], "rot": [0.9961946980917455, 0.08715574274765817, 0.0, -0.08715574274765817, 0.9961946980917455, 0.0, 0.0, 0.0, 1.0], "stage": 1, "uid": 12}], "pose": {"angvel": [-1.0197972697507758e-06, -8.747224239596282e-07, 4.9619142126805835e-05], "body": "Kerbin", "pos": [-12234.340075324115, -10602.419368925013, 599964.8633089963], "rot": [-0.6422658985334004, -0.7660190466132665, -0.026633358909207996, 0.7662108153727497, -0.642575104019386, 0.004268735210965883, -0.020383865848018535, -0.017665104590067184, 0.9996361548548112], "rotating": true, "vel": [3.827896651753906e-05, 1.4453180481710515e-05, 1.0393913496067886e-06]}, "rcs_attitude_enabled": true, "scenario": "pad", "slew_request": 0, "surfaces_enabled": true, "throttle": 0.0, "total_stages": 1, "tvc_enabled": true, "wheels_enabled": true}
+{
+  "active_stage": 1,
+  "brakes_on": true,
+  "controller": 9,
+  "defPath": "res/ships/ladder_stack.json",
+  "flog": {
+    "events": [
+      {
+        "body": "Kerbin",
+        "enter": true,
+        "t": 0.0
+      }
+    ],
+    "last_body": "Kerbin",
+    "start_body": "Kerbin",
+    "start_t": 0.0,
+    "started": true
+  },
+  "gear_stowed": false,
+  "home": "Kerbin",
+  "is_crew": false,
+  "name": "ladderstack",
+  "onRails": true,
+  "parts": [
+    {
+      "fuel": [
+        0.0,
+        0.0,
+        1999.9236111111497,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": "9a383a704eb8b426",
+      "id": "capsule_1",
+      "part": "capsule",
+      "stage": 1,
+      "uid": 9
+    },
+    {
+      "fuel": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": "90e639e8e5f6f0dc",
+      "id": "reaction_wheel_1",
+      "parent": 9,
+      "part": "reaction_wheel",
+      "pos": [
+        0.0,
+        0.0,
+        -1.125
+      ],
+      "stage": 1,
+      "uid": 10
+    },
+    {
+      "fuel": [
+        415.15,
+        415.15,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": "7ee642a820f1996f",
+      "id": "fuel_tank_1",
+      "parent": 10,
+      "part": "fuel_tank",
+      "pos": [
+        0.0,
+        0.0,
+        -2.25
+      ],
+      "stage": 1,
+      "uid": 11
+    },
+    {
+      "fuel": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "geom": "3f3b8022619eae4a",
+      "id": "ladder_1",
+      "parent": 11,
+      "part": "ladder",
+      "pos": [
+        1.0460044329963327,
+        0.09151352988504108,
+        -2.25
+      ],
+      "rot": [
+        0.9961946980917455,
+        0.08715574274765817,
+        0.0,
+        -0.08715574274765817,
+        0.9961946980917455,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "stage": 1,
+      "uid": 12
+    }
+  ],
+  "pose": {
+    "angvel": [
+      1.17569785806977e-06,
+      -1.0741321987468614e-05,
+      -5.346248646918919e-05
+    ],
+    "body": "Kerbin",
+    "pos": [
+      3573.5141559183753,
+      -133444.77618941452,
+      -584985.0103761046
+    ],
+    "rot": [
+      0.6427205837278719,
+      -0.7460528135026945,
+      0.17411332722459175,
+      -0.7660775294995665,
+      -0.627649317536187,
+      0.13849748370349438,
+      0.005955673626434262,
+      -0.22239949114391616,
+      -0.9749374319876035
+    ],
+    "rotating": true,
+    "vel": [
+      1.9191561764473914e-06,
+      -0.00015101849863225804,
+      3.563186144826813e-05
+    ]
+  },
+  "rcs_attitude_enabled": true,
+  "scenario": "pad",
+  "slew_request": 0,
+  "surfaces_enabled": true,
+  "throttle": 0.0,
+  "total_stages": 1,
+  "tvc_enabled": true,
+  "wheels_enabled": true
+}

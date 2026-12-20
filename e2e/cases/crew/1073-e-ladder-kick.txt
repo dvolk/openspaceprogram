@@ -14,14 +14,23 @@ ARGS --sim-press 1000,0,V,8000,0,SPACE
 EXPECT Let go: 'Ash' (jump)
 EXPECT [evalog]
 CHECK len(eva) > 10
+# k = the first row that is off the ladder, which is the kick. Everything below hangs off k
+# rather than off a wall-clock second: --sim-press counts wall milliseconds, so a loaded box
+# puts the kick at a different SIM second and the old row windows went empty (#1483). Measured
+# solo (tmp/e2e/runs/20261220T095821Z) that is the t=8.3 s row, with t=7.8 the last on the grip.
+#
 # The hang holds in orbit: ladder mode, grip live, no drift from the ship
 # (the suit co-moves; its frame-local velocity is the ship's, ~km/s).
-CHECK all(e["mode"] == "ladder" and e["ladder"] != 0 for e in eva if e["t"] < 7.5)
-# After the kick: space law, grip gone.
-CHECK all(e["mode"] == "space" and e["ladder"] == 0 for e in eva if e["t"] > 9.0)
+CHECK (lambda e: (lambda k: k >= 6 and all(x["mode"] == "ladder" and x["ladder"] != 0 for x in e[:k]))(min(x for x in range(len(e)) if e[x]["mode"] != "ladder")))(eva)
+# After the kick: space law, grip gone, and it stays gone.
+CHECK (lambda e: (lambda k: len(e) - k >= 4 and all(x["mode"] == "space" and x["ladder"] == 0 for x in e[k:]))(min(x for x in range(len(e)) if e[x]["mode"] != "ladder")))(eva)
 # The kick is a ~2.5 m/s DISCONTINUITY: subtract the preceding gravity-only
 # interval (same length, same orbit) from the interval across the kick, and
-# the ~2.5 m/s kick vector remains. Window edges sit between rows of both clocks.
-CHECK (lambda a, b, c: 1.5 < sum((c["vel"][i] - 2 * b["vel"][i] + a["vel"][i]) ** 2 for i in range(3)) ** 0.5 < 3.5)([e for e in eva if 6.7 < e["t"] < 7.3][-1], [e for e in eva if 7.3 < e["t"] < 7.8][-1], [e for e in eva if 7.8 < e["t"] < 8.8][0])
+# the ~2.5 m/s kick vector remains: the three rows are k and the two before it, all one
+# --orbit-interval apart, so the span does not care what the boot cost. Measured at k =
+# t=8.3 s: gravity-only second difference 0.01 m/s, the kick's 2.48 m/s
+# (tmp/e2e/runs/20261220T095821Z). A wider band that only wanted "a fast suit" could not tell
+# this apart from a gravity turn; the second difference is what says it came in one tick.
+CHECK (lambda e: (lambda k: 1.5 < sum((e[k]["vel"][i] - 2 * e[k - 1]["vel"][i] + e[k - 2]["vel"][i]) ** 2 for i in range(3)) ** 0.5 < 3.5)(min(x for x in range(len(e)) if e[x]["mode"] != "ladder")))(eva)
 FORBID error:
 FORBID FAILED

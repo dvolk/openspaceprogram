@@ -20,9 +20,16 @@ EXPECT [bedpad]
 CHECK len(eva) > 25
 # Two distinct grips during the descent: the capsule ladder, then the tank's.
 CHECK len(set(e["ladder"] for e in eva if e["mode"] == "ladder" and e["ladder"])) == 2
-# The transfer never drops the regime: every row from the EVA to the bottom
-# is ladder mode until the ground drop (~5.1 s on this fixture).
-CHECK all(e["mode"] == "ladder" for e in eva if 1.5 < e["t"] < 5.0)
+# The transfer never drops the regime. Anchored on the first row that is on the ground rather
+# than on a wall-clock second, because --sim-press counts wall milliseconds and a loaded box
+# lands the S press at another SIM second (#1483): there must be at least ten ladder rows
+# before she grounds (a 6 s S hold at 0.25 s rows, minus the settle and the drop) and at most
+# one row in that span that is not ladder mode -- the bottom-end release can print a single
+# space row on its way down.
+CHECK (lambda e: (lambda g: g >= 10 and sum(1 for x in e[2:g] if x["mode"] != "ladder") <= 1)(min(x for x in range(len(e)) if e[x]["mode"] == "ground")))(eva)
+# And the grip composition happens while she is still on the ladders, not after the drop:
+# the second grip appears above the first ground row.
+CHECK (lambda e: (lambda g: len(set(x["ladder"] for x in e[:g] if x["ladder"])) == 2)(min(x for x in range(len(e)) if e[x]["mode"] == "ground")))(eva)
 # Grounded at the end: the bottom-end ground drop fired and the suit walks.
 CHECK eva[-1]["mode"] == "ground"
 CHECK eva[-1]["ladder"] == 0

@@ -26,10 +26,12 @@
 # can never be parked by canRail() (1162-b), so v1 stays false in every save this build
 # writes.
 #
-# Re-recorded 2026-12-12 (tmp/fixture-1162): this save was quicksaved 2026-11-24 at the space
-# port's OLD site, and #1508 moved that site, so the recorded hull loaded ~250 m above the
-# ground now under it and fell -- the bed went red on a live guard. Same shape as
-# save_eva_ground in ef1f1c99, and the reason the alt CHECKs below subtract the deck.
+# Re-recorded 2026-12-12 (tmp/fixture-1162, #1508 moved the port) and again 2026-12-20
+# (tmp/fixture-1162b, the terrain run dropped the ground under the port ~170 m): a save records
+# absolute positions, so any site or generator move strands the recorded hull in mid-air and the
+# bed reddens on a LIVE guard -- both times the "kept in the world" line printed and the alt
+# CHECK went red. Same shape as save_eva_ground in ef1f1c99, and the reason the alt CHECKs below
+# subtract the deck instead of banding agl: the deck figure is the only one a re-survey moves.
 NAME load-a-save-that-parked-the-hull-under-a-hanging-suit
 CLAIM Loading a save that parks a hull its kerbal is gripping keeps that hull in the world and the grip alive (#1162).
 KIND invariant
@@ -42,9 +44,10 @@ FORBID frozen on rails
 FORBID RELEASED
 CHECK len(eva) >= 5
 # The grip survived the round trip: part 9 in the file re-mints to a live uid (1 here) and
-# the law runs again -- 12.21 m agl at the hatch, not on the pad under it. 8.62 is
+# the law runs again -- 5.34 m agl at the hatch, not on the pad under it. 1.75 is
 # main_space_port's authored height_m (res/data/ksp_launch_sites.json), so 3.59 m of hang is
-# the pinned fact and a deck re-survey does not read as a dead guard.
+# the pinned fact (the same 3.59 the 2026-12-12 recording read against its 8.62 m deck) and a
+# deck re-survey does not read as a dead guard.
 CHECK all(e["mode"] == "ladder" and e["ladder"] != 0 for e in eva)
-CHECK min(e["alt"] for e in eva) - 8.62 > 3.4
+CHECK min(e["alt"] for e in eva) - 1.75 > 3.4
 CHECK max(e["alt"] for e in eva) - min(e["alt"] for e in eva) < 0.25

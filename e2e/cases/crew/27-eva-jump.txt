@@ -5,6 +5,17 @@ ARGS --time-accel 1 --timeout 8 --eva-log --orbit-interval 0.1 --sim-press 1500,
 EXPECT Building ship 'kerbal' (1 parts)
 FORBID error:
 CHECK len(eva) > 20
-CHECK any(e["mode"] == "space" for e in eva if e["t"] > 1.5)
-CHECK all(e["mode"] == "ground" for e in eva if e["t"] > 4.0)
-CHECK max(e["alt"] for e in eva) > 5.5
+# The hop, not the deck under her. This used to read `max alt > 5.5`, which passed on
+# main_space_port's 8.62 m authored deck (she stood at 8.99 m) without leaving the ground --
+# #1655 brought the deck to 1.75 m and it went red while the jump worked fine.
+#
+# Anchored on the mode sequence, not on a wall-clock second: --sim-press counts wall
+# milliseconds, so the SPACE press lands at a different SIM second depending on how loaded the
+# box is (#1483). j = last airborne row, b = the airborne block's first row, and the standing
+# altitude is the row before it. Measured: 0.30 m (2.43 apex against 2.13 standing,
+# tmp/e2e/runs/20261220T095821Z) -- a ~2.4 m/s push-off against 9.82 m/s2 (v^2/2g = 0.29).
+# The 2026-12-19 world read 0.54 m at the old deck; #1661 is about that gap. A run where she
+# never leaves the ground has no airborne row and reddens here on the lookup, not quietly.
+CHECK (lambda e: (lambda j: (lambda b: 0.15 < max(e[x]["alt"] for x in range(b, j + 1)) - e[b - 1]["alt"] < 1.0)(1 + max(x for x in range(j) if e[x]["mode"] == "ground")))(max(x for x in range(len(e)) if e[x]["mode"] == "space")))(eva)
+# Lands back on it and stays there: every row after the last airborne one is ground.
+CHECK (lambda e: (lambda j: len(e) - j - 1 >= 5 and all(e[x]["mode"] == "ground" for x in range(j + 1, len(e))))(max(x for x in range(len(e)) if e[x]["mode"] == "space")))(eva)
