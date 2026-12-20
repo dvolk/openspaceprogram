@@ -6,20 +6,21 @@
 # and the SAMPLING (attlog/leglog gate on the scripted FRAME clock: 6 samples/s of sim at
 # warp 10 against warp 1's 60). With both held straight (--orbit-interval 0.0167) the |w|
 # series is ROW-IDENTICAL at warp 1, 2, 4, 5, 10 (max difference 0.000000 rad/s over 20 s,
-# at leg_damp shipped/8000/32000), and per-substep [grndlog] prints 13430 rows at warp 1
-# AND 10 with max comp 0.1470 m, max Fn 54929 N in both. Presses are written in warp-1
+# at leg_damp shipped/8000/32000), and per-substep [grndlog] prints 13249 rows at warp 1
+# AND 10 with max comp 0.1430 m, max Fn 55339 N in both. Presses are written in warp-1
 # TICKS at values every rung hits exactly -- in ms they fire on different ticks per rung
 # and the flight differs before the physics does. 1158-c's SPACE press is dead on this
 # hull; --hold-jobs is NOT needed for 20 s (1269-a's 200 s comparison is, 1262).
 #
-# RE-MEASURED 2026-12-12 after the pad moved (#1508, cfec9a83). The two rungs still agree row for
-# row -- |w| peaks at 0.6022 rad/s at t=2.02 at warp 1 AND 10, substep comp 0.1420 m and Fn
-# 56149 N in both -- so the claim this bed makes never moved; what moved is the number it pins
-# (0.5690 -> 0.6022) and the catch, which now slides ~8 m down the deck's 1.5 deg tilt (#1521).
-# The damping table below (0.527/0.569/0.490) was measured on the old pad; the shipped rung today
-# reads 0.6022, and the non-monotone-in-h finding is a claim about h, not about the deck.
+# RE-MEASURED 2026-12-20 after #1655 re-surveyed the sites. The rungs still agree row for row --
+# |w| peaks at 1.0188 rad/s at t=2.017 at warp 1 AND 10, substep comp 0.1430 m, Fn 55339 N -- so
+# the claim never moved; the pinned number did (0.5690 -> 0.6022 -> 1.0188). The catch follows the
+# deck's AUTHORED height: with main_space_port's height_m back at its pre-#1655 8.62 the same hop
+# peaks at 0.6918 rad/s with an airborne gap of 10.47 m, against 1.0188 / 3.60 at the shipped
+# 1.75 -- why, is #1677. (And the deck never had the 1.5 deg tilt an older version of this
+# paragraph blamed; c7a6b827 read that off the world frame.)
 NAME legged-hull-hops-the-same-at-10x
-CLAIM At --time-accel 10 a leg-part hull throttled off the pad and back rocks on the same clock as at warp 1: |w| peaks at 0.602 rad/s 2 s in, and per substep the struts take the catch at 0.142 m of a 0.150 m stroke without ever passing it.
+CLAIM At --time-accel 10 a leg-part hull throttled off the pad and back rocks on the same clock as at warp 1: |w| peaks at 1.019 rad/s 2 s in, and per substep the struts take the catch at 0.143 m of a 0.150 m stroke without ever passing it.
 KIND golden
 ARGS --time-accel 10 --sim-steps 120 --orbit-interval 0.0167
 ARGS --startship rl,res/ships/racer_legs.json,Kerbin,pad
@@ -38,22 +39,24 @@ CHECK len(grndlog) >= 10000
 # identically so at every rung -- not a warp effect, not the hull's: refining only Bullet's
 # substep (--max-sub-step) turns it monotone at h = 1 ms while h = 2 ms is not. The open
 # question is convergence in h, which is what 1266 is now about.
-# THE PIN: 0.6022 rad/s at t=2.02 is what warp 1 reads at the same instant (1266-b); at
+# THE PIN: 1.0188 rad/s at t=2.017 is what warp 1 reads at the same instant (1266-b); at
 # the old 166.7 ms tick the same window read 0.4010 no matter what leg_damp said.
-CHECK 0.60 < max(a["wnorm"] for a in att) < 0.61
+CHECK 1.01 < max(a["wnorm"] for a in att) < 1.02
 CHECK 2.0 <= max(att, key=lambda a: a["wnorm"])["t"] < 2.1
-# The hop happened: a leg face is 6.8 m off the deck mid-flight.
-CHECK max(r["gap"] for r in leglog if r["gap"] is not None) > 5.0
+# The hop happened -- and gap= is measured to the terrain the deck stands ON, not to the deck
+# top: authored height_m 8.62 (pre-#1655) reads 10.47 m here against 3.57 at the shipped 1.75.
+CHECK 3.4 < max(r["gap"] for r in leglog if r["gap"] is not None) < 3.8
 # THE HONEST ARREST PIN, per substep: 0.142 m of 0.150 m spent (95%), nothing past the
 # stroke, ~56 kN of deck push somewhere in the catch.
 CHECK 0.14 < max(r["comp"] for r in grndlog) < 0.150
 CHECK max(r["Fn"] for r in grndlog) > 50000.0
 # SAMPLED, NOT BOUNDED (1268): this rung's 6/s leg-log peaks 1 mm of stroke below the substep
-# stream (0.1410 against 0.1420), and since the pad moved it now sees all four legs over 0.12
+# stream (0.1420 against 0.1430), and since the pad moved it now sees all four legs over 0.12
 # (0.127..0.141) where it used to see two; the arrest pin stays on the substep stream, which is
 # the only one of the two that can promise anything about the stroke.
 CHECK len({r["uid"] for r in leglog if r["comp"] is not None and r["comp"] > 0.12}) == 4
 CHECK min(r["gap"] for r in leglog if r["comp"] is not None and r["comp"] > 0.12) > 0.0
 # The authored damper is still on the strut -- this pins the column and the authoring, not
-# the physics; a dead damper breaks the |w| pin instead (0.7322 at leg_damp 0).
+# the physics; a dead damper breaks the |w| pin instead (0.8573 at leg_damp 0, which is now
+# BELOW the shipped 1.0188 rather than above it -- the inversion #1677 is about).
 CHECK max(r["c"] for r in leglog) == 10000.0
