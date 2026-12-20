@@ -142,6 +142,10 @@ void surfmapCompute(Game &g) {
     g.surfmap.in_flight++;   // the window's "mapping ..." state
     // `g` is captured by REFERENCE only for the continuation; the worker body never
     // touches game state, and Game is non-copyable.
+    /* The picture the player just asked for: at priority 0 it waited ~8 s behind the boot's
+       Terrain pile, so the window sat on "Mapping the surface ..." (#1657). Named because the
+       post's argument list and body run some 570 lines. */
+    const double prio = kPrioInteractive;
     g.jobs.post("Surface map", [&g, tp, sea_r, sun_dir, w, h, baked, has_sun, ocean,
                                 type, level = g.surfmap.level, want_temp, tl,
                                 want_wind, wl, want_biome, bl,
@@ -714,5 +718,5 @@ void surfmapCompute(Game &g) {
             g.surfmap.rev++;
             if(g.surfmap.in_flight > 0) { g.surfmap.in_flight--; }
         };
-    });
+    }, prio);
 }

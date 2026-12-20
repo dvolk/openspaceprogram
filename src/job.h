@@ -17,6 +17,11 @@
 #include <utility>
 #include <vector>
 
+/* Priority band (#1657): Terrain posts px_width (m/px, terrain.cpp) so the camera's own patch
+   runs first, and that reaches ~1e6. An interactive request -- the surface map the player just
+   opened -- posts this and must not queue behind a boot's worth of streaming. */
+inline constexpr double kPrioInteractive = 1e9;
+
 class JobRunner {
 public:
     JobRunner() : worker_(&JobRunner::run, this) {}
