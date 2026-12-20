@@ -357,7 +357,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1666-b-splash-past-the-destroy-floor-retires-the-hull.txt` | invariant | A hull that comes down on the sea past the destroy floor is lost to the entry, and the sea never gets a wet row out of it. |
 | `flight/1666-c-the-lost-row-books-the-speed-the-sea-killed-the-hull-at.txt` | invariant | A hull the sea destroys closes its flight with one [lost] row naming the vessel, the speed it died at and the crew that came home, and the crew-return line agrees with the row's own count. |
 | `flight/1666-d-each-part-clips-its-own-waterline.txt` | invariant | The per-part water rows show each part clipped where that part stands, and the hull row's displaced volume is exactly their sum. |
-| `flight/1666-e-a-hull-parked-on-the-sea-stays-put.txt` | invariant | A hull that has settled on the sea holds its position: buoyancy opposes effective gravity, so there is no residual lateral acceleration to creep along. |
+| `flight/1666-e-a-hull-parked-on-the-sea-stays-put.txt` | invariant | A hull settled on a rotating body's sea holds its latitude: buoyancy opposes effective gravity, so no tangential component is left to slide it toward the equator. |
 
 ## crew (43)
 
