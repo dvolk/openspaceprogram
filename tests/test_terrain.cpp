@@ -1493,6 +1493,12 @@ int main() {
         const float w = (float)want;
         const float tol = 8.0f * std::numeric_limits<float>::epsilon()
                         * (w != 0.0f ? std::fabs(w) : 1.0f);
+        /* A bit-exact pin the reader cannot re-measure is a pin they will delete, so
+           say what the generator answers now and by how many ulp. */
+        if(std::fabs(got - w) > tol) {
+            printf("  %s: answers %.9g, pinned %.9g (%.1f ulp)\n", what, (double)got,
+                   want, std::fabs(got - w) / tol * 8.0);
+        }
         check(std::fabs(got - w) <= tol, what);
     };
     {
@@ -1518,10 +1524,12 @@ int main() {
         // mid-detail, at the mountain cut-off, and below it. The fades are the part a
         // rewrite gets wrong, because `fade` decides where each range STOPS as well as
         // how hard it pulls.
-        const std::array<double, 6> full = {{ -230.037506, 162.86084, 999.229919,
-                                              48.0605774, -179.608185, 163.604584 }};
-        const std::array<double, 6> f328 = {{ -257.493835, 269.515045, 863.75824,
-                                              32.6228561, -217.666092, 209.740829 }};
+        // Re-pinned 2026-12-20 off the terrain look run (bed06f35..b1930a8d, #1647): four of
+        // the six sample directions moved 14-25%, the two that read negative did not move at all.
+        const std::array<double, 6> full = {{ -230.037506, 134.949463, 825.697266,
+                                              39.7058792, -179.608185, 121.431404 }};
+        const std::array<double, 6> f328 = {{ -257.493835, 227.384399, 721.430054,
+                                              27.9478264, -217.666092, 167.959641 }};
         const std::array<double, 6> f150 = {{ -306.587555, 74.7819366, 149.22995,
                                               101.799744, -346.076019, 75.8430557 }};
         const std::array<double, 6> f040 = {{ -164.581085, 42.6886635, 34.7242851,
@@ -1537,11 +1545,12 @@ int main() {
                        "relief pin: octaves 9 band-limited at fade 0.4 (one octave)");
         }
         // Two more octave counts, so a change that only moves the overlap range
-        // (octaves <= 6 has no mountain range at all) cannot slip through.
+        // (octaves <= 6 has no mountain range at all) cannot slip through. o6 moved
+        // with the same terrain run as full/f328; o2 did not.
         Surface s6 = s; s6.octaves = 6;
         TerrainParams t6; t6.surface = s6; t6.radius = 600000.0f;
-        const std::array<double, 6> o6 = {{ -234.058319, 155.690079, 995.0672,
-                                            53.782692, -166.757629, 160.124466 }};
+        const std::array<double, 6> o6 = {{ -234.058319, 127.778694, 827.610352,
+                                            45.4279938, -166.757629, 118.897667 }};
         Surface s2 = s; s2.octaves = 2;
         TerrainParams t2; t2.surface = s2; t2.radius = 60000.0f;
         const std::array<double, 6> o2 = {{ -338.873322, 78.4160995, 240.586075,

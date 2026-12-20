@@ -487,9 +487,9 @@ static double azimuthFromEast(const glm::dvec3 &up, double heading_deg) {
                                      glm::dot(orient[0], east))
                           * 180.0 / std::numbers::pi, 180.0);
     if(az < 0.0) { az += 180.0; }
-    // A strip lying exactly east-west can land on 180 - 1e-15, which prints as
-    // "180 deg from east" and reads as a north-south heading.
-    if(az > 180.0 - 1e-9) { az = 0.0; }
+    // A strip lying east-west can land anywhere in the last hundredth of a degree
+    // of the fold, which prints as "180 deg from east" and reads as north-south.
+    if(az > 180.0 - 0.05) { az = 0.0; }
     return az;
 }
 
@@ -1414,6 +1414,10 @@ static long runAuthored(const System &sys, const std::string &logical,
         if(std::find(wb.flags.begin(), wb.flags.end(), "RUNWAY")
            == wb.flags.end()) {
             pads++;   // a pad is graded by the slab band, not this budget
+            printf("[survey] --authored %-18s %9.4f/%9.4f pad hdg %6.1f | slab band,"
+                   " not this budget; means %.0f deg from east\n",
+                   wb.id.c_str(), snapDeg4(wb.lat_deg), wrapLonDeg(snapDeg4(wb.lon_deg)),
+                   wb.heading_deg, azimuthFromEast(wb.dir(), wb.heading_deg));
             continue;
         }
         rows++;
@@ -1436,11 +1440,11 @@ static long runAuthored(const System &sys, const std::string &logical,
                                                                : "rejected");
         printf("[survey] --authored %-18s %9.4f/%9.4f %4.0fx%-4.0f hdg %6.1f | "
                "its heading: %-3s %6.2f m (%s) | any heading: %-3s %6.2f m, "
-               "%d of %d clear\n",
+               "%d of %d clear  %.0f deg means %.0f deg from east\n",
                wb.id.c_str(), snapDeg4(wb.lat_deg), wrapLonDeg(snapDeg4(wb.lon_deg)),
                ro.len, ro.wid, wb.heading_deg, a.ok ? "yes" : "no", a.site.uneven,
                gate.c_str(), b.ok ? "yes" : "no", b.site.uneven, b.bearingsOk,
-               b.bearings);
+               b.bearings, wb.heading_deg, azimuthFromEast(wb.dir(), wb.heading_deg));
     }
     printf("[survey] --authored %s: %ld of %ld strips grade at their own "
            "heading, %ld at some heading (%ld rows are pads, not strips)\n",
@@ -2579,8 +2583,10 @@ int main(int argc, char **argv) {
         // The fictional systems name a site fragment too (#226). EXACT counts: a
         // fragment that stops loading must fail, not pass smaller. The two hand-
         // authored playgrounds add an inline pad and stay OUT: counts move with tables.
+        // 15 -> 7 for #1655: the generator put eight of Kerbin's fifteen sites under
+        // the ocean shell, and the table now ships two runways and two pads there.
         if(logical == "res/systems/ksp_system.json") {
-            CHECK(sys.world_buildings.size() == 15);
+            CHECK(sys.world_buildings.size() == 7);
         }
         if(logical == "res/systems/old_system.json") {
             CHECK(sys.world_buildings.size() == 1);
@@ -2591,35 +2597,19 @@ int main(int argc, char **argv) {
         // Of those, the ones res/data/earth_airfields.json put on Earth, counted
         // for the fragment-load pin below.
         int earthStrips = 0;
-        /* Pad decks the prose quotes (#983), and the accounting that makes the pin
-           hard to lose. They are GENERATED -- terrain height at the pad's own dir
-           plus its authored height_m -- so nothing else watches them, and "moho_pad
-           stands 911 m" sat in comments while this build put its deck at 126 m. A
-           noise or coordinate change now fails HERE with the new value printed just
-           above it. The seen[] half is the point of writing it this way: matching
-           ids alone leaves a renamed or deleted pad pinning NOTHING, and the test
-           still says OK (proven: renaming moho_pad to moho_site in a scratch copy
-           of the data left this test green). polar_pad is in here at 50.1 m -- the
-           dry deck #1007 moved it to from under Kerbin's sea, and the deck #1133
-           brought the pad back onto. #1063 deleted the pad and took this pin with
-           it, which is the right behaviour for an id no system has and the wrong
-           one for a pad that comes back: the number has to be re-measured, not
-           remembered, so a terrain change under it during those two weeks would
-           fail here rather than quietly inherit a stale figure. */
+        /* Pad decks the prose quotes (#983): GENERATED -- terrain height at the pad's
+           dir plus authored height_m -- so nothing else watches them, and seen[] below
+           refuses an id that vanished. Re-measure off [padalt], never remember them. */
         struct PadWant { const char *id; double asl; double len; };
         static const PadWant kWant[] = {
-            {"main_space_port", 180.0, 0.0},
+            {"main_space_port", 19.9, 0.0},
             // The runway's span is authored, not implied by its mesh: hsi::measure()
             // puts the threshold an approach measures from at length_m/2 along the
             // axis, and the mesh pin above ties that to the deck runway.obj draws
             // (#1246, #1496).
-            {"ksc_runway", 162.9, 2000.0},
-            {"polar_pad", 50.1, 0.0},
-            /* #1275's mountain pad is Kerbin's highest deck and the site table's
-               note quotes its altitude, so that is the figure this holds. */
-            {"mountain_pad", 4145.8, 0.0},
-            {"moho_pad", 125.9, 0.0},
-            {"duna_pad", 65.0, 0.0},
+            {"ksc_runway", 14.7, 2000.0},
+            {"polar_pad", 933.5, 0.0},
+            {"moho_pad", 449.8, 0.0},
         };
         const bool pinHere = logical == "res/systems/ksp_system.json";
         bool seen[sizeof(kWant) / sizeof(kWant[0])] = {};
@@ -2634,15 +2624,10 @@ int main(int argc, char **argv) {
            1e-9 a lattice change shows up as, so a re-graded site still goes red. */
         struct StripWant { const char *id; double ground; };
         static const StripWant kStripWant[] = {
-            // Re-pinned after #1567: terrainHeight() answers double now, so the strip
-            // survey no longer samples a height quantized at ULP(radius) (0.031 m on
-            // Kerbin). Only the runway moved past the 0.05 m band, by 0.06 m.
-            {"ksc_runway", 1.88},
-            {"north_airstrip", 1.92},
-            {"south_airstrip", 1.81},
-            {"equator_airstrip", 0.87},
-            {"highland_airstrip", 1.56},
-            {"antipodal_airstrip", 3.78},
+            // Re-pinned for #1655: both shipped strips moved onto ground the new
+            // generator leaves dry, so the old figures quoted a world that sank.
+            {"ksc_runway", 2.97},
+            {"antipodal_airstrip", 2.38},
         };
         bool seenStrip[sizeof(kStripWant) / sizeof(kStripWant[0])] = {};
         for(const WorldBuilding &w : sys.world_buildings) {
@@ -2699,20 +2684,11 @@ int main(int argc, char **argv) {
                     g_failures++;
                 }
             }
-            /* Every shipped surface site is expressed at the 4 dp a survey row
-               carries, with two named exceptions. Be clear about what that IS: a
-               precision rule, not membership in some grid. A coordinate at 4 dp is
-               not proof the point lies on the lattice a given --near sweep sampled
-               (#1314 is about that lattice being the answer's shape); it is proof
-               the author pasted what a tool printed instead of typing a spot by
-               hand. 1e-4 deg is 67 m on Kerbin, so the gap between 4 dp and 6 dp is
-               a different patch of ground -- the drift #1277 was about. This used to
-               live inside the RUNWAY branch, which quietly exempted the #1275 pads
-               even though the same tool sited them; it now covers every surface row
-               on any body. The exemptions are hand-authored predecessors that
-               predate the survey tool and are pinned by their own degree CHECKs. */
+            /* Every shipped surface site carries the 4 dp a survey row prints: a
+               precision rule, not membership in a grid (#1314, #1277 -- 1e-4 deg is
+               67 m on Kerbin). Exemptions are hand-authored predecessors (#1277). */
             static const char *kHandAuthored[] = {
-                "moho_pad", "duna_pad",
+                "",   // empty since #1655 surveyed moho_pad; "" matches no row
             };
             if(!w.orbital && !w.air
                && std::find(std::begin(kHandAuthored), std::end(kHandAuthored),
@@ -3010,7 +2986,8 @@ int main(int argc, char **argv) {
                 SurveyOpts t;
                 t.body = "Kerbin";
                 t.near = true;
-                t.alat = 0.34377; t.alon = 270.2865;   // KSC
+                t.alat = 2.5; t.alon = 85.1;   // Kerbin's flattest ground; the old
+                                               // KSC box is ocean since #1655
                 t.arad_km = 60.0; t.azstep = 30.0;
                 const SurveyGrid tg = surveyGrid(true, t.alat, t.alon,
                                                  t.arad_km, kb->radius);
@@ -3202,7 +3179,7 @@ int main(int argc, char **argv) {
                    on Eerbon's own noise put its deck 166 m under that world's
                    sea, so it moved to the nearest dry flat ground (#1007). */
                 if(logical == "res/systems/ksp_system.json") {
-                    CHECK(dflt->lat_deg == -1.0122 && dflt->lon_deg == 268.8318);
+                    CHECK(dflt->lat_deg == -12.85 && dflt->lon_deg == 89.65);
                 } else {
                     CHECK(dflt->lat_deg == -1.9135 && dflt->lon_deg == 267.8);
                 }

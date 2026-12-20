@@ -1,13 +1,10 @@
 {
   "notes": [
-    "Format: a world_buildings fragment (src/buildings.cpp) -- res/systems/ksp_system.json names it under \"world_buildings_files\" and the loader merges the entries into its own \"world_buildings\". Hand-authored: utils/gen_systems.py emits only the reference, never this table, and tests/test_buildings.cpp pins what reaches the game. lat_deg/lon_deg are DEGREES, lon east-positive, in the BODY's own equirect frame (equirect.h), so the same numbers on two bodies are the same place on each.",
-    "Default site: each body's default is the first VAB_LAUNCH_PAD for that body (find_launch_site filters by body), and merged fragments come before a system's inline world_buildings -- so this table picks Kerbin's, Moho's and Duna's defaults. polar_pad sits AFTER the two surface pads so it cannot win that race; the eight #1275 rows likewise come AFTER main_space_port, so Kerbin's default stays the space port. No shipped system authors pads inline, so the merge-order rule itself stays pinned by the synthetic inline row in tests/test_buildings.cpp.",
-    "main_space_port: re-sited beside ksc_runway for #1508 (survey --near -0.9167,268.8318,2 --size 56,26 --grade 2, candidate pad_1) so the hub view (#1509) frames both decks; the 19.8 km the runway's #1496 re-siting opened was too far. 0.4 km proved too close, and the first 1 km retreat landed on the runway's WEST end because the deck runs east-west; it now stands due SOUTH of the runway centre at -1.0122/268.8318, 1.0 km out on the perpendicular, unsurveyed at a user's eye. height_m rose 8 m (0.62 -> 8.62) because the deck sat sunk into the ground; check_pad_grounding's 10 m slab band passes and the ASL pin (180.0 m) and the degrees pin in tests/test_buildings.cpp were re-measured after the moves.",
-    "moho_pad and duna_pad sit at the ORIGINAL Kerbin pad coordinates (0.286473/270.286477): placeholders so off-world launches are reachable, not placed against any survey. They are the only two rows exempt from the 4 dp degrees tests/test_buildings.cpp asks of every surface row -- the hand-authored predecessors that predate the survey tool.",
-    "ksc_runway: re-sited for #1496 -- the mesh became a 2000 x 60 m deck on a 6 m slab banked out at 30 deg (utils/art/gen_runway.py; the banks reach 10.4 m past the deck and bury the relief a wheel would otherwise meet as a kerb, #1261), and the old 900 x 30 spot steps 7.46 m of ground over that footprint, past the 4 m budget the banks can bury. The shipped spot (-0.9167/268.8318) is a survey line (--survey Kerbin --near 0.286473,270.286477,45 --az-step 5 --grade 2) chosen for its EAST-WEST axis: heading_deg 90 reads 0 deg from east there because faceAlong's axis pick flips with longitude -- the authored number is NOT a bearing (azimuthFromEast() in tests/test_buildings.cpp prints what it means). Head-on into Kerbin's zonal wind keeps the stick-free skiff rollable; the old spot's 5 deg offset put ~1 m/s of crosswind across the deck (the #1136/#1290 aero family). It grades 1.94 m of ground, deck 0.88..3.67 m above it; kStripWant and kWant pin those. \"length_m\": 2000 authors the deck span -- runway.obj is x +-1000 -- and a mesh pin refuses a row whose length_m disagrees with the OBJ (#1275). height_m stands at the deck's CENTRE, so an approach measures to a threshold at length_m/2 (#1246). It carries VAB_LAUNCH_PAD plus RUNWAY, which selects the horizontal spawn pose.",
-    "polar_pad: came back with #1133 after #1063 deleted its row (the pad-polar scenario bed that used to park a hull there had gone in e70d467c). It stands at 88.8/171.4, NOT lat 90: #1007 found the ground at the pole 328 m UNDER Kerbin's sea, and this spot 12.6 km off the pole (1.2 deg on the 600 km radius) is the nearest dry flat ground -- deck 50.1 m, pinned in tests/test_buildings.cpp. The offset is also the pad's job: a hull parked here reads 3.66 m/s of ground speed in [orbinfo] vel= against 175.0 m/s at main_space_port, so it starts almost at rest in the inertial frame instead of inheriting 175 m/s of eastward motion. No POLAR_PAD flag: find_launch_site read it until e70d467c removed that preferPolar path.",
-    "The eight #1275 rows (five airstrips, three pads) KEEP the survey's locations; #1496 re-graded them under the banked rule (deck+bank footprint, 4 m ground budget once the 0.85 m flat-deck floor is charged, 6 m slab band) rather than re-siting. Shipped check per strip, distances from the ORIGINAL (pre-#1508) pad spot: north 1.92 m of ground (327 km), south 1.81 (320 km), equator 0.87 (419 km), highland 1.56 (1070 km), antipodal 3.78 (1563 km); kStripWant refuses when any moves by more than 0.05 m (#983's rule), and the survey-vs-check pin refuses when the two scorers see different ground. antipodal_airstrip sits on the ORIGINAL pad's antipodal MERIDIAN (lon 90.2865; the pre-#1508 pad's antipode was -0.2865/90.2865), 31 deg off the exact point -- #1508 moved the pad, not this row; its height_m is trimmed 0.8 m below the survey's conservative (gmax-g0)+0.5 to restore the bank's burial margin (deck 0.54..5.18 m above ground).",
-    "mountain_pad is Kerbin's highest deck, 4145.8 m ASL and pinned as one; 6.5 km from lat -40 lon 179. space_port.obj is x +-13, y -41..15, turned 90 deg about up from the 56x26 footprint the sweep screened and off-centre in y by -13 m, so the deck the game draws measures 0.50..0.81 m above ground -- the 0.81 from lifting height_m until check_pad_grounding's 10 m slab band complains (the mutation written up in e2e flight/1275-b). At 4.1 km it starts over a quarter of the way up the 15 km atmosphere this body authors. north_pad stands 434 m due EAST of north_airstrip, one complex; tests/test_buildings.cpp measures the pair as two oriented boxes (their deck+bank boxes clear by 292.5 m -- the old 200 m centre floor is the wrong shape for a 2000 m strip), and any shipped pair closer than a kilometre prints its clearance as a [deckpair] line. Pads are screened with a 56x26 box, NOT space_port.obj's (the survey CLI refuses footprints under 3x its 10 m lattice), so a pad row's height_m carries the sweep's flatness figure while check_pad_grounding's slab band has the last word."
+    "Fixture copy of res/data/ksp_launch_sites.json: a test that needs new content adds it HERE. It keeps all fifteen ids even though the shipped table now carries seven (#1655 cut Kerbin to two runways and two pads and deleted the Duna pad), because two dozen beds name the others by id -- 1133-b marks every one of them, 1319-a argues about the northern pair, 1225-a/b park hulls on two strips to pin the SIGN of Beta. Dropping a row would not simplify those beds, it would delete them.",
+    "The seven ids the shipped table carries -- main_space_port, ksc_runway, polar_pad, antipodal_airstrip, moho_pad, kerbin_station, kerbin_dock -- hold the SHIPPED coordinates verbatim, so a bed that leans on one leans on what a player gets. The eight fixture-only rows (north_airstrip, south_airstrip, equator_airstrip, highland_airstrip, mountain_pad, north_pad, far_pad, duna_pad) exist to give those beds ground to stand on: every one moved in #1655 off a spot the generator had put under its own sea. Recipe: `--survey <body> --authored` to see what shipped still stands, `--near <old lat,old lon,km> --grid 0.1` for candidates, `--at lat,lon,heading` to fix a footprint and read the answer. docs/survey.md walks it.",
+    "heading_deg is a spin about local up from faceAlong's discrete axis pick, NOT a compass bearing: the same number points a different way at every longitude (src/vehicle.cpp's faceAlong basis). azimuthFromEast() in tests/test_buildings.cpp prints what a heading means as an angle from east, and --survey <body> --authored now prints it for every row, standing or submerged. For the two #1225 beds that IS the rig: a parked hull reads Beta = the deck's signed tilt and hdg = 270 - Beta, so north_airstrip (142 deg from east, Beta ~ -38) and equator_airstrip (20 deg from east, Beta ~ +20) answer the same sentence with opposite signs. Move either row and re-measure hdg and Beta -- a Beta bed that cannot flip is the one that dies quietly.",
+    "The northern pair keeps its shape on purpose: north_airstrip at 14.0/261.7 and north_pad at 14.0/261.7476 share a latitude and sit 0.0476 deg apart -- 486 m, inside each other's glyphs at the whole-planet view, which is the situation #1319 exists to draw. The KSC pair (main_space_port 1.5 km south-east of ksc_runway's centre) is the pair no rule should separate, and both of its names stay hidden.",
+    "Pads are screened with a 56x26 box, NOT space_port.obj's (the survey CLI refuses footprints under 3x its 10 m lattice), and space_port.obj is x +-13, y -41..15 turned 90 deg about up and off-centre in y by -13 m -- so the deck the game draws is not the box the sweep graded. check_pad_grounding's 10 m slab band has the last word: a deck more than 6 m above the lowest ground on its footprint floats a corner, and moho_pad needed 6 cm of height added over the survey's figure before it stopped spawning a hull inside the terrain."
   ],
   "world_buildings": [
     {
@@ -15,10 +12,10 @@
       "type": "space_port",
       "display_name": "Main space port",
       "body": "Kerbin",
-      "lat_deg": -1.0122,
-      "lon_deg": 268.8318,
-      "height_m": 8.62,
-      "heading_deg": 140.0,
+      "lat_deg": -12.85,
+      "lon_deg": 89.65,
+      "height_m": 1.75,
+      "heading_deg": 50.0,
       "flags": [
         "VAB_LAUNCH_PAD"
       ]
@@ -28,10 +25,10 @@
       "type": "runway",
       "display_name": "KSC runway",
       "body": "Kerbin",
-      "lat_deg": -0.9167,
-      "lon_deg": 268.8318,
-      "height_m": 2.38,
-      "heading_deg": 90.0,
+      "lat_deg": -12.7,
+      "lon_deg": 89.5,
+      "height_m": 2.82,
+      "heading_deg": 0.0,
       "length_m": 2000.0,
       "flags": [
         "VAB_LAUNCH_PAD",
@@ -56,10 +53,10 @@
       "type": "runway",
       "display_name": "Northern airstrip",
       "body": "Kerbin",
-      "lat_deg": 29.3737,
-      "lon_deg": 258.2915,
-      "height_m": 1.81,
-      "heading_deg": 120.0,
+      "lat_deg": 14.0,
+      "lon_deg": 261.7,
+      "height_m": 1.32,
+      "heading_deg": 140.0,
       "length_m": 2000.0,
       "flags": [
         "VAB_LAUNCH_PAD",
@@ -71,10 +68,10 @@
       "type": "runway",
       "display_name": "Southern airstrip",
       "body": "Kerbin",
-      "lat_deg": -30.2139,
-      "lon_deg": 271.6729,
-      "height_m": 0.69,
-      "heading_deg": 140.0,
+      "lat_deg": -31.7,
+      "lon_deg": 282.3,
+      "height_m": 3.16,
+      "heading_deg": 120.0,
       "length_m": 2000.0,
       "flags": [
         "VAB_LAUNCH_PAD",
@@ -86,10 +83,10 @@
       "type": "runway",
       "display_name": "Equator airstrip",
       "body": "Kerbin",
-      "lat_deg": -1.0,
-      "lon_deg": 230.2865,
-      "height_m": 0.75,
-      "heading_deg": 165.0,
+      "lat_deg": 7.2,
+      "lon_deg": 249.8,
+      "height_m": 1.86,
+      "heading_deg": 110.0,
       "length_m": 2000.0,
       "flags": [
         "VAB_LAUNCH_PAD",
@@ -101,10 +98,10 @@
       "type": "runway",
       "display_name": "Highland airstrip",
       "body": "Kerbin",
-      "lat_deg": -41.0,
-      "lon_deg": 164.2865,
-      "height_m": 1.06,
-      "heading_deg": 105.0,
+      "lat_deg": -34.2,
+      "lon_deg": 154.7,
+      "height_m": 2.43,
+      "heading_deg": 110.0,
       "length_m": 2000.0,
       "flags": [
         "VAB_LAUNCH_PAD",
@@ -116,10 +113,10 @@
       "type": "runway",
       "display_name": "Antipodal airstrip",
       "body": "Kerbin",
-      "lat_deg": -31.0,
-      "lon_deg": 90.2865,
-      "height_m": 1.95,
-      "heading_deg": 15.0,
+      "lat_deg": 20.8,
+      "lon_deg": 275.2,
+      "height_m": 2.99,
+      "heading_deg": 10.0,
       "length_m": 2000.0,
       "flags": [
         "VAB_LAUNCH_PAD",
@@ -132,9 +129,9 @@
       "display_name": "Mountain pad",
       "body": "Kerbin",
       "lat_deg": -40.0,
-      "lon_deg": 178.1947,
-      "height_m": 0.62,
-      "heading_deg": 60.0,
+      "lon_deg": 72.0,
+      "height_m": 1.71,
+      "heading_deg": 120.0,
       "flags": [
         "VAB_LAUNCH_PAD"
       ]
@@ -144,9 +141,9 @@
       "type": "space_port",
       "display_name": "Northern pad",
       "body": "Kerbin",
-      "lat_deg": 29.3737,
-      "lon_deg": 258.3391,
-      "height_m": 0.5,
+      "lat_deg": 14.0,
+      "lon_deg": 261.7476,
+      "height_m": 0.84,
       "heading_deg": 90.0,
       "flags": [
         "VAB_LAUNCH_PAD"
@@ -157,10 +154,10 @@
       "type": "space_port",
       "display_name": "Far-side pad",
       "body": "Kerbin",
-      "lat_deg": -9.8931,
-      "lon_deg": 89.3175,
-      "height_m": 0.62,
-      "heading_deg": 0.0,
+      "lat_deg": 20.65,
+      "lon_deg": 274.9,
+      "height_m": 0.81,
+      "heading_deg": 140.0,
       "flags": [
         "VAB_LAUNCH_PAD"
       ]
@@ -211,10 +208,10 @@
       "type": "space_port",
       "display_name": "Moho pad",
       "body": "Moho",
-      "lat_deg": 0.286473,
-      "lon_deg": 270.286477,
-      "height_m": 5.0,
-      "heading_deg": 0.0,
+      "lat_deg": -15.0,
+      "lon_deg": 60.0,
+      "height_m": 1.9,
+      "heading_deg": 140.0,
       "flags": [
         "VAB_LAUNCH_PAD"
       ]
@@ -224,10 +221,10 @@
       "type": "space_port",
       "display_name": "Duna pad",
       "body": "Duna",
-      "lat_deg": 0.286473,
-      "lon_deg": 270.286477,
-      "height_m": 5.0,
-      "heading_deg": 0.0,
+      "lat_deg": 54.0,
+      "lon_deg": 90.0,
+      "height_m": 0.87,
+      "heading_deg": 15.0,
       "flags": [
         "VAB_LAUNCH_PAD"
       ]
