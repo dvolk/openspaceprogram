@@ -17,12 +17,18 @@ EXPECT Grab: 'Ash'
 EXPECT [evalog]
 EXPECT [bedpad]
 CHECK len(eva) > 30
-# Bug 1: after the re-grab the suit is at the ladder BOTTOM -- it stays on the deck for a
-# full second (the stale-target teleport flew it up ~2 m). Measured 0.31 m above this run's
-# [bedpad] deck through that window (#1518); the old absolute was deck+2 (10.5 on 8.62 m).
-CHECK (lambda d: all(e["mode"] == "ladder" and 0.0 < e["alt"] - d < 1.5 for e in eva if 6.3 < e["t"] < 7.4))(bedpad[0]["deck"])
-# Bug 2: the climb transfers tank -> capsule (two distinct grips while climbing).
-CHECK len(set(e["ladder"] for e in eva if e["mode"] == "ladder" and e["t"] > 7.5)) == 2
+# Bug 1: after the re-grab the suit is at the ladder BOTTOM -- it stays near the deck for the
+# first full second of the grip (the stale-target teleport flew it up ~2 m). Anchored on the
+# grab itself (the first ladder row whose predecessor is not ladder), not on a wall-clock
+# second: --sim-press counts milliseconds and this boot puts the sim ~1 s behind them, so a
+# `t` window here is a bet on the machine (#1483). Measured 0.36 m above this run's [bedpad]
+# deck across those four rows (#1518); the old absolute was deck+2 (10.5 on the 8.62 m deck).
+CHECK (lambda e: (lambda d: (lambda g: all(x["mode"] == "ladder" and 0.0 < x["alt"] - d < 1.5 for x in e[g:g + 4]))(min(x for x in range(1, len(e)) if e[x]["mode"] == "ladder" and e[x - 1]["mode"] != "ladder")))(bedpad[0]["deck"]))(eva)
+# Bug 2: the climb transfers tank -> capsule. Pinned as the SHAPE of the grip sequence rather
+# than a window on it: off the hatch ladder, onto the tank ladder from the pad, back onto the
+# hatch ladder -- three segments, first and last the same grip. uid-agnostic like the rest of
+# the family, and it says "carries the suit back to the hatch" instead of "two uids appeared".
+CHECK (lambda u: (lambda s: len(s) == 3 and s[0] == s[2])([u[i] for i in range(len(u)) if i == 0 or u[i] != u[i - 1]]))([e["ladder"] for e in eva if e["mode"] == "ladder" and e["ladder"]])
 # Back at the hatch: the climb ends hanging at the top of the capsule slope, 3.63 m above
 # the deck where the hang sits (1073-f's band); the old deck+0 absolute (8.5) was loose.
 CHECK eva[-1]["mode"] == "ladder"
