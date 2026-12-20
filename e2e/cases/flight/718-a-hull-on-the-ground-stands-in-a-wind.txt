@@ -24,19 +24,22 @@ FORBID place_vehicle
 # Earth is the only windy body with a launch site; if that ever stops being true the spawn says
 # so out loud and this FORBID fires, rather than the case quietly pinning a different world.
 # tas= is |airRelativeVel| -- the speed the aero law bills -- the authored ramp read at the
-# row's own alt_asl: 5 + (115.761/11000) x 35 = 5.37 m/s, not zero and not the hull's own speed.
+# row's own alt_asl: 5 + (121.53/11000) x 35 = 5.387 m/s, not zero and not the hull's own speed.
 # The pad used to sit at 140.504 m ASL. 58c8c710 (#1601/#1602: one datum ceiling that both
 # near-field bands spend, plus Earth's 15 m relief_site_floor) took it to 115.761 m with alt_agl
-# unchanged to 5 mm -- the same flat pad, 24.7 m nearer the water. Deriving the pin from the row
-# instead of remembering an ASL keeps this an aero bed: it cannot go red on a height move.
+# unchanged to 5 mm; 48c9d64c's chord-sag lift added ~5.8 m more, again with alt_agl fixed.
+# Deriving the pin from the row instead of remembering an ASL keeps this an aero bed: it cannot
+# go red on a height move.
 # wind_east= is the table's answer for the same place, so the two agree by construction (tas a
 # hair under because the hull creeps downwind).
 CHECK all(s["tas"] is not None and 5.3 < s["tas"] < 5.6 for s in surf if s["t"] > 6.0)
 CHECK all(abs(s["wind_east"] - (5.0 + (s["alt_asl"] / 11000.0) * 35.0)) < 0.01 and s["wind_north"] == 0.0 for s in surf if s["t"] > 6.0)
 # The pin above asks the wind law and deliberately does not care how high the pad is; this is the
 # witness that the #1601/#1602 datum move (140.5 -> 115.8 m ASL) has not walked away, loose on
-# purpose because Earth's near-field mesh quantum is metres.
-CHECK all(110 < s["alt_asl"] < 121 for s in surf if s["t"] > 8.0)
+# purpose because Earth's near-field mesh quantum is metres. It is 127 now because 48c9d64c lifted
+# mesh-sea land by its LOD chord sag and this pad -- 121 m up, near the water -- went with it:
+# measured 121.53 m ASL with alt_agl unchanged to a millimetre, i.e. the ground under it rose ~5.8 m.
+CHECK all(110 < s["alt_asl"] < 127 for s in surf if s["t"] > 8.0)
 # Measured 0.0025 m/s at t=11.9 s against 8e-9 with the wind rows dropped (tmp/earth_nowind.json,
 # not shipped). 0.01 is far above the residual and far below anything that reads as creep; the
 # header's 32 s run holds hs under 0.004, so this is a behaviour pin, not a patience test.
