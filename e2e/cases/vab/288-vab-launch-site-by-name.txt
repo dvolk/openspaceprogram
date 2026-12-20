@@ -56,11 +56,13 @@ ARGS --ui-click 6300,"VAB TopBar/Load"
 EXPECT [vab] launched 'racer' (4 parts)
 EXPECT [scene] vab -> flight (enterFlight)
 CHECK len(surf) >= 3
-CHECK all(abs(s["lat"] - -0.9167) < 0.01 for s in surf)
+CHECK all(abs(s["lat"] - -12.700135) < 0.01 for s in surf)
 # The runway branch stands a hull 800 m along the deck, not at its authored middle
-# (lon 268.8318), so 268.9082 is where the deck puts it -- flight/1318-a pins the
-# same figure off the same spawn. lat is what separates it from the default pad.
-CHECK all(abs(s["lon"] - 268.9082) < 0.01 for s in surf)
+# (ksc_runway is -12.7/89.5 since #1655), so 89.578308 is where the deck puts it --
+# 0.0783 deg at Kerbin's 10.472 km/deg. flight/1318-a pins the same figure off the same
+# spawn. lat is what separates it from the default pad: main_space_port moved to -12.85,
+# 1.6 km away, and this band is 105 m wide.
+CHECK all(abs(s["lon"] - 89.578308) < 0.01 for s in surf)
 CHECK all(s["sit"] == "landed" for s in surf)
 FORBID FAILED
 FORBID error:

@@ -2,9 +2,9 @@
 # its strut travel standing up, so a couple of degrees of lean hung a corner in the air; #1254
 # restored wheel_travel to 0.4 and the parked half closed (1158-b pins half the stroke as
 # droop). This pins the rolling half: brakes released (O at 0.5 s), throttle held (T) 4 s,
-# nothing else. At the #1496 KSC runway (east-west, into the zonal wind) the skiff rolls
-# straight -- cross-track stays under 0.01 m -- and all three tyres keep load (comp
-# 0.021..0.101 of 0.400, worst face +0.299 m up) while hs reaches 21.2.
+# nothing else. At the #1655 KSC runway (east-west, into the zonal wind) the skiff rolls
+# straight -- cross-track stays under 0.06 m -- and all three tyres keep load (comp
+# 0.021..0.102 of 0.400, worst face +0.298 m up) while hs reaches 21.5.
 # THE WINDOW EXPIRES AT ROTATION, NOT AT A KERB: the old 12.5 s window ended where the hull
 # drifted to the bare slab's +-15 m edge (#1261). The banked deck (#1496) removed that kerb
 # (1496-a pins the ramp), but the stick-free airframe still pitches up ~3.6 deg and rotates
@@ -32,10 +32,13 @@ CHECK len([s for s in surf if 2.0 <= s["t"] <= 3.5]) >= 25
 CHECK mass[0]["ship"] == "skiffgear" and abs(mass[0]["mass"] - 658.11) < 1.0
 # It is really rolling -- without this the window could be vacuously straight.
 CHECK max(s["hs"] for s in surf if 2.0 <= s["t"] <= 3.5) > 15.0
-# THE PREMISE: the window is on the deck. Cross-track is the north offset from the site
-# (deck long axis east-west, heading_deg 90 reads 0 deg from east), 10471.98 m/deg; the
-# stick-free roll into the wind stays on the centreline (measured 0.0005 m).
-CHECK all(abs(10471.98*(s["lat"] + 0.9167)) < 2.0 for s in surf if 2.0 <= s["t"] <= 3.5)
+# THE PREMISE: the window is on the deck. Cross-track is the north offset from the spawn line
+# (ksc_runway's heading_deg 0 reads due east since #1655, so the deck's long axis is east-west
+# and latitude is the cross axis), 10471.98 m/deg at Kerbin's 600 km radius; the stick-free roll
+# stays on the centreline at 0.011..0.052 m (measured 2026-12-20 off the moved strip). The datum
+# is the SPAWN's latitude, not the authored -12.7: #1533 stands the hull 800 m along the deck,
+# and that leaves the site 1.4 m off its own authored point, which would eat 70% of this band.
+CHECK all(abs(10471.98*(s["lat"] + 12.700135)) < 2.0 for s in surf if 2.0 <= s["t"] <= 3.5)
 # THE INVARIANT: comp 0 means the tyre stopped pulling and the hull is balanced on two wheels --
 # how #1259 describes the run away. Worst measured mid-strip row is 0.021 (a main).
 CHECK all(r["comp"] > 0.0 for r in leglog if 2.0 <= r["t"] <= 3.5)
