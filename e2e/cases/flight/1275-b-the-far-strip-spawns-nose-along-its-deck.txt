@@ -1,46 +1,46 @@
-# The five Kerbin airstrips #1275 added stand 320..1563 km from the space port;
-# antipodal_airstrip is the far end (lon 90.2865, opposite main_space_port's 270.2865, 1563 km
-# out on a 600 km radius). A site that far is only worth shipping if a hull can stand on it:
-# spawn there and read the ground back. ksc_runway cannot pin the pose at a DIFFERENT site --
-# RUNWAY is what makes a spawn horizontal (vehicle.cpp stands a hull nose-along-deck, wings
-# level), and a new strip that loads but never reaches that path would leave every existing
-# case green. The probe is skiff_gear (2 wheels + 2 legs): a strip can only lay a hull onto
-# wheels, and since 1318 a wheelless def stands vertical here and says nothing about the
-# strip under it. Mutations, both measured: heading_deg 15 -> 95 reddens the hdg CHECK
-# (test_buildings too: deck steps 2.88 m, pad 1.22 m below ground); 15 -> 195 is the edit
-# ONLY this door can see -- the footprint is symmetric (runway.obj x +-450), grading
-# bit-identical, test_buildings green, hdg= 74.83 and the hdg CHECK goes red alone. A strip
-# can point its threshold at the sky and still be perfectly flat.
+# The five Kerbin airstrips #1275 added stand 652..1785 km from the space port since the
+# #1655 re-survey; antipodal_airstrip is the far end (20.8/275.2, 1784.9 km out on a 600 km
+# radius, nearly antipodal to main_space_port's -12.85/89.65). A site that far is only worth
+# shipping if a hull can stand on it: spawn there and read the ground back. ksc_runway cannot
+# pin the pose at a DIFFERENT site -- RUNWAY is what makes a spawn horizontal (vehicle.cpp
+# stands a hull nose-along-deck, wings level), and a new strip that loads but never reaches
+# that path would leave every existing case green. The probe is skiff_gear (2 wheels + 2
+# legs): a strip can only lay a hull onto wheels, and since 1318 a wheelless def stands
+# vertical here and says nothing about the strip under it. Mutations, both measured on the
+# moved row: heading_deg 10 -> 90 reddens hdg (81.83 -> 1.87) and the ride CHECK (1.27 ->
+# 4.06 m) because a quarter turn swaps the strip's long axis across the slope. 10 -> 190 is
+# the edit the survey cannot see -- the footprint is symmetric (runway.obj x +-450) so its
+# grading is bit-identical, while here hdg 81.83 -> 261.88 and the ride over the deck plane
+# moves 1.27 -> 1.08 m because the strip now meets the slope from the other side. A strip can
+# point its threshold at the sky and still be perfectly flat.
 NAME far-strip-spawns-nose-along-its-deck
-CLAIM A hull on wheels spawned on Kerbin's antipodal airstrip stands wings-level on a deck 1563 km from home, nose along the strip.
+CLAIM A hull on wheels spawned on Kerbin's antipodal airstrip stands wings-level on a deck 1785 km from home, nose along the strip.
 KIND invariant
 ARGS --timeout 5 --info-log --orbit-interval 1
 ARGS --startship skg,res/ships/skiff_gear.json,Kerbin,pad,site=antipodal_airstrip
 EXPECT [surfinfo]
 CHECK len(surf) >= 3
-CHECK all(abs(s["lat"] + 30.98) < 0.01 for s in surf)
-CHECK all(abs(s["lon"] - 90.3726) < 0.01 for s in surf)
+CHECK all(abs(s["lat"] - 20.789138) < 0.01 for s in surf)
+CHECK all(abs(s["lon"] - 275.11901) < 0.01 for s in surf)
 CHECK all(s["sit"] == "landed" for s in surf)
-# roll < 1 deg is faceAlong keeping the wings level on the strip's long axis (measured -0.247
-# settling to -0.703); pitch 3.9..4.5 is the GEAR STANCE, not the site (4.061 nose-up from
-# t=1.8 on; 1293 is the sizing question). The pin starts at t=1.8 because it is the stance it
-# is quoting, not the drop onto the gear: the spawn row reads 4.396 or 4.711 depending on which
-# row the sample lands on, while the settled 4.061 never moved -- sample phase, not a harder bite. The
-# alt band brackets the
-# RIDE above this strip's authored deck (antipodal_airstrip height_m 1.95 in
-# res/data/ksp_launch_sites.json): the band is the RIDE over the deck's own PLANE, not alt_agl
-# -- 4.92298 m agl less this strip's authored 1.95 = 2.973 m, and that ride reads 1.41 m taller
-# 800 m along a deck that is flat only at its middle (#1533). alt_asl stays absolute (86.24)
-# because that one asks whether the deck is dry at all.
+# roll < 1 deg is faceAlong keeping the wings level on the strip's long axis (measured within
+# 0.02 deg of level on every row); pitch 3.85..4.05 is the GEAR STANCE, not the site (3.94
+# nose-up from t=1.8 on; 1293 is the sizing question). The pin starts at t=1.8 because it is
+# the stance it is quoting, not the drop onto the gear: the spawn row reads 4.41 while the
+# settled 3.94 is what holds. The alt band brackets the RIDE above this strip's authored deck
+# (antipodal_airstrip height_m 2.99 in
+# e2e/fixtures/world/res/data/ksp_launch_sites.json): the band is the RIDE over the deck's own
+# PLANE, not alt_agl -- 4.26338 m agl less 2.99 = 1.273 m, and that ride reads taller the
+# further along a deck that is flat only at its middle you stand (#1533). alt_asl stays
+# absolute (11.55) because that one asks whether the deck is dry at all.
 CHECK all(abs(s["roll"]) < 1.0 for s in surf)
-CHECK all(3.9 < s["pitch"] < 4.5 for s in surf if s["t"] >= 1.8)
-CHECK all(2.90 < s["alt_agl"] - 1.95 < 3.05 for s in surf)
-CHECK all(86.09 < s["alt_asl"] < 86.39 for s in surf)
+CHECK all(3.85 < s["pitch"] < 4.05 for s in surf if s["t"] >= 1.8)
+CHECK all(1.25 < s["alt_agl"] - 2.99 < 1.30 for s in surf)
+CHECK all(11.53 < s["alt_asl"] < 11.58 for s in surf)
 # hdg= is a BAND, not a point: heading_deg spins the mesh's long axis about local up and
-# faceAlong picks the world axis, so authoring 15 here spawns hdg 255.0 (local +X along WEST)
-# while ksc_runway's 5 spawns 84.9996. Creep is +0.247 deg/s (weathervane, 1321), so the
-# tight end sits at the BOTTOM -- 0.32 deg from the first sample -- and the upper keeps 1.5 deg
-# after four seconds of drift.
-CHECK all(254.7 < s["hdg"] < 257.5 for s in surf)
+# faceAlong picks the world axis, so authoring 10 here spawns hdg 81.83 while ksc_runway's 0
+# spawns 270.5. Creep is +0.043 deg/s (weathervane, 1321), so the tight end sits at the
+# BOTTOM -- 0.08 deg from the first sample -- and the upper keeps 0.15 deg after four seconds.
+CHECK all(81.75 < s["hdg"] < 82.15 for s in surf)
 FORBID error:
 FORBID FAILED

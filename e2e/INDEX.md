@@ -276,8 +276,8 @@ witness that stopped witnessing asserts nothing.
 | `flight/1268-a-a-gentle-looking-catch-is-solid-on-its-bump-stop-for-six-substeps.txt` | golden | Dead bed (#1522): this per-substep read of 1216-a’s gentle catch quotes a flight the grown runway cannot fly, so its red witnesses the missing arrival bed. |
 | `flight/1268-b-the-drawn-wheel-goes-through-the-runway-at-a-20-m-s-arrival.txt` | golden | Dead bed (#1522): this per-substep read of the 20.8 m/s arrival quotes a flight the grown runway cannot fly, so its red witnesses the missing arrival bed. |
 | `flight/1269-a-ten-x-answers-at-the-same-rate-as-one-x.txt` | invariant | At --time-accel 10 the ground laws still answer on a 1/180 s substep: one second of sim holds 180 distinct contact instants, the same 180 warp 1 produces. |
-| `flight/1275-a-a-hull-stands-on-the-mountain-pad.txt` | invariant | A hull parked on Kerbin's mountain pad rides its deck 4.1 km above the sea. |
-| `flight/1275-b-the-far-strip-spawns-nose-along-its-deck.txt` | invariant | A hull on wheels spawned on Kerbin's antipodal airstrip stands wings-level on a deck 1563 km from home, nose along the strip. |
+| `flight/1275-a-a-hull-stands-on-the-mountain-pad.txt` | invariant | A hull parked on Kerbin's mountain pad rides its deck 2.1 km above the sea, steady. |
+| `flight/1275-b-the-far-strip-spawns-nose-along-its-deck.txt` | invariant | A hull on wheels spawned on Kerbin's antipodal airstrip stands wings-level on a deck 1785 km from home, nose along the strip. |
 | `flight/1275-c-gear-on-the-northern-strip.txt` | invariant | A plane on its gear stands on Kerbin's northern airstrip with the same suspension it has at home. |
 | `flight/1276-a-the-runway-puts-the-burnt-fuel-back.txt` | invariant | A landed hull that has burnt jet fuel gets every tank back to the ceiling its PartDefs author when its capsule card's "Refuel ship" button is pressed. |
 | `flight/1276-b-a-hull-in-the-air-cannot-be-refuelled.txt` | invariant | The capsule's "Refuel ship" button refuses a flying hull in as many words and leaves its tanks alone. |

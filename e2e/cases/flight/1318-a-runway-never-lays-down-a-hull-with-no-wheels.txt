@@ -7,30 +7,32 @@
 # was laid flat on a strip and stood on its own fuselage.
 #
 # Measured with the shipped gearless `racer` (capsule + reaction wheel + tank + engine,
-# no part of type "gear"): at ksc_runway pitch reads -0.0002 deg -- level, on purpose --
-# and roll walks 0.17, 2.47, 10.29, 14.21 deg across the four printed seconds while
-# alt_agl sits ~1.9 m below the standing height, which is a hull turning on its skin
-# rather than a suspension settling. At antipodal_airstrip the
+# no part of type "gear"): at ksc_runway pitch reads level to a hundredth of a degree --
+# on purpose -- and roll walks 0.04, 0.96, 8.37, 11.79, 19.19, 22.36 deg across the five
+# printed seconds while alt_agl sits 2.23 m below the standing height, which is a hull
+# turning on its skin rather than a suspension settling. (Those are today's figures, from
+# deleting the gate again on the moved strip; at the pre-#1655 deck the same rig read
+# pitch -0.0002 with roll walking 0.17 -> 14.21.) At antipodal_airstrip the
 # same def went -0.08 -> -16.9 deg in five. 1275-b used to spawn exactly this rig and
 # documented the walk in its header while deliberately pinning nothing about it: the
 # only hull at that site was a belly, so the case had no honest wheel check to write.
 #
-# With the gate in, the same spawn takes the pad pose it is stable on: pitch 89.9235..
-# 89.9241 (0.076 off vertical = atan(800/600000), #1533), alt_agl 6.10423 m pinned
-# across six seconds, sit="landed", lat/lon unmoved to 2e-7 deg.
-# 6.12898 -> 6.10423 is 94173aa8 (#1567), not this deck: the unit direction was bilineared
-# and normalized in float32 -- 0.0625 m of ULP at Kerbin's radius -- and the fix moved the
-# queried ground 0.025 m here. The 0.02 band absorbed that for a fortnight. The pose is the one the
-# def already takes at main_space_port -- the decks there and here stand 8.62 m and
-# 2.38 m over the ground (the pad retreated 1 km south of this deck and rose 8 m
-# at the user's eye; #1496 re-graded this deck, which is why the stand height
-# reads 5.596 m, not the 3.716 m this header quoted before it), which is the
-# buildings, not the hull.
+# With the gate in, the same spawn takes the pad pose it is stable on: pitch 89.9234..
+# 89.9237 (0.077 off vertical = atan(800/600000), #1533), alt_agl 5.23897 m identical on
+# all six rows, sit="landed", lat/lon unmoved to 2e-7 deg. The 6.10423 this bed pinned for
+# a fortnight belongs to the pre-#1655 strip: ksc_runway sits at -12.7/89.5 now, and it is
+# a different physics experiment. Before that, 6.12898 -> 6.10423 was 94173aa8 (#1567), not
+# the deck: the unit direction was bilineared and normalized in float32 -- 0.0625 m of ULP
+# at Kerbin's radius -- and the fix moved the queried ground 0.025 m here. The 0.02 band
+# absorbed that for a fortnight. The pose is the one the
+# def already takes at main_space_port -- the decks there and here stand 1.75 m and
+# 2.82 m over the ground (authored height_m on both rows since the #1655 re-survey, which
+# is the buildings, not the hull).
 #
 # pitch is the oracle and roll is not, and that is worth recording because it is the
 # easy wrong CHECK: with the nose ON the local vertical the Euler pair goes degenerate,
-# so roll and hdg swing through the whole circle for a hull that is not going anywhere
-# (six rows of the run print roll -12.6, +37.8, -127.3, -36.1, -137.1, +118.7). pitch is
+# so roll and hdg swing for a hull that is not going anywhere (six rows of the run print
+# roll -89.24, -89.15, -90.38, -89.79, -89.96, -89.62, and hdg 269.7..270.96). pitch is
 # the only printed figure that carries tilt. What this case does NOT fix: standing on a
 # bell is stable but not sweet, and what a hull ought to be sized to rest on is #1323.
 NAME runway-never-lays-down-a-hull-with-no-wheels
@@ -44,17 +46,18 @@ CHECK all(s["sit"] == "landed" for s in surf)
 # pitch's 0.1 band is the tolerance, not slop: a deck is a tangent plane at its authored
 # middle, so a hull stood 800 m along it leans 0.076 deg off local gravity by construction.
 CHECK all(abs(s["pitch"] - 90.0) < 0.1 for s in surf)
-CHECK all(abs(s["alt_agl"] - 6.10423) < 0.02 for s in surf)
-CHECK all(abs(s["lat"] - -0.9167) < 1e-3 for s in surf)
-CHECK all(abs(s["lon"] - 268.9082) < 1e-3 for s in surf)
+CHECK all(abs(s["alt_agl"] - 5.23897) < 0.02 for s in surf)
+CHECK all(abs(s["lat"] - -12.700135) < 1e-3 for s in surf)
+CHECK all(abs(s["lon"] - 89.578308) < 1e-3 for s in surf)
 FORBID error:
 FORBID FAILED
-# MUTATION (measured, one code edit): drop the has_gear half of the gate -- back to
-# `if(site->isRunway() || site->air)` -- and this rig is flat again. Two of the six
-# CHECKs go red: pitch reads -0.0002 deg every row (level, as the site authored it),
-# and alt_agl drops by the bell's ~1.9 m of stand height below 6.104 -- a hull lying
-# on a strip is that much lower than one standing on its bell. sit="landed" and lat/lon stay green: the game thinks
+# MUTATION (measured again on the moved strip, one code edit): drop the has_gear half of
+# the gate -- back to `if(site->isRunway() || site->air)` -- and this rig is flat again.
+# Two of the six CHECKs go red: pitch reads -0.0766 deg every row (level, as the site
+# authored it), and alt_agl 5.23897 -> 3.0129 -- the bell's 2.23 m of stand height, since
+# a hull lying on a strip is that much lower than one standing on its bell. sit="landed"
+# and lat/lon stay green: the game thinks
 # everything is fine and the player watches a rocket on the ground that no law is
-# trying to move. roll is where the damage shows -- 0.17, 2.47, 10.29, 14.21 deg across
-# the four printed seconds -- and roll is exactly the figure this case cannot CHECK,
-# because a vertical hull's roll means nothing.
+# trying to move. roll is where the damage shows -- 0.04, 0.96, 8.37, 11.79, 19.19,
+# 22.36 deg across the five printed seconds -- and roll is exactly the figure this case
+# cannot CHECK, because a vertical hull's roll means nothing.
