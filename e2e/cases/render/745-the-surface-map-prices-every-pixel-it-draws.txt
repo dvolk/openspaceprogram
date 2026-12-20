@@ -1,5 +1,5 @@
 NAME 745-the-surface-map-prices-every-pixel-it-draws
-CLAIM The Surface Map can be drawn as the ground's temperature instead of its albedo, and the picture closes on the numbers the model claims: its coldest pixel IS the night end standing on the highest ground that world has, and the area-weighted mean taken in T^4 comes back to the anchor once the height term is taken back off.
+CLAIM The Surface Map can be drawn as the ground's temperature instead of its albedo, and the picture stays honest about the numbers the model claims: its painted range lies inside a ramp whose cold end the ground's own height pulls down, and the area-weighted mean taken in T^4 comes back to the anchor once the height term is taken back off.
 KIND invariant
 # The temperature field (#724 rungs C/D) had no consumer until now, and a map is the one that
 # can be checked against arithmetic. Duna is the subject, deliberately:
@@ -30,14 +30,22 @@ CHECK abs(last(surfmap)["anchor"] - 214.81) < 0.01
 # `ground swing` for Duna, computed here by the game from the shipped file.
 CHECK abs(last(surfmap)["temp_ends"][0] - 197.01) < 0.05
 CHECK abs(last(surfmap)["temp_ends"][1] - 251.45) < 0.05
-# What the sweep actually painted: the night end is reached across a whole hemisphere, so the
-# coldest pixel sits ON it; the subsolar end is a single point, so the grid only approaches it
-# (a 256x128 grid lands within hundredths of a kelvin). Pinned against temp_ramp -- the span the
-# PICTURE runs over, which since #793 is the law's ends moved by the ground's own height, and on
-# a relief-free world is exactly temp_ends.
-CHECK abs(last(surfmap)["temp"][0] - last(surfmap)["temp_ramp"][0]) < 0.02
+# What the sweep actually painted, pinned against temp_ramp -- the span the PICTURE runs over,
+# which since #793 is the law's ends moved by the ground's own height, and on a relief-free
+# world is exactly temp_ends. The HOT end: the subsolar point is a single point, so the grid only
+# approaches it. Measured 0.09 K below on the rebuilt Duna (it sat within hundredths under the
+# old generator), so this is a band and not an equality.
 CHECK last(surfmap)["temp"][2] <= last(surfmap)["temp_ramp"][1] + 1e-9
-CHECK last(surfmap)["temp"][2] > last(surfmap)["temp_ramp"][1] - 0.05
+CHECK last(surfmap)["temp"][2] > last(surfmap)["temp_ramp"][1] - 0.2
+# The COLD end no longer closes, and that is a world fact rather than a broken ramp: the floor is
+# the law's night end standing on this body's 4725 m summit, and the rebuilt Duna puts that summit
+# where the deep-night hemisphere never reaches it. Measured 185.45 K -- 4.98 K above the ramp
+# floor, 11.6 K under the plain night end -- so the sweep does colour high ground in the dark,
+# just not the top of it. The exact closure stays pinned below as temp_ends[0] + relief[3] ==
+# temp_ramp[0]; what survives here is that the painted range lies inside its ramp and is pulled
+# off the plain night end by real terrain. Filed as #1679: ~5 K of the palette is unused.
+CHECK last(surfmap)["temp_ramp"][0] < last(surfmap)["temp"][0] < last(surfmap)["temp_ends"][0]
+CHECK last(surfmap)["temp"][0] - last(surfmap)["temp_ramp"][0] < 6.0
 CHECK last(surfmap)["temp"][0] < last(surfmap)["temp"][1]
 CHECK last(surfmap)["temp"][1] < last(surfmap)["temp"][2]
 # #793: the cold end is no longer the law's night end -- it is that night end standing on this

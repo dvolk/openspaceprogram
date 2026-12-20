@@ -1,15 +1,22 @@
 # A parked pad goes dark before its star sets (#1479). solar_dusk stood on the KSC pad at
 # warp 500 -- the rig #1050-c uses -- so Kerbin's rotation carries the star down and nothing
-# else moves. 1320 ground-pad rows, 240 driven-building rows.
+# else moves. 2568 ground-pad rows, 240 driven-building rows, 13 sites sampled 216 times.
 # What reddens it: dropping the shadow march (the night rows keep lit=1); inverting the
 # verdict (the day CHECK dies); a cache that never re-keys (the flip pair disappears).
-# Where the numbers came from: main_space_port reads lit=1 at elev=+3.22 deg (t=8075s) and
-# lit=0 at +1.65 deg (t=8175s), re-measured after the pad retreated 1 km south of the
-# runway. The star is still ABOVE its geometric horizon at the flip, which no
-# sphere-over-a-datum test can produce: the march walks real terrain and a ridge on the
-# pad's ground hides the star ~1.6 deg early. So the pin is a range, not a value -- #1477
-# measures the march at 565 m spacing near the horizon (~0.05 deg of sun), and the log
-# samples one row per 0.2 s wall, which at warp 500 is ~1.8 deg of sun.
+# Where the numbers came from, re-measured 2026-12-20 on the fixture world: main_space_port
+# carries lit=1 at elev=+1.70 deg (t=19191.7s) and lit=0 at +0.05 deg (t=19291.7s); far_pad is
+# dark at +1.25 and +2.73 deg. The star is still ABOVE its geometric horizon at the flip, which
+# no sphere-over-a-datum test can produce -- the march walks real terrain. The early side is
+# asymmetric now (the same pad's morning comes up dark at +0.49 and lights only at +2.14): ridge
+# east, open ground west, on a Kerbin the ridged generator rebuilt. So the pin is a range, not a
+# value -- #1477 measures the march at 565 m spacing near the horizon (~0.05 deg of sun), and the
+# log samples one row per 0.2 s wall, which at warp 500 is ~1.8 deg of sun.
+# A pad standing high keeps its star past the level line by acos(R/(R+h)): equator_airstrip lit
+# at -0.35 deg on 8.2 m (dip 0.30), mountain_pad at -1.32 deg on 2100 m (dip 4.8, the ridge west
+# of it eats the rest). The night CHECK waits at -5.0 deg, past any pad this world ships, and the
+# dip gets a positive CHECK below.
+# --timeout 45, not 25: the dusk lands ~19000 s of sim in, so a 25 s run ends at t=12500 with
+# main_space_port still in daylight -- red on cadence, not on the fix.
 # Blind to: driven buildings. A pad 400-500 km up sees the star until ~55 deg BELOW its own
 # horizon (the dip of a high horizon, acos(R/(R+alt))), which is why the night CHECK filters
 # driven=0 and the dip gets its own CHECK rather than being smoothed over; every body but the
@@ -17,7 +24,7 @@
 NAME a-parked-pad-goes-dark-before-its-star-sets
 CLAIM --pad-shadow-log's lit= tracks the star through a dusk and turns off while the star is still above the geometric horizon.
 KIND golden
-ARGS --timeout 25 --startship solar_dusk,res/ships/solar_dusk.json,Kerbin,pad
+ARGS --timeout 45 --startship solar_dusk,res/ships/solar_dusk.json,Kerbin,pad
 ARGS --pad-shadow-log --time-accel 500
 EXPECT [padshadow]
 FORBID error:
@@ -25,8 +32,12 @@ FORBID FAILED
 CHECK len(pad) >= 400
 CHECK all(r["body"] == "Kerbin" for r in pad)
 CHECK all(r["lit"] in (0, 1) and r["march"] in (0, 1) for r in pad)
-# A ground pad is never lit with the star under its horizon -- 1056/1056 in this run.
-CHECK all(r["lit"] == 0 for r in pad if r["driven"] == 0 and r["elev"] < 0.0)
+# A ground pad is never lit with the star well under its horizon -- 2568/2568 past -5.0 deg,
+# which is deeper than the 4.8 deg dip of the highest pad this world ships (mountain_pad, 2100 m).
+CHECK all(r["lit"] == 0 for r in pad if r["driven"] == 0 and r["elev"] < -5.0)
+# And the dip itself is a fact, not slack: a ground pad standing high is still lit just under the
+# level line (mountain_pad at -1.32 deg, equator_airstrip at -0.35 on 8.2 m).
+CHECK any(r["driven"] == 0 and r["lit"] == 1 and r["elev"] < 0.0 for r in pad)
 # And never dark with the star well up.
 CHECK all(r["lit"] == 1 for r in pad if r["driven"] == 0 and r["elev"] > 5.0)
 # The kill: a ground pad goes dark with the star still above the horizon. Terrain, not a sphere.

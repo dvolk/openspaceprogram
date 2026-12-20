@@ -1,20 +1,24 @@
 # THE DUSK FILL IS SHUT WHEN THE STAR IS UP (#1506, guarding #1589)
-# Same site and camera as 1506-a with the star 19.31 deg up: sky 177.19 luma, ground 33.82,
-# sd 1.32, ratio 0.1909. The fill's gate closes at sunAlt 0.22 (+12.7 deg), so a frame this
-# high must be the daylight law alone -- the first #1589 commit shipped a dial that could push
-# dusk past noon, and this is the half of the pair that would have noticed.
+# Same site and camera as 1506-a with the star 19.31 deg up: sky 177.19 luma, ground 26.35,
+# sd 1.07, ratio 0.1487. Re-measured 2026-12-20: the ridged generator plus the local-horizon sun
+# gate (7ba24e79) took ~22% off this frame, and the hillier ground is what the gate acts on.
+# The fill's gate closes at sunAlt 0.22 (+12.7 deg), so a frame this high must be the daylight
+# law alone -- the first #1589 commit shipped a dial that could push dusk past noon, and this is
+# the half of the pair that would have noticed.
 # WORLD: the fixture Earth the harness overlays (#1625). On the tree's res/systems the same
-# pose reads ground=30.98 sd=1.25.
-# MUTATION, measured under the same overlay at this pose: --terrain-texture 0 (both detail
-# carriers off) gives ground=42.16 sd=0.37 -- the sd floor reddens and the ratio ceiling
-# (42.16/177.19 = 0.2379) reddens with it. Sampling frames 60 and 120 of one run prints the
-# same row twice, so the pin is not chasing settle or noise.
-# TOLERANCE: ratio 0.15/0.22 brackets the measured 0.1909 with ~15% above and ~21% below,
-# which is where the texture mutation lands outside; ground 25 and sd 0.8 sit under the
-# measured 33.82 / 1.32 by the same margin. Printed at 0.01 luma.
-# Blind to: the palette, measured under the same overlay -- --terrain-skylight 0 gives 27.90
-# (a band this high is SUN-lit, not sky-lit), --terrain-colour-wash 0 gives 35.51, and
-# --terrain-pal-lat 0 changes nothing at all because the fixture predates #1599. So this case
+# pose reads ground=24.07 sd=1.07, so this is the generator, not the fixture.
+# MUTATION, re-measured under the same overlay at this pose: --terrain-texture 0 (both detail
+# carriers off) gives ground=30.00 sd=0.00 -- the sd floor reddens; the ratio no longer does
+# (0.1693 sits inside the band, where the old world's 0.2379 fell out). --terrain-skylight 0
+# gives 19.80 / sd 0.79, caught by the ratio floor and the ground floor. Sampling frames 60 and
+# 120 of one run prints the same row twice, so the pin is not chasing settle or noise.
+# TOLERANCE: ratio 0.13/0.22 straddles the measured 0.1487 with the skylight collapse (0.1118)
+# outside it; ground 21.0 sits above that same 19.80 and 5 luma under the healthy read; sd 0.8
+# is between the measured 1.07 and the texture-off 0.00. Printed at 0.01 luma.
+# Blind to: the palette, re-measured under the same overlay -- --terrain-colour-wash 0 gives
+# 27.26 (3% up, inside the band) and --terrain-pal-lat 0 changes this frame not at all, so the
+# latitude fade has no grip at lat 70.4 in this pose. --terrain-skylight 0 (19.80) is the one
+# palette-adjacent dial this frame can feel, and the floors are where it lands. So this case
 # pins the day frame's brightness and relief, not its colours: those live in
 # utils/terrain_hypsometry.py's bill and in the eye. Sea, clouds and haze sit outside a
 # bottom-quarter mean too.
@@ -32,7 +36,7 @@ CHECK len(look) == 2
 CHECK look[0]["sky"] == look[1]["sky"] and look[0]["ground"] == look[1]["ground"]
 CHECK last(sun)["elev"] > 15.0
 CHECK last(look)["above0"] >= 99.0
-CHECK last(look)["ground"] >= 25.0
-CHECK 0.15 <= last(look)["ground"] / last(look)["sky"] <= 0.22
+CHECK last(look)["ground"] >= 21.0
+CHECK 0.13 <= last(look)["ground"] / last(look)["sky"] <= 0.22
 CHECK last(look)["sd"] >= 0.8
 LIMIT 90

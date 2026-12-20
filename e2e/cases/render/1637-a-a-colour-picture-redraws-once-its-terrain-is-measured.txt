@@ -14,12 +14,15 @@ NAME a colour picture redraws once its body's terrain is measured
 #Mars,3 parks that body's root build until the SIM clock reaches 3 s (#1642), so the map
 #bakes against an unmeasured Mars first and re-takes later at any --jobs width and under
 #--pin-steps. Blind to: a body whose terrain lands before the map opens (nothing to
-#correct), and WHEN the re-take happens -- t drifts by a few hundred ms, never the pair.
+#correct), and WHEN the re-take happens. That is now seconds, not hundreds of ms: the held
+#build posts at 3.02s and the pair's second bake lands at t=12.6s, so the run needs
+#--timeout 20. The wait is the heavy-work queue -- Mars builds behind Earth's 89 deferred
+#boot patches (#1678); at --timeout 12 this bed goes red on cadence, not on the fix.
 KIND invariant
 
 CLAIM the Surface Map repaints a deferred body after its terrain is measured
 
-ARGS --timeout 12
+ARGS --timeout 20
 ARGS --system res/systems/solar_system.json
 ARGS --startship v,res/ships/skiff_trim.json,Earth,pad
 ARGS --terrain-hold-body Mars,3.0
