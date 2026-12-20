@@ -16,8 +16,14 @@
 NAME far-strip-spawns-nose-along-its-deck
 CLAIM A hull on wheels spawned on Kerbin's antipodal airstrip stands wings-level on a deck 1785 km from home, nose along the strip.
 KIND invariant
-ARGS --timeout 5 --info-log --orbit-interval 1
+ARGS --timeout 5 --info-log --orbit-interval 1 --sim-steps 300
 ARGS --startship skg,res/ships/skiff_gear.json,Kerbin,pad,site=antipodal_airstrip
+# --sim-steps 300 because the ride band is 5 cm and the spawn is not a settled state: off the
+# wall clock, consecutive runs of this same ARGS sampled the hull mid-settle at different places
+# (t=0.4 read alt_agl 4.26551 then 4.27373 -- 8 mm, and a loaded sweep landed outside 1.25..1.30
+# of ride). Frame-clocked, the five rows are byte-identical run to run (agl 4.2551 at t=1.0,
+# 4.26338 from t=4.0), so the bands measure the deck instead of the scheduler's luck. This is the
+# #1483 family's general cure, applied here rather than widening the band.
 EXPECT [surfinfo]
 CHECK len(surf) >= 3
 CHECK all(abs(s["lat"] - 20.789138) < 0.01 for s in surf)

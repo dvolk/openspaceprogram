@@ -1,13 +1,14 @@
 NAME fuel-link-symmetric
 CLAIM A symmetric fuel link drains both tanks at the same rate.
 KIND golden
-# A witness, not a regression: every fuel CHECK below passes and the case is red on
-# the last CHECK -- the stack, parked on a pad and held at full throttle, leans and
-# falls over. That is #1331, and this is how it was found (#1330). The att window
-# was the whole run after the original t<38.0 edge stopped catching it: growth is
-# ~6x slower than the 2026-12-01 measurement, so the 0.01 crossing slid to t~37.7
-# and 1 Hz sampling left the last in-window row at 0.0091 -- passing by 0.0009.
-KNOWN-RED #1331
+# A witness that no longer witnesses (#1330: a stale KNOWN-RED reddens the run, and that is right).
+# Every fuel CHECK passes, and the attitude CHECK passes now too -- the stack parked at
+# main_space_port and held at full throttle peaks at |w| = 0.000911 rad/s (t=39.9s) across the
+# whole 54 s run, against a guard of 0.01. #1331 measured the 0.01 crossing at t~34.6 s on the
+# 2026-12-01 world, and the last re-measure slid it to ~37.7 s with the last in-window row passing
+# by 0.0009. The lean still grows while the throttle is open and flattens after; it just no longer
+# reaches the line. The tag is gone and #1331 keeps its own repro table -- what moved is the ground
+# the rig stands on (#1655 put the pad on 1.75 m of deck over datum), not the fuel or attitude law.
 ARGS --time-accel 1 --startship heavy_two,res/ships/heavy_two.json,Kerbin,pad
 ARGS --fuel-log --att-log --timeout 55
 ARGS --sim-press 1000,40000,T
