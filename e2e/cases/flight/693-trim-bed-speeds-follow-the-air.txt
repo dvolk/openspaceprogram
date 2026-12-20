@@ -4,6 +4,9 @@
 # g 2.85) -> 162.4 m/s. Golden, not invariant: readouts move if air retuned (#682, #686). Authored
 # load does NOT move. Gravity fraction cannot say this: Duna gravity-keyed spawn is 33 m/s, a fifth
 # of what hull needs for lift. Authoring q (not q/g) is trap: q = W/(S CL) carries planet's g.
+# Every air is GENERATED here (#1546): the authored rows are a column and the belts scale them by
+# latitude, so |v| (over ground) re-pins when a world's belts regenerate while |v_air| -- the number
+# the law keys -- does not. That is why the Duna ground-speed digits below carry a comment.
 NAME trim-bed-speeds-follow-the-air
 CLAIM A load-keyed spawn bed's speed comes from the body's air and gravity rather than from its circular speed: one authored 50.9 kg/m^2 lift-area load gives 44 m/s in Kerbin's 8.5 km air, 34 in Eve's 3.1 km air and 162 in Duna's 5 km at the same 0.1-of-air-top band -- within a few percent of the same hull's lift balance on the two subsonic worlds -- where the gravity-keyed cruise bed gives 33 m/s on Duna, a fifth of the speed that hull needs to make lift there.
 KIND golden
@@ -12,7 +15,12 @@ FORBID error:
 FORBID needs air
 CHECK re.search(r"Spawn 'flying-trim' around Kerbin.*\|v\| = 7[34]\.[0-9] m/s \|v_air\| = 4[34]\.[0-9]", out)
 CHECK re.search(r"Spawn 'flying-trim' around Eve.*\|v\| = 7[45]\.[0-9] m/s \|v_air\| = 3[34]\.[0-9]", out)
-CHECK re.search(r"Spawn 'flying-trim' around Duna.*\|v\| = 17[12]\.[0-9] m/s \|v_air\| = 16[12]\.[0-9]", out)
+# |v_air| is the bed's claim: it lands on the load law to the printed digit (44.0 / 33.6 / 162.4).
+# |v| is the ground speed and carries the air's own motion, so it follows the body's wind field.
+# Duna's column is one row (10 m/s east at the datum) expanded into belts by #1546's generator, and
+# at this spawn rail the belt now answers ~+4.6 m/s ALONG the hull rather than the ~9.5 m/s AGAINST
+# it the pre-regeneration world gave: trim 157.7 ground / 162.4 air, cruise 33.3 / 37.9.
+CHECK re.search(r"Spawn 'flying-trim' around Duna.*\|v\| = 15[67]\.[0-9] m/s \|v_air\| = 16[23]\.[0-9]", out)
 CHECK re.search(r"Spawn 'flying-trim' around Duna.*r = 325000 m", out)
 CHECK re.search(r"Spawn 'flying-trim' around Eve.*r = 703100 m", out)
-CHECK re.search(r"Spawn 'flying-cruise' around Duna.*\|v\| = 3[23]\.[0-9] m/s \|v_air\| = 2[34]\.[0-9]", out)
+CHECK re.search(r"Spawn 'flying-cruise' around Duna.*\|v\| = 3[23]\.[0-9] m/s \|v_air\| = 3[78]\.[0-9]", out)
