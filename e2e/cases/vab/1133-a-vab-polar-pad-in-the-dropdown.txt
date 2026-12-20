@@ -4,12 +4,11 @@
 # for it. The map half is render/1133-b; this is the picker half -- open the dropdown,
 # pick "Polar pad", and the launch stands where that pad stands.
 #
-# The degrees are the oracle, same as 288. The default pad (main_space_port) is at
-# -1.0122/268.8318 (1 km south of the runway) and the polar pad at 88.8/171.4,
-# so a dropdown pick that never reached the launch leaves the hull on the
-# equator and fails the CHECK. The two decks stand 941 km apart on Kerbin's
-# 600 km radius, so the pick cannot pass by accident; 288 keeps the 1 km pair,
-# the tighter question, and stays as it is.
+# The degrees are the oracle, same as 288. The default pad (main_space_port) stands at
+# -12.85/89.65 since #1655 re-surveyed it, and the polar pad at 88.8/171.4, so a
+# dropdown pick that never reached the launch leaves the hull 1075 km short of the pole
+# and fails the CHECK. That separation cannot be reached by accident on Kerbin's 600 km
+# radius; 288 keeps the 1.7 km runway pair, the tighter question, and stays as it is.
 #
 # What else this pins: the row EXISTS. --ui-click resolves labels through imgui's own
 # registry, so a pad that stops loading -- or loses VAB_LAUNCH_PAD, which is what the

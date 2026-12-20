@@ -6,11 +6,12 @@
 # The neighbour used to be the polar pad. #1063 deleted that pad -- #1007 had
 # already moved it off Kerbin's sea to 88.8 deg, 12.6 km from the pole -- and both
 # launch doors pick a pad by name now. #1133 put it back, and the runway stays
-# the better witness for exactly that reason: the main space port stands 1 km
-# south of it (#1508 moved the pad beside it, then the pad retreated), so
+# the better witness for exactly that reason: since #1655 re-surveyed the decks the
+# main space port (-12.85/89.65) stands 1.73 km SSE of the runway (-12.70/89.50) --
+# 1.57 km of latitude, 0.73 km of longitude on Kerbin's 10.472 km/deg -- so
 # "another ship on this body" and "another ship on this pad" are genuinely
-# different questions 1 km apart, which is exactly where a per-body rule would bite. The
-# polar pad stands 941 km from the main port, so it cannot tell those two
+# different questions 1.7 km apart, which is where a per-body rule would bite. The
+# polar pad stands 1075 km from the main port, so it cannot tell those two
 # questions apart at all.
 NAME vab-pad-neighbour-clear
 CLAIM Occupancy is per pad: a ship on the KSC runway does not block the main port.

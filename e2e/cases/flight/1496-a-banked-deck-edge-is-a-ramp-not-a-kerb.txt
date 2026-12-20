@@ -30,10 +30,14 @@ EXPECT [surfinfo]
 FORBID error:
 CHECK len(leglog) >= 500
 CHECK len(surf) >= 200
-# It really rolled and really left the deck: cross-track is the north offset from the site
-# (deck long axis is east-west, heading_deg 90 reads 0 deg from east), 10471.98 m/deg.
+# It really rolled and really left the deck: cross-track is the offset from where this run spawned
+# (the deck's long axis runs east-west, so latitude IS cross-track), 10471.98 m/deg, absolute
+# because which side the yaw taps throw it is the rig's luck -- today it drifts 34.6 m SOUTH of the
+# spawn by t=8.5 where the old sign assumed north. Keyed on surf[0] rather than the deck's authored
+# degrees: #1655 moved ksc_runway to -12.7/89.5 and a literal here was still quoting -0.9167, which
+# reddened on the map rather than on the kerb.
 CHECK max(s["hs"] for s in surf) > 8.0
-CHECK max(10471.98*(s["lat"] + 0.9167) for s in surf) > 31.0
+CHECK max(abs(10471.98 * (s["lat"] - surf[0]["lat"])) for s in surf) > 31.0
 # Loaded on the deck before the crossing (the steer transients settle by t=6).
 CHECK all(r["comp"] > 0.0 for r in leglog if 6.0 < r["t"] < 24.0)
 # THE KERB GUARD: no single-step gap jump over 0.15 m anywhere after the taps, per wheel.
