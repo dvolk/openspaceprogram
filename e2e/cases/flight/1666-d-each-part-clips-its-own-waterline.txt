@@ -1,0 +1,32 @@
+# ONE WATERLINE, SIX PARTS (#1666). #1650 moved buoyancy from a whole-hull clip to each part's
+# own convex hull; until now --water-log could only show the SUM, so no bed could ask which part
+# the waterline cut. tick.cpp prints one [waterpart] row per WET part behind the hull row; a part
+# that clips to zero volume prints nothing, so a row set is "the wet parts", not all eight.
+# The rig is 1666-a's settled hull (--sim-steps 1500 = 25.00 s, machine-independent, #1483):
+# capsule 0.263, wheel 0.229, tank 0.121, ENGINE BELL 0.005 (just kissing the surface), legs
+# 0.655 / 0.659. Mutation run: gating the print off (logParts=false at the call site) leaves four
+# CHECKs red and the harness names the fifth as vacuously true over the empty list. The whole-hull
+# clip this replaces -- one frac for every part -- is what the spread CHECK (0.654 today) is for;
+# the sum CHECK alone would survive it, but I did not run that mutation, so treat the spread line
+# as designed-not-measured.
+# Blind: this grades the CLIP, not where the force lands (moments are per-part too -- #1666's
+# capsizing bed still wants that), and it reads the settled hull, not a hull crossing the
+# waterline, where a part's clip can skip a lattice cell.
+NAME each-part-clips-its-own-waterline
+CLAIM The per-part water rows show each part clipped where that part stands, and the hull row's displaced volume is exactly their sum.
+KIND invariant
+ARGS --time-accel 1
+ARGS --startship splash,res/ships/racer_legs.json,Kerbin,flying-cruise,lat=-0.17,lon=260,alt=14,speed=1,pitch=-90
+ARGS --sim-steps 1500 --water-log --orbit-interval 0.5
+EXPECT [waterpart]
+FORBID error:
+CHECK len(waterpart) >= 6
+CHECK len({p["part"] for p in waterpart if p["t"] == water[-1]["t"]}) == 6
+# Sum over the parts == the hull figure, to the last printed digit (both are %.3f over 6 rows).
+CHECK abs(sum(p["frac"] * p["vol"] for p in waterpart if p["t"] == water[-1]["t"]) - water[-1]["vol"]) < 0.02
+# Not one waterline for the whole hull: 0.005 (engine bell) against 0.659 (a leg).
+CHECK (lambda r: max(p["frac"] for p in r) - min(p["frac"] for p in r) > 0.3)([p for p in waterpart if p["t"] == water[-1]["t"]])
+# Symmetry control: equal-volume parts sit at equal depth here, so their clips match. A clip
+# anchored at the wrong point (the COM for every part) splits the legs or flattens the spread.
+# Paired by uid so each pair is compared once (enumerate is not on the CHECK allowlist).
+CHECK (lambda r: all(abs(a["frac"] - b["frac"]) < 0.02 for a in r for b in r if a["vol"] == b["vol"] and a["uid"] < b["uid"]))([p for p in waterpart if p["t"] == water[-1]["t"]])

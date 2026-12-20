@@ -772,7 +772,7 @@ void tick(Game &g) {
                        apart, which is the one thing the flag exists to separate. */
                     s->applyGroundForces(h, g.args.ground_log ? tSub : -1.0);
                     // Buoyancy + water drag; a no-op off a Mesh-mode sea.
-                    s->applyWaterForces(h);
+                    s->applyWaterForces(h, g.args.water_log);
                     /* #675: last, so it reads the three forces THIS substep handed the
                        integrator (thrust, gravity, air) in one breath. Charges nothing
                        Bullet has not been given; a railed hull never reaches here (the
@@ -1683,7 +1683,9 @@ void tick(Game &g) {
 
         /* --water-log: active ship's water law. depth= COM below the sea sphere
            (+ = underwater); vol=/frac= displaced volume and part fraction sum;
-           Fb=/Fd= force sums, vrel= COM speed relative to water, wet= submerged. */
+           Fb=/Fd= force sums, vrel= COM speed relative to water, wet= submerged.
+           One [waterpart] row per WET part follows (#1666): the hull row can only
+           show the sum, so a bed cannot ask which part the waterline cut. */
         if(g.ship && g.args.water_log) {
             const Uint32 now_ms = g.logClockMs();
             if(g.logDue(kGateWater, now_ms, g.orbit_log_interval_ms)) {
@@ -1694,6 +1696,10 @@ void tick(Game &g) {
                        s->lastWaterFrac, glm::length(s->lastWaterForce),
                        glm::length(s->lastWaterDrag), s->lastWaterVrel,
                        s->waterWet ? 1 : 0);
+                for(const Vehicle::WaterPartLog &pl : s->lastWaterParts) {
+                    printf("[waterpart] t=%.1fs part=%s uid=%llu vol=%.3f m3 frac=%.3f\n",
+                           g.time, pl.part.c_str(), pl.uid, pl.volume, pl.frac);
+                }
                 fflush(stdout);
             }
         }

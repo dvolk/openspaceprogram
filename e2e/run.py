@@ -587,11 +587,28 @@ FLASH_RE = rowRE(
     r"other=(ship:\"[^\"]*\"|\S+)\s+point=\[([-\d.]+) ([-\d.]+) ([-\d.]+)\]\s+"
     r"n=\[([-\d.]+) ([-\d.]+) ([-\d.]+)\]"
 )
+# applyWaterForces via tick.cpp's --water-log gate (#1666): one row per WET part behind the hull
+# row, which can only show the SUM -- so nothing could ask which part the waterline cut. A part
+# clipping to zero volume prints nothing: a row set is "the wet parts", not "all of them".
+WATERPART_RE = rowRE(
+    r"\[waterpart\]\s+t=([\d.]+)s\s+part=(\S+)\s+uid=(\d+)\s+"
+    r"vol=([-\d.]+)\s+m3\s+frac=([-\d.]+)"
+)
 # applyImpactCost (src/tick.cpp, #1555): emitted only when a law actually stopped a part, so
 # an empty list is the claim that a hit was free, not that nothing printed.
 DAMAGE_RE = rowRE(
     r"\[damage\]\s+t=([\d.]+)\s+ship=\"([^\"]*)\"\s+part=(\S+)\s+uid=(\d+)\s+"
     r"health=(-?\d+)\s+speed=([-\d.]+)\s+kind=(\w+)"
+)
+# reportLostVessel (src/game.cpp): where a hull stops being a flight (#1553's cliff, #1666's
+# splash floor). Both shapes of the tag are parsers -- the roster line reads crew coming HOME,
+# not the vessel's end -- because the unread-row guard names a [lost] line no shape covers (#408).
+LOST_RE = rowRE(
+    r"\[lost\]\s+t=([\d.]+)\s+vessel='([^']*)'\s+speed=([-\d.]+)\s+"
+    r"experiments_lost=(\d+)\s+crew_home=(\d+)\s+active=([01])"
+)
+LOST_ROSTER_RE = rowRE(
+    r"\[lost\]\s+(\d+) crew returned to the roster from '([^']*)' carrying (\d+) finding\(s\)"
 )
 # build_start_vehicles (src/vehicle.cpp, #1518): the pad a --startship bed stands on. deck_m
 # is what that site lifts everything standing on it, so a bed bounds a height against its own
@@ -1193,8 +1210,10 @@ ROW_PARSERS = [
     ("solar", SOLAR_RE, "world"), ("slew", SLEW_RE, "world"),
     ("slewrefuse", SLEWREFUSE_RE, "world"), ("perf", PERF_RE, "out"),
     ("toast", TOAST_RE, "out"), ("att", ATT_RE, "world"), ("eva", EVA_RE, "world"),
-    ("water", WATER_RE, "world"), ("flash", FLASH_RE, "world"),
+    ("water", WATER_RE, "world"), ("waterpart", WATERPART_RE, "world"),
+    ("flash", FLASH_RE, "world"),
     ("damage", DAMAGE_RE, "world"),
+    ("lost", LOST_RE, "world"),
     ("bedpad", BEDPAD_RE, "out"),
     # Whole run, not the post-load slice: a fade question spans the load it is asking about.
     ("skydim", SKYDIM_RE, "out"),
@@ -2349,6 +2368,17 @@ def parse_water(out):
     return rows
 
 
+def parse_waterpart(out):
+    rows = []
+    for m in WATERPART_RE.finditer(out):
+        (t, part, uid, vol, frac) = m.groups()
+        rows.append({
+            "t": float(t), "part": part, "uid": int(uid),
+            "vol": float(vol), "frac": float(frac),
+        })
+    return rows
+
+
 def parse_flash(out):
     rows = []
     for m in FLASH_RE.finditer(out):
@@ -2373,6 +2403,18 @@ def parse_damage(out):
         rows.append({
             "t": float(t), "ship": ship, "part": part, "uid": int(uid),
             "health": int(health), "speed": float(speed), "kind": kind,
+        })
+    return rows
+
+
+def parse_lost(out):
+    rows = []
+    for m in LOST_RE.finditer(out):
+        t, vessel, speed, experiments, crew_home, active = m.groups()
+        rows.append({
+            "t": float(t), "vessel": vessel, "speed": float(speed),
+            "experiments": int(experiments), "crew_home": int(crew_home),
+            "active": int(active),
         })
     return rows
 
@@ -4084,8 +4126,10 @@ def run_case(case):
     ascent = parse_scoped(world, parse_ascent)
     eva = parse_scoped(world, parse_eva)
     water = parse_scoped(world, parse_water)
+    waterpart = parse_scoped(world, parse_waterpart)
     flash = parse_scoped(world, parse_flash)
     damage = parse_scoped(world, parse_damage)
+    lost = parse_scoped(world, parse_lost)
     # Fed the WHOLE run, not the post-load world: a quicksave/quickload case's bed row is
     # printed at boot, before the load line that cuts world (1073-f), and the save it loads
     # stands on that same pad.
@@ -4159,7 +4203,7 @@ def run_case(case):
         "porkchop": porkchop, "surfmap": surfmap, "surfmark": surfmark, "surfv": surfv, "solar": solar, "att": att, "ascent": ascent, "eva": eva, "bedpad": bedpad, "skydim": skydim, "sun": sun, "gline": gline, "leglog": leglog, "grndlog": grndlog,
         "fuel": fuel, "drainlog": drainlog, "power": power, "dv": dv, "mass": mass,
         "proplog": proplog,
-        "water": water, "flash": flash, "damage": damage,
+        "water": water, "waterpart": waterpart, "flash": flash, "damage": damage, "lost": lost,
         "fleet": fleet,
         "maprail": maprail,
         "gear": gear,
@@ -5592,6 +5636,16 @@ def self_test():
          'health=0 speed=27.94 kind=splash',
          [("speed=27.94", "speed=nan"), ("health=0", "health=abc"),
           (" kind=splash", "")]),
+        ("LOST_RE", LOST_RE,
+         "[lost] t=112.5 vessel='splash' speed=41.47 experiments_lost=2 crew_home=0 active=1",
+         [("speed=41.47", "speed=-inf"), ("experiments_lost=2", "experiments_ost=2"),
+          ("crew_home=0 active=1", "crew_home=0")]),
+        ("LOST_ROSTER_RE", LOST_ROSTER_RE,
+         "[lost] 3 crew returned to the roster from 'splash' carrying 2 finding(s)",
+         [("carrying 2 finding(s)", "carrying 2 finding"), (" to the roster", "")]),
+        ("WATERPART_RE", WATERPART_RE,
+         "[waterpart] t=24.5s part=leg_1 uid=13 vol=0.462 m3 frac=0.655",
+         [("t=24.5s", "t=24.5"), ("vol=0.462 m3", "vol=0.462"), (" frac=0.655", "")]),
         ("BEDPAD_RE", BEDPAD_RE, '[bedpad] ship="racer" body=Kerbin site=main_space_port '
          'deck_m=8.62 hdg_site=+140.0 hdg_asked=-',
          [("hdg_site=+140.0", "hdg_site=+abc"), (" deck_m=8.62", ""),

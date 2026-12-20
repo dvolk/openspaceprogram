@@ -1,0 +1,33 @@
+# THE RETIREMENT ROW (#1666, #1553): what the flight closes with once the sea takes the hull.
+# 1666-b proves the hull is gone (no wet row); this one reads the bookkeeping, which is the part
+# a fix could get wrong while still deleting the vehicle. Mutation-checked both ways:
+# `if(false && water::splashHurts(wi.speed))` in reportWaterImpacts deletes the row outright, and
+# moving the splash gate's speed read from the contact substep to the tick's end moves
+# speed= off the [flash] figure and reddens the equality below. The tag carries TWO shapes
+# (game.cpp): the t= row below, and a crew-return line printed only when kerbals come home.
+# Both are parsed (LOST_RE / LOST_ROSTER_RE) because the unread-row guard names any printed
+# [lost] line no shape covers (#408); only the t= row reaches the `lost` list here.
+# Measured off --sim-steps 1500 (25.00 s, machine-independent, #1483): flash t=4.422
+# speed=41.47, lost t=4.4 crew_home=1 active=1. racer_legs carries one kerbal, so the
+# crew-return line must print exactly once; an empty-crew hull would print none, which is why
+# the roster count is asserted rather than assumed.
+NAME lost-row-books-the-entry
+CLAIM A hull the sea destroys closes its flight with one [lost] row naming the vessel, the speed it died at and the crew that came home, and the crew-return line agrees with the row's own count.
+KIND invariant
+ARGS --time-accel 1
+ARGS --startship splash,res/ships/racer_legs.json,Kerbin,flying-cruise,lat=-0.17,lon=260,alt=100,speed=1,pitch=-90
+ARGS --sim-steps 1500 --water-log --impact-destroy --orbit-interval 0.5
+EXPECT [lost]
+FORBID error:
+CHECK len(lost) == 1
+CHECK lost[0]["vessel"] == "splash"
+CHECK lost[0]["active"] == 1
+# One death, one speed: both rows print %.2f, so this is exact unless the gate books a speed
+# from a different moment than the contact it acted on.
+CHECK abs(lost[0]["speed"] - flash[0]["speed"]) < 1e-9
+# [lost] prints %.1f against the flash's %.3f: 0.022 today, and the only slack is the rounding.
+CHECK abs(lost[0]["t"] - flash[0]["t"]) < 0.06
+# The crew-return line (the sibling shape) and the row's own count cannot disagree: 1 kerbal in,
+# 1 kerbal home, one line. A row claiming crew_home>0 with no line -- or the reverse -- reddens.
+CHECK lost[0]["crew_home"] == 1
+CHECK out.count("crew returned to the roster from 'splash'") == 1

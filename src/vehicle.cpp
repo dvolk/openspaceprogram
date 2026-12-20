@@ -5904,13 +5904,14 @@ static void logGroundContact(double t, Vehicle *v, Part *p, const char *kind,
 /* Per-part buoyancy and water drag (src/water.h): clip each hull by the local
    sea-plane tangent, force at the wetted centroid, momentum-clamped drag.
    Mesh-mode seas only; a radial pre-test keeps space a no-op. */
-void Vehicle::applyWaterForces(double h) {
+void Vehicle::applyWaterForces(double h, bool logParts) {
     lastWaterForce = glm::dvec3(0.0);
     lastWaterDrag = glm::dvec3(0.0);
     lastWaterVolume = 0.0;
     lastWaterFrac = 0.0;
     lastWaterDepth = 0.0;
     lastWaterVrel = 0.0;
+    lastWaterParts.clear();
     waterImpact = WaterImpact{};
     if(m_parent == nullptr || frame == nullptr || hull == nullptr
        || !hullInWorld()) {
@@ -6015,6 +6016,10 @@ void Vehicle::applyWaterForces(double h) {
         totalVol += sub.volume;
         lastWaterFrac += frac;
         hits.push_back(Hit{p, rel, point, pOrient, sub.volume, frac});
+        if(logParts) {
+            lastWaterParts.push_back({ p->id, static_cast<unsigned long long>(p->uid),
+                                       wh.volume, frac });
+        }
     }
     lastWaterVolume = totalVol;
     if(hits.empty()) {

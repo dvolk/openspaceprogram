@@ -8,11 +8,11 @@ world (`e2e/fixtures/world`), uniformly (#1542); content correctness is
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 649 |
+| `invariant` | a behaviour or a player route the game must keep | 651 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 92 |
 | `harness` | CLI/test-engine plumbing, not game spec | 27 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **772** |
+| | **total** | **774** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -38,7 +38,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1380-a-stacking-two-shipped-hulls-diverges-at-level-flight.txt` | #1380 | --aero-sweep over res/ships/two_hulls.json -- liftbody_4m with liftbody_2m below it, 196 kg -- bills the hull-lift kernel's shape (no force to arithmetic dust at alpha 0, all of its slope there), a near-antisymmetric 2 kN m form-drag couple at +-30 deg, and a static margin of -0.183 m at level flight, which is the fix criterion and reads RED until the geometry changes. |
 | `flight/1496-a-banked-deck-edge-is-a-ramp-not-a-kerb.txt` | #1535 | Dead bed (#1535): from the #1533 tenth-along spawn the deck edge is a 1.6 m kerb, so this red witnesses the near-end bank, not the mid-deck ramp #1496 graded. |
 
-## flight (313)
+## flight (315)
 
 | case | kind | pins |
 |---|---|---|
@@ -355,6 +355,8 @@ witness that stopped witnessing asserts nothing.
 | `flight/1639-a-a-bad-ascent-number-refuses-at-boot.txt` | invariant | A malformed --ascent prints the named refusal and exits 1 instead of arming or aborting. |
 | `flight/1666-a-hull-dropped-on-the-sea-floats-where-it-comes-down.txt` | invariant | A hull that comes down on the sea under the splash speed floor gets wet, loses nothing, and floats with the sea carrying its weight. |
 | `flight/1666-b-splash-past-the-destroy-floor-retires-the-hull.txt` | invariant | A hull that comes down on the sea past the destroy floor is lost to the entry, and the sea never gets a wet row out of it. |
+| `flight/1666-c-the-lost-row-books-the-speed-the-sea-killed-the-hull-at.txt` | invariant | A hull the sea destroys closes its flight with one [lost] row naming the vessel, the speed it died at and the crew that came home, and the crew-return line agrees with the row's own count. |
+| `flight/1666-d-each-part-clips-its-own-waterline.txt` | invariant | The per-part water rows show each part clipped where that part stands, and the hull row's displaced volume is exactly their sum. |
 
 ## crew (43)
 

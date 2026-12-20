@@ -672,6 +672,16 @@ public:
     double lastWaterVolume = 0.0;                  // displaced volume [m^3]
     double lastWaterFrac = 0.0;                    // sum of part volume fractions
     double lastWaterDepth = 0.0;                   // COM below the sea sphere [m]
+    /* #1666: the totals above can only show a SUM, so no bed could ask which part the
+       waterline cut. Filled only when applyWaterForces' logParts is set, and cleared with
+       those totals, so a dry hull cannot print last tick's parts. */
+    struct WaterPartLog {
+        std::string part;        // Part::id, the same handle [damage]/[break] print
+        unsigned long long uid;
+        double volume;           // m^3 of THAT part's own convex hull
+        double frac;             // 0..1 of that part under the plane
+    };
+    std::vector<WaterPartLog> lastWaterParts;
     double lastWaterVrel = 0.0;                    // |COM velocity relative to water| [m/s]
     bool waterWet = false;                         // any part submerged last substep
 
@@ -1865,7 +1875,7 @@ public:
 
     /* Buoyancy + water drag, per SUBSTEP (src/water.h). Mesh-mode seas only;
        no-op elsewhere. Cheap radial cull before any clipping. */
-    void applyWaterForces(double h);
+    void applyWaterForces(double h, bool logParts = false);
 
     /* The armed control forces, per SUBSTEP. The EVA kerbal overrides (eva.h). */
     virtual void applyControlForces(double h);
