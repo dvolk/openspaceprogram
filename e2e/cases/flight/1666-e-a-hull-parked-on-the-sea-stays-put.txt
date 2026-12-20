@@ -1,0 +1,33 @@
+# A PARKED HULL STAYS PARKED (#1666). Buoyancy is built to oppose EFFECTIVE gravity:
+# applyWaterForces reads gravity PLUS frame->GetFictitiousAccel (src/vehicle.cpp:5961), and the
+# comment there says a hull floating on a rotating body's sea is "in equilibrium one way and
+# accelerating the next". Nothing watched the pairing when #1666 was filed.
+# LATITUDE IS THE WHOLE RIG. The imbalance that term cancels is TANGENTIAL -- centrifugal tilts
+# effective gravity away from the sea sphere's normal by ~sin(lat)cos(lat): nil at the equator,
+# maximal at 45. The first version of this bed copied 1666-a's equator spawn and passed with the
+# fictitious line DELETED, which taught me nothing. Same hull, same sea, lat 45 (t>15 s, 10 rows):
+#   CLEAN                    lat spread 0.000 m, lon spread 0.105 m, |hs| max 0.0019 m/s
+#   MUTATED (5961 removed)   lat spread 0.136 m, lon spread 0.105 m, |hs| max 0.0149 m/s
+# -- it slides equatorward and keeps accelerating, exactly the claim. Pins: 0.05 m of latitude
+# (2.7x under the mutant, nothing above clean) and 0.01 m/s of hs (5x under the mutant). Kerbin is
+# 10471.98 m/deg at R=600 km.
+# [surfinfo] lives in the PAINT path (main.cpp: `paint = !args.no_paint || ...`), so this is one of
+# the few beds that must NOT pass --no-paint; 1500 frames still cost only ~6 s of wall.
+# Blind: the longitude pin is a wander floor, not the pairing (0.105 m lands in BOTH runs -- the
+# settle slide), and a hull already moving through the water is not this rig.
+NAME parked-hull-on-the-sea-stays-put
+CLAIM A hull settled on a rotating body's sea holds its latitude: buoyancy opposes effective gravity, so no tangential component is left to slide it toward the equator.
+KIND invariant
+ARGS --time-accel 1
+ARGS --startship splash,res/ships/racer_legs.json,Kerbin,flying-cruise,lat=45,lon=260,alt=14,speed=1,pitch=-90
+ARGS --sim-steps 1500 --water-log --info-log --orbit-interval 1.0
+EXPECT [surfinfo]
+FORBID error:
+# Premise: afloat, at rest relative to the water.
+CHECK last(water)["wet"] == 1
+CHECK abs(last(water)["vrel"]) < 0.05
+# THE PAIRING: no latitudinal slide once settled (mutant: 0.136 m and growing).
+CHECK (max(s["lat"] for s in surf if s["t"] > 15.0) - min(s["lat"] for s in surf if s["t"] > 15.0)) * 10471.98 < 0.05
+CHECK max(abs(s["hs"]) for s in surf if s["t"] > 15.0) < 0.01
+# Wander floor: the settle slide puts ~0.1 m of longitude in both runs, so this only catches gross drift.
+CHECK (max(s["lon"] for s in surf if s["t"] > 15.0) - min(s["lon"] for s in surf if s["t"] > 15.0)) * 10471.98 < 0.5
