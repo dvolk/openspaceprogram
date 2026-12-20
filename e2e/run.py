@@ -605,7 +605,10 @@ BEDPAD_RE = rowRE(
 # one row per sample. ray=none = the collision world has nothing here; wheel= is what
 # Vehicle::groundContact answers, the higher of the collider and the analytic surface.
 GLINE_RE = rowRE(
-    r"\[gline\]\s+d=\s*([-+\d.]+)\s+ana=\s*([-+\d.]+)\s+ray=(none|[-+\d.]+)"
+    # ray= needs its own \s*: the printer pads that field (%+8.3f), so a site whose
+    # ground stands under 100 m ASL emits "ray= +9.302" and every hit row used to be
+    # refused -- only ray=none rows parsed (seen when #1655 moved ksc_runway 161 m -> 13 m).
+    r"\[gline\]\s+d=\s*([-+\d.]+)\s+ana=\s*([-+\d.]+)\s+ray=\s*(none|[-+\d.]+)"
     r"(?:\s+over_ground=\s*([-+\d.]+))?\s+wheel=\s*([-+\d.]+)"
     r"(?:\s+tilt=\s*([-+\d.]+))?"
 )
@@ -5604,6 +5607,13 @@ def self_test():
          ' over_ground= +0.103 wheel=+161.103 tilt= 30.0',
          [("ray=+161.103", "ray=abc"), (" wheel=+161.103", ""),
           ("ana=+161.000", "ana=nan")]),
+        # The same row at a site whose ground stands in TWO digits, which pads every
+        # width-gated field with a leading space. The first fixture alone let GLINE_RE
+        # parse only ray=none rows for six weeks (#1655 moved ksc_runway down to 13 m).
+        ("GLINE_RE", GLINE_RE, '[gline] d=  +40.00 ana= +13.252 ray=  +9.302'
+         ' over_ground=  -3.950 wheel= +13.252 tilt= 30.0',
+         [("ray=  +9.302", "ray=abc"), ("wheel= +13.252", "wheel= +13.25x"),
+          ("ana= +13.252", "ana=nan")]),
         ("GEAR_RE", GEAR_RE, '[gear] t=1.0s ship="gearroot" stowed=0 wheels=1 legs=0 '
          'bearing=0 refused=no_host',
          [("refused=no_host", "refused=-nan")]),

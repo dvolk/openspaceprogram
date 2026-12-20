@@ -3,9 +3,9 @@
 # ground law (buildings.cpp groundLineProbe): ray= is the collision world, ana= the
 # analytic surface, wheel= what a wheel there would get: the probe calls the same
 # wheel.h::groundDist that Vehicle::groundContact answers with. runway.obj is a 6 m-deep
-# bank dug into ground that stands only 2.0-2.9 m below the deck, so from ~35 m off the
-# centreline the collider lies BELOW the ground (-3.48 m at 40 m out) and at its outline
-# (~41 m) the answer hands back to the analytic surface with a 3.5 m step: a hull
+# bank dug into ground that stands only 2.0-3.0 m below the deck, so from ~35 m off the
+# centreline the collider lies BELOW the ground (-3.95 m at 40 m out) and at its outline
+# (~40.5 m) the answer hands back to the analytic surface with a ~4 m step: a hull
 # rolling off a deck edge drives into a trench and up a kerb at its end. groundContact
 # now answers the higher of the two, and this bed pins that the step is gone while the
 # burial is still there -- the mesh was not re-cut, the law took it.
@@ -13,11 +13,14 @@
 # middle), one azimuth; the probe's ray is a 28 m vertical band of its own, not a
 # strut-aligned wheel ray, and no start hull means no max-LOD ground leaves, so ana=
 # carries the terrain here exactly as it does for a wheel away from a pad.
-# MUTATION, measured: make wheel.h::groundDist answer the ray alone and wheel= drops to
-# ray= (+157.641 against ana=+161.125 at d=40), reddening the order pin AND the maxstep
-# pin, which comes back at 3.954 m near d=40.5 -- down onto the buried collider and back
-# up at its outline. Because the probe calls that function, the pin holds the law the
+# MUTATION, measured 2026-12-20 at the #1655 point (-12.7/89.5, ground 13.3 m ASL): make
+# wheel.h::groundDist answer the ray alone and wheel= drops to ray= (+9.503 against
+# ana=+13.453 at d=40), reddening the order pin AND the maxstep pin, which comes back at
+# 3.942 m at d=+40.5. Because the probe calls that function, the pin holds the law the
 # wheels run rather than a copy of it.
+# Re-sited 2026-12-20, and it was red for a harness reason: GLINE_RE had no \s* after
+# ray=, so it read only the 20 ray=none rows per walk -- the old 161 m point printed that
+# field unpadded and hid it. 82 of the 122 rows it is offered now read.
 NAME a-wheel-takes-the-higher-of-collider-and-ground
 CLAIM A wheel's ground never follows a collider below the ground that collider is built into: walked off a runway's deck edge and down its bank, the surface it gets steps by no more than the bank's own slope.
 KIND invariant
@@ -32,8 +35,8 @@ CHECK any(g["tilt"] > 25.0 for g in gline if g["tilt"] is not None)
 CHECK min(g["over"] for g in gline if g["over"] is not None) < -2.0
 CHECK all(g["wheel"] >= g["ana"] - 1e-9 for g in gline)
 # 0.70 m between neighbours against the bank's own tan(30) x 1 m = 0.577 m of slope,
-# with room for the deck's edge cell. Pre-#1535 the worst step here was 3.48 m, at the
-# collider outline; |d(d)| < 1.05 keeps each walk's neighbours, not the seam between
-# the two walks.
+# with room for the deck's edge cell. Asked the ray alone the worst step here is 3.94 m
+# (measured 2026-12-20), at the collider outline; |d(d)| < 1.05 keeps each walk's
+# neighbours, not the seam between the two walks.
 CHECK (lambda rs: max((abs(b["wheel"] - a["wheel"]) for a, b in zip(rs, rs[1:]) if abs(b["d"] - a["d"]) < 1.05), default=0.0) < 0.70)(gline)
 FORBID error:
