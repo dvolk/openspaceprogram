@@ -18,20 +18,22 @@
 #     moved by 0.06; here it moves fwd by ~2.5, because it is a real orbit (the
 #     max below, pose-pinned on yaw rather than on wall-clock row times).
 #   Pan down and the drag parks at a stop, pitch exactly at hi and never past it.
-#     At the shipped 10 m distance that stop is the 1.52 pole clamp, not the deck:
-#     the hub pad stands the racer's COM 11.84 m over the drawn ground, further
-#     down than the orbit radius, so deckPitchLimit() clamps away and camh -10.0
-#     leaves the lens 1.8 m above the deck plane.
+#     At the shipped 10 m distance that stop is already the deck, not the 1.52 pole
+#     clamp: the hub pad stands the racer's COM 4.97 m over the drawn ground (deck
+#     height_m 1.75 since #1655 re-surveyed it; 11.84 m after 137e6fd5, 8.2 m before),
+#     so deckPitchLimit() bites at hi=+0.40779 and camh -4.0 leaves the lens 1 m above
+#     the deck plane.
 #   THEN ZOOM OUT, which is where the angle-stops-the-camera trick is actually
 #     tested: the stop shrinks with distance (asin((h_com-1)/d)) and ComputeView()
-#     pulls the pitch back to it -- hi=+1.0045 rad at 12.8 m out, +0.4100 at 27.2
+#     pulls the pitch back to it -- hi=+0.24292 rad at 16.5 m out, +0.14642 at 27.2
 #     -- so the camera holds 1 m off the deck at 27 m out instead of sliding under
 #     Kerbin. Enforcing the stop only on the drag that set it left camh at -21 m,
 #     then -58 m, with the ship still drawn. At any stop camh = -(h_com -
-#     kCamDeckClearanceM) exactly, so the band below reads the pad's height: 11.84
-#     m since 137e6fd5 moved the hub pad beside the runway, 8.2 m before it. A low
-#     worm's-eye view is reachable now, which is what "can't go below the
-#     horizon" was asking for.
+#     kCamDeckClearanceM) exactly, so the band below reads the pad's height: 4.97 m
+#     since #1655 re-surveyed the deck to height_m 1.75, 11.84 m after 137e6fd5, 8.2 m
+#     before that. A low worm's-eye view is reachable now, which is what "can't go below the
+#     horizon" was asking for -- though at the shipped space port it is under 4 m deep,
+#     because that deck sits only 1.75 m off the ground.
 # Deliberately golden: the numbers are measured, and re-measuring them is what
 # tuning the blend (or #916's terrain-aware clamp) means. --cam-gizmo rides
 # along because nothing else exercises that overlay, and the default GL_/
@@ -54,9 +56,9 @@ CHECK all(r["ax1"] is not None and r["ax1"] > 89.0 for r in cam)
 CHECK all(abs(r["roll"]) < 1.0 for r in cam)
 CHECK max(abs(a["fwd"][0] - b["fwd"][0]) + abs(a["fwd"][1] - b["fwd"][1]) + abs(a["fwd"][2] - b["fwd"][2]) for a in cam if abs(a["yaw"]) < 1e-9 for b in cam if b["yaw"] < -2.9) > 1.0
 CHECK all(abs(r["pitch"] - r["hi"]) < 1e-4 for r in cam if r["pin"] == "hi")
-CHECK any(r["pin"] == "hi" and 0.5 < r["hi"] < 1.2 for r in cam)
+CHECK any(r["pin"] == "hi" and 0.35 < r["hi"] < 0.5 for r in cam)
 CHECK max(r["dist"] for r in cam) > 20.0
-CHECK min(r["camh"] for r in cam) > -12.0
-CHECK min(r["camh"] for r in cam) < -10.5
+CHECK min(r["camh"] for r in cam) > -5.0
+CHECK min(r["camh"] for r in cam) < -3.0
 FORBID error:
 LIMIT 60
