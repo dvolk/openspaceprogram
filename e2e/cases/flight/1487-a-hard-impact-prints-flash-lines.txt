@@ -20,8 +20,13 @@ CHECK all('ship="drop"' in ln and 'active=1' in ln and 'kind=rigid' in ln for ln
 CHECK all('other=terrain' in ln for ln in out.splitlines() if ln.startswith('[flash] '))
 # A real impact has solver impulse; a speculative manifold point that never closed has none.
 CHECK all(int(re.search(r'impulse=(\d+)', ln).group(1)) > 0 for ln in out.splitlines() if ln.startswith('[flash] '))
-# The pre-step snapshot: the worst closing speed is the fall, not the solver's ~0.
-CHECK max(float(v) for v in re.findall(r'\[flash\].*?speed=([\d.]+)', out)) > 500.0
+# The pre-step snapshot: the worst closing speed is the fall, not the solver's ~0. Measured
+# 300.56 m/s (worst of six rows, identical across two --sim-steps runs), and the fall is
+# drag-limited rather than a free 6 km drop, so the band is 200..400 rather than a figure the
+# old >500 literal assumed. Either end reddens on its own: reading velocity after
+# stepSimulation lands near 0, and a speed lifted from the orbital state instead of the
+# contact would blow past 400.
+CHECK 200.0 < max(float(v) for v in re.findall(r'\[flash\].*?speed=([\d.]+)', out)) < 400.0
 # Every printed point is a hard contact by the issue's threshold, not resting support.
 CHECK all(float(v) >= 10.0 for v in re.findall(r'\[flash\].*?speed=([\d.]+)', out))
 # Two different compound children hit (tank_upper and wheel_1 in this drop), which
