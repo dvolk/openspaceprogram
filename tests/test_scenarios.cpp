@@ -1270,8 +1270,8 @@ static void check_wind() {
     }
 
     /* The Kerbal airs' EXPANSION (#1546): the file carries anchors + wind_gen, so only a
-       loaded file shows the belts (counts: docs/aero.md). The equatorial belt keeps
-       amplitude 1; Kerbin's first off-equator belt blows WEST -- north_pad lives in it. */
+       loaded file shows the belts (counts: docs/aero.md). The probe sits at lat 20, inside
+       Kerbin's first westward belt at any jitter -- no shipped Kerbin pad is there now. */
     {
         System sys;
         if(load_shipped("res/systems/ksp_system.json", sys)) {

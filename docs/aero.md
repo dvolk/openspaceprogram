@@ -512,9 +512,11 @@ cascade argument is weakest") had it backwards: that is the jet-forming regime �
 40 m/s column gives Ro 0.043 — and the generator only refuses above Ro ≈ 2.1. Belt counts from
 each body's own spin: Kerbin/Shay 4 belts per hemisphere (9 bands, 18 rows), Jool/Duna 3 (7 bands),
 Laythe 2 (5), Eve 1 (3). The equatorial belt keeps amplitude 1, so the fastest wind and every
-q/Mach figure are the anchors' own; the equatorial pads keep their column, while `north_pad`
-(29.4°N) flips from +5.039 m/s east to −2.834 west in the first westward belt (×0.1^¼) and
-`polar_pad` reads ×0.1. The Surface Map's `kMinArrowRings` is 10, so Kerbin's 9 bands draw the
+q/Mach figure are the anchors' own; the equatorial pads keep their column, while a pad at
+29.4°N would sit in the first westward belt (×0.1^¼, −2.81 m/s). Since #1655 none does:
+`north_pad` and `north_airstrip` live at 46.4°N, in the second belt (×0.1^½ — measured
++1.595 m/s east, wind_north 0.0, by e2e 1225-a), and `polar_pad` reads ×0.1. The Surface
+Map's `kMinArrowRings` is 10, so Kerbin's 9 bands draw the
 uniform grid — whose arrows still sample the belts, direction alternating — not one ring per
 band. The live expansion is pinned in `test_scenarios` (row counts, equatorial amplitude, the
 first westward belt's sign and 0.1^¼ decay); e2e flies the frozen e2e world, which keeps the

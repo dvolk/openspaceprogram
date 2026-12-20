@@ -43,27 +43,31 @@ is a render-side thing) — plus the half-budget hysteresis and whenever the
 builder got to it. Measured with `--terrain-log`:
 
 Every row below is `--system res/systems/ksp_system.json --startship racer,
-res/ships/racer.json,Kerbin,pad --terrain-sync --terrain-log --time-accel 0
---sim-steps 400`, default window, default `--terrain-px 512`, re-measured after
-#1576 -- the earlier version of this table predates the LOD fix (#1573) and its
-patch counts were off by hundreds (the table itself was refreshed for #1568). The free-camera rows add
-`--free-cam-llh 268.8318 -1.0122 <metres> --free-cam-look 90 -6`.
+res/ships/racer.json,Kerbin,pad --terrain-sync --terrain-log --time-accel 0 --timeout 20`,
+default window, default `--terrain-px 512`, re-measured 2026-12-20 — the pad camera sits over
+`main_space_port`, and #1655 moved that pad from -1.0122/268.8318 to -12.85/89.65, so every
+figure here is off the moved site. (The command used to end itself with `--sim-steps 400`;
+that still works, but at `--terrain-sync` every frame rebuilds the pile synchronously and 400
+frames now costs minutes, so the probe runs 20 s of wall clock. `--terrain-sync` is what makes
+that honest: the FIRST `[terrain]` row is already the settled set — at `--orbit-interval 0.5`
+across 6 s exactly one row prints, because the row tracks changes rather than frames.
+Earlier versions of this table predate the LOD fix (#1573),
+whose patch counts were off by hundreds, and the 2026-12-17 pass at the [8,12] -> [8,14] leaf
+cap (#1568) read 898 / 890 / 974 / 386 with `collision=84`; the 20 km row is the one that did
+not move.) The free-camera rows add `--free-cam-llh 89.65 -12.85 <metres> --free-cam-look 90 -6`.
 
 | pose | cap | patches | deepest | collider | collision |
 |---|---|---|---|---|---|
-| pad camera, shipped | 14 | 898 | 14 | 12 | 84 |
-| free camera 100 m over the pad | 14 | 890 | 14 | 12 | 84 |
-| free camera 100 m, `--terrain-depth 16` | 16 | 974 | 16 | 12 | 84 |
+| pad camera, shipped | 14 | 878 | 14 | 12 | 64 |
+| free camera 100 m over the pad | 14 | 874 | 14 | 12 | 64 |
+| free camera 100 m, `--terrain-depth 16` | 16 | 958 | 16 | 12 | 64 |
 | free camera 20 km over the pad | 14 | 386 | 8 | 12 | **0** |
-
-Re-measured 2026-12-17 after the leaf cap went [8,12] -> [8,14] (#1568); at the old cap the pad
-row read 754 / 12 and the 20 km row is unchanged but for the cap column.
 
 Two things this table now says that the old one could not. A camera 100 m up
 does drill to the cap: pre-#1573 the ask stopped at 13 there and the row read
 `collision=0`, which was #1573's bug, not a property of the pose. And once the
 cap is at or past the collider level, the collision count is **independent of
-the cap** -- cap 14 answers the same 84 as cap 12, because the count is patches
+the cap** -- cap 14 answers the same 64 as cap 16, because the count is patches
 *at one level*, and which patches exist there is decided by the splits above it.
 Before the split the same pair read 84 and 64, which is why the old table looked
 non-monotone and the knob looked unsafe.
