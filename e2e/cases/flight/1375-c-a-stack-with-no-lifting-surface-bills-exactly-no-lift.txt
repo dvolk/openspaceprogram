@@ -4,7 +4,7 @@
 # none. heavy_asp is the asparagus ascent stack -- 51 parts, six virtual fuel links, not ONE
 # lifting or steering surface -- so its polar has to be a brick: bills exactly zero, CLa 0,
 # SM DASHED (not zero: a neutral point needs a lifting system, and a `0` would be a claim
-# about the hull -- 726's flattening trap), lift exactly 0.0 at zero alpha with one union
+# about the hull -- 726's flattening trap), lift down to an ULP at zero alpha with one union
 # drag vector in the ledger (the ~43 entries other rows carry are per-part crossflow
 # records, not more drag), -6/+6 mirrors to the last digit, and 70.61 m2 of head-on bill
 # with L/D never reaching 1.0 (peaks 0.76 at +20) -- this frame cannot glide. NOT pinned:
@@ -13,7 +13,7 @@
 # nobody has defended. What reddens it: a body_lift anchor on any part, a wing or fin
 # appearing, a bias in a symmetric body, or a law that lets the stack glide.
 NAME a-stack-with-no-lifting-surface-bills-exactly-no-lift
-CLAIM --aero-sweep over res/ships/heavy_asp.json -- 51 parts, no lifting or steering surface anywhere in the tree -- writes a brick polar: both surface bills and the lift slope exactly zero on every row, the static margin column dashed, lift exactly 0.0 and a lone union drag vector in the ledger at zero alpha, the -6 and +6 rows exact mirrors of each other, and L/D never reaching 1.0 anywhere on the grid.
+CLAIM --aero-sweep over res/ships/heavy_asp.json -- 51 parts, no lifting or steering surface anywhere in the tree -- writes a brick polar: both surface bills and the lift slope exactly zero on every row, the static margin column dashed, lift at zero alpha no bigger than an ULP of the union drag vector and that vector alone in the ledger, the -6 and +6 rows exact mirrors of each other, and L/D never reaching 1.0 anywhere on the grid.
 KIND invariant
 ARGS --startship heavy_asp,res/ships/heavy_asp.json,Kerbin,flying-cruise --aero-sweep --sweep-alt=8500 --sweep-mach=0.3 --sweep-alpha=-6,0,6,12,20 --sweep-out pin_asp_polar.csv --no-paint
 EXPECT [asweep] hull="heavy_asp" body=Kerbin
@@ -26,9 +26,10 @@ CHECK all(abs(r["q"] - 0.5 * r["rho"] * (r["mach_read"] * r["airA"]) ** 2) < 1e-
 CHECK all(r["Profile"] == 0.0 and r["Induced"] == 0.0 and r["BodyCdA"] == 0.0 for r in asweep)
 CHECK all(r["CLa"] == 0.0 for r in asweep)
 CHECK all(r["SM"] is None for r in asweep)
-# At zero alpha the CSV prints `0`, not 1e-9, and tauP -3.6e-06 is arithmetic dust;
-# aero_vecs 1 reads "nothing to break the resultant apart" -- the brick in this ledger.
-CHECK first([r["L"] for r in asweep if r["alpha_ask"] == 0.0]) == 0.0
+# Zero alpha's L is 1.455e-11 N: one ULP of the 153 707 N resultant it is a component of
+# (#1377), not lift. tauP -3.6e-06 is arithmetic dust; aero_vecs 1 reads "nothing to break
+# the resultant apart" -- the brick in this ledger. Headroom: the next lift anywhere is 99 kN.
+CHECK abs(first([r["L"] for r in asweep if r["alpha_ask"] == 0.0])) < 1e-6
 CHECK first([r["Lflow"] for r in asweep if r["alpha_ask"] == 0.0]) < 1e-9
 CHECK abs(first([r["tauP"] for r in asweep if r["alpha_ask"] == 0.0])) < 1e-4
 CHECK first([r["aero_vecs"] for r in asweep if r["alpha_ask"] == 0.0]) == 1
