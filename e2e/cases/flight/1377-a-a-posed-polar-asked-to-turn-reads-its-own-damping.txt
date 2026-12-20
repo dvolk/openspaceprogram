@@ -40,7 +40,11 @@ CHECK first([r for r in asweep if r["alpha_ask"] == 0.0 and r["rate_ask"] == -0.
 # A brick flying straight: one resultant, no lift. Turning is what itemises it, and the
 # lift that appears is odd in the rate on a hull that books NONE without the spin.
 CHECK first([r for r in asweep if r["alpha_ask"] == 0.0 and r["rate_ask"] == 0.0])["aero_vecs"] == 1
-CHECK first([r for r in asweep if r["alpha_ask"] == 0.0 and r["rate_ask"] == 0.0])["L"] == 0.0
+# Magnitude, not a bit pattern: that L used to read exactly 0.0 and now reads 1.455e-11 N --
+# one ULP of a 153 707 N sum (9e-17 relative), the residue a part-position nudge leaves behind.
+# The spin rows beside it book 227 N, so 1e-6 is six orders of headroom and still reddens any
+# law that starts lifting a brick head-on.
+CHECK abs(first([r for r in asweep if r["alpha_ask"] == 0.0 and r["rate_ask"] == 0.0])["L"]) < 1e-6
 CHECK first([r for r in asweep if r["alpha_ask"] == 0.0 and r["rate_ask"] == 0.2])["aero_vecs"] > 10
 CHECK first([r for r in asweep if r["alpha_ask"] == 0.0 and r["rate_ask"] == -0.2])["aero_vecs"] > 10
 CHECK first([r for r in asweep if r["alpha_ask"] == 0.0 and r["rate_ask"] == 0.2])["L"] < -100.0

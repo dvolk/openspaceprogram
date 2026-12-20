@@ -1,7 +1,7 @@
-# #1236: the XR-2 rolls 11 s to 117.4 m/s and, lever held at 0.4, CLIMBS to its ceiling --
-# 7164 m at t=400, its last row, still climbing; its per-ten-second climb decays 194 m -> 31 m
+# #1236: the XR-2 rolls 11 s to 117.6 m/s and, lever held at 0.4, CLIMBS to its ceiling --
+# 6995 m at t=400, its last row, still climbing; its per-ten-second climb decays 221 m -> 17 m
 # from t=150 on. Thrust on every row is the single-stream law for its 0.35 m2 mouth at 40%; the
-# authored trim holds AoA at 2.9 deg while speed trades against height (v 94.3..108.1 m/s
+# authored trim holds AoA at 2.9 deg while speed trades against height (tas 111.2..136.5 m/s
 # over the last 280 s). Reddened by a lever that ignores the throttle, by a hull rotating
 # before the deck lets go (#1254), or by the ceiling running away. WHAT THE BIGGER RUNWAY
 # DID (18fc9a5d: ksc_runway heading 5 -> 90 deg, deck 900 -> 2000 m): the same rig on Dec-8
@@ -9,11 +9,16 @@
 # 2 km of deck it is airborne at 117 m/s by t=11 and carries the energy up. The two flights
 # sit 0.1 deg apart in trim (2.8 vs exactly 2.90 on all 341 flying rows) and land on
 # opposite sides of glide/climb -- that thinness is filed as a question, not papered over.
+# WHY THE SPEED PIN READS tas= AND NOT |v|= (2026-12-20): Kerbin's wind belts regenerated with
+# the terrain run, so the along-track wind at ~6.6 km went from ~25 m/s on the nose (Dec-12) to
+# ~2 m/s today. Ground speed over t=120..400 followed: 94.3..108.1 then, 93.7..163.2 now. The
+# airspeed the hull is actually billed on barely moved: 112.1..135.4 then, 111.2..136.5 now.
+# Same flight, different wind -- |v| is scenery, tas is the airframe.
 # Tolerances: bands from one HEAD run plus slack, quoted per CHECK below. Blind: the pins
 # come in halves -- the swing pair passes a gliding hull and the mean-rise pair a climbing
 # one; neither says WHICH, and no band here is a law of the airframe.
 NAME xr2-takes-off-and-holds-its-line
-CLAIM The XR-2 releases its brakes, rolls 11 s down the 2000 m runway and leaves it at 117.4 m/s, and with its lever held at 0.4 it climbs to its ceiling -- cresting 7164 m near t=400 with its per-ten-second climb decaying from 194 m to 31 m -- while holding an angle of attack inside 2.70..2.90 deg on every row from t=60 on, trading its speed inside 94.3..108.1 m/s, and on every row the thrust the sim armed is the single-stream law for its 0.35 m2 mouth at 40% of the machine.
+CLAIM The XR-2 releases its brakes, rolls 11 s down the 2000 m runway and leaves it at 117.6 m/s, and with its lever held at 0.4 it climbs to its ceiling -- cresting 6995 m near t=400 with its per-ten-second climb decaying from 221 m to 17 m -- while holding an angle of attack inside 2.70..2.90 deg on every row from t=60 on, trading its airspeed inside 111..137 m/s, and on every row the thrust the sim armed is the single-stream law for its 0.35 m2 mouth at 40% of the machine.
 KIND golden
 ARGS --time-accel 1 --startship xr2,res/ships/xr2.json,Kerbin,pad,ksc_runway
 ARGS --sim-steps 24000 --drag-log --drain-log --mass-log --no-paint
@@ -26,26 +31,29 @@ EXPECT [mass]
 # Row counts first: the pairing below walks two lists positionally, and all() over an empty or half-parsed list is true (#653).
 CHECK len(drag) >= 380
 CHECK len(drainlog) >= 760
-# THE ROLL: about twenty one-second rows below 300 m, the last at ~117 m/s of air; both halves matter (a hull lifting off at 40 m/s is a wheel-walk, one needing 200 m/s has no runway), so the window is on the rotation speed, not "got up". Measured 20 rows, 117.39 m/s at t=11, above 300 m from t=21; Dec-8 measured 21 rows at 130.4 m/s, hence the 123 ceiling.
+# THE ROLL: about twenty one-second rows below 300 m, the last at ~117 m/s of air; both halves matter (a hull lifting off at 40 m/s is a wheel-walk, one needing 200 m/s has no runway), so the window is on the rotation speed, not "got up". Measured 22 rows, 117.64 m/s at t=18, above 300 m from t=23. The count sits at the 22 ceiling because the runway moved 148 m down the hill (#1655), so more of the roll is under 300 m ASL; the Dec-12 site measured 20.
 CHECK all(d["v"] < 1.0 for d in drag if d["t"] <= 1)
 # A band, not an equality: the count reads a log-tick boundary rather than a law (a hinge-delay change once moved rotation ~0.1 s and 20 became 19).
 CHECK 18 <= len([d for d in drag if d["alt_asl"] < 300 and d["t"] < 60]) <= 22
 CHECK 112 < max(d["v"] for d in drag if d["alt_asl"] < 300) < 123
-# THE LAW AT A SET LEVER: drainlog[1::2] carries drag[i]'s own second; rows before t=4 are excluded (the F press is still ramping). What the sim arms must be lever x 1/2 rho A (v_e^2 - v^2) for the authored 0.35 m2 mouth (v_e 700 m/s) -- and this is the only case running the jet PART-OPEN: a lever that ignored the throttle would pass every full-lever pin and fails here.
-CHECK all(abs(x["thrust"] - 0.4*0.5*d["rho"]*0.35*(490000.0 - d["v"]*d["v"])) < 0.025*x["thrust"] for d,x in zip(drag, drainlog[1::2]) if d["t"] >= 4)
-# HOW THE CLIMB DECAYS: 1674.8 m of altitude travel across t=60..120 against 486.4 m across t=300..400 -- the air thins, the excess thrust thins with it, and the path flattens toward the ceiling. The ceilings leave room for a few percent of aero change and still redden the 2.5 km yo-yo this bed used to catch.
+# THE LAW AT A SET LEVER: drainlog[1::2] carries drag[i]'s own second; rows before t=4 are excluded (the F press is still ramping). What the sim arms must be lever x 1/2 rho A (v_e^2 - v_air^2) for the authored 0.35 m2 mouth (v_e 700 m/s) -- on the AIR-RELATIVE speed, which is what jetEngine() is handed (vehicle.cpp:8519): quoted off tas= the match is 0.0001 max across the 400 rows, off |v|= it drifts to 0.017 once a ~25 m/s belt is in the sky, so the old 2.5% band was wind slack masquerading as law slack. And this is the only case running the jet PART-OPEN: a lever that ignored the throttle would pass every full-lever pin and fails here.
+CHECK all(d.get("tas") is not None and abs(x["thrust"] - 0.4*0.5*d["rho"]*0.35*(490000.0 - d["tas"]*d["tas"])) < 0.005*x["thrust"] for d,x in zip(drag, drainlog[1::2]) if d["t"] >= 4)
+# HOW THE CLIMB DECAYS: 1693.4 m of altitude travel across t=60..120 against 380.7 m across t=300..400 -- the air thins, the excess thrust thins with it, and the path flattens toward the ceiling. The ceilings leave room for a few percent of aero change and still redden the 2.5 km yo-yo this bed used to catch.
 CHECK max(d["alt_asl"] for d in drag if d["t"] >= 300) - min(d["alt_asl"] for d in drag if d["t"] >= 300) < 560
 CHECK (max(d["alt_asl"] for d in drag if 60 <= d["t"] < 120) - min(d["alt_asl"] for d in drag if 60 <= d["t"] < 120)) > 1500
 CHECK max(d["alt_asl"] for d in drag if d["t"] >= 300) - min(d["alt_asl"] for d in drag if d["t"] >= 300) < max(d["alt_asl"] for d in drag if 60 <= d["t"] < 120) - min(d["alt_asl"] for d in drag if 60 <= d["t"] < 120)
-# And it is FLYING while it does that: never stalled (the authored trim holds alpha at 2.90 deg, nowhere near stall), never near the 700 m/s nozzle wall, well clear of the deck by t=120 -- the floor used to catch a hull that could not clear the deck after rotation (#1254), and measures 4224.0 m at t=120 now.
+# And it is FLYING while it does that: never stalled (the authored trim holds alpha at 2.90 deg, nowhere near stall), never near the 700 m/s nozzle wall, well clear of the deck by t=120 -- the floor used to catch a hull that could not clear the deck after rotation (#1254), and measures 4154.8 m at t=120 now.
 CHECK all(2.4 < d["aoa"] < 3.3 for d in drag if d["t"] >= 60)
 CHECK max(d["mach"] for d in drag) < 0.55
 CHECK min(d["alt_asl"] for d in drag if d["t"] >= 120) > 4000
-# THE OTHER HALF OF "SETTLES": the path flattens (above) AND the mean RISES while its rate decays -- 5285.2 m at t=150..200 against 7069.5 at t=350..401, 1784.3 m over the span, and the last fifty seconds buy 198 m where the fifty before them bought 280 m. That decay is the ceiling: 0.4 of the lever cannot lift this hull much past ~7.5 km. If the envelope issue ever decides the XR-2 should cruise level, THIS is the CHECK that goes red first.
+# THE OTHER HALF OF "SETTLES": the path flattens (above) AND the mean RISES while its rate decays -- 5232.6 m at t=150..200 against 6938.5 at t=350..401, 1705.9 m over the span, and the last fifty seconds buy 132 m where the fifty before them bought 249 m. That decay is the ceiling: 0.4 of the lever cannot lift this hull much past ~7 km. If the envelope issue ever decides the XR-2 should cruise level, THIS is the CHECK that goes red first.
 CHECK (lambda m1,m2: 1500 < m2 - m1 and m2 - m1 < 2050)((lambda lo,hi: sum(d["alt_asl"] for d in drag if lo <= d["t"] < hi)/len([d for d in drag if lo <= d["t"] < hi]))(150,200),(lambda lo,hi: sum(d["alt_asl"] for d in drag if lo <= d["t"] < hi)/len([d for d in drag if lo <= d["t"] < hi]))(350,401))
 CHECK (lambda f: f(349) - f(300) > f(399) - f(350) > 100.0)(lambda t: min(drag, key=lambda d: abs(d["t"] - t))["alt_asl"])
 # Its teeth, measured from logs rather than new runs: the Dec-8 build (before 18fc9a5d) reddens both trend pins above -- it crested 3102 m with its mean FALLING 725 m -- and this build reddened the pre-runway bands (max deck v, the <450 m swing, the falling-mean band, the 115..160 speed band). The lever pair (0.7, 1.0) used to redden the falling-mean band from either side; these bands are quoted from one run at lever 0.4, so re-measure that pair before trusting an edge.
-CHECK all(90.0 < d["v"] < 115.0 for d in drag if d["t"] >= 120)
+# Airspeed, not ground speed (see the wind note up top): measured tas 111.16..136.52 m/s over
+# t>=120 today against 112.06..135.39 on Dec-12, while |v| for the same rows ran 93.66..163.20
+# and 94.27..108.14. Pinning |v| here would have been a wind pin all along.
+CHECK all(d.get("tas") is not None and 110.0 < d["tas"] < 140.0 for d in drag if d["t"] >= 120)
 # The VAB's static margin, carried from the roll through the climb: +0.68..+0.70 m; the row that dashes it is the one at rest on the deck, where there is no flow to measure against.
 CHECK all(0.66 < d["sm"] < 0.73 for d in drag if d.get("sm") is not None)
 # THE MOUTH THE AIR CAN REACH (#1207): the nacelle sits behind pod, tanks and nose the whole time, so the exposure column reads 0.000 through the roll, the rotation and the whole climb -- the number an inlet bill would have to move, while the 41 kN above is metered against the whole authored mouth regardless. Two pins so a dash cannot pass as a zero: none of the 400 rows is exposed, and none of them dashes the column.
