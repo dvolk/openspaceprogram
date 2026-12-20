@@ -34,8 +34,9 @@ CHECK (lambda g: len([m for m in g if m["kind"] == "runway"]) == 6 and len([m fo
 # point, since the same flag is what decides a spawn pose (vehicle.cpp) and whether the HSI
 # draws a glide funnel (hsi.cpp).
 CHECK (lambda g: sorted(m["id"] for m in g if m["kind"] == "runway") == sorted(["ksc_runway", "north_airstrip", "south_airstrip", "equator_airstrip", "highland_airstrip", "antipodal_airstrip"]))((lambda s: [m for m in surfmark if m["t"] == s["t"]])(last(surfmark)))
-# The neighbour pair, one row each: at 258.2915/29.3737 and 258.3391/29.3737 these two marks
-# sit within a glyph of each other, which is the case for two channels on one mark.
+# The neighbour pair, one row each: at 261.7/14.0 and 261.7476/14.0 -- 486 m apart since
+# #1655 re-sited them -- these two marks sit within a glyph of each other, which is the case
+# for two channels on one mark.
 CHECK (lambda g: [m for m in g if m["id"] == "north_airstrip"][0]["kind"] == "runway")((lambda s: [m for m in surfmark if m["t"] == s["t"]])(last(surfmark)))
 CHECK (lambda g: [m for m in g if m["id"] == "north_pad"][0]["kind"] == "pad")((lambda s: [m for m in surfmark if m["t"] == s["t"]])(last(surfmark)))
 FORBID error:

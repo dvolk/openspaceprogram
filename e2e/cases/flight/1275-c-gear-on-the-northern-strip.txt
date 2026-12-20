@@ -1,30 +1,31 @@
 # The strip half of #1275 gets its wheels tested here. 1275-b stands a gearless hull
 # on the far-side strip and reads the pose back; this one stands a GEAR'D hull on the
-# northern strip (29.3737 / 258.2915, 326 km from ksc_runway) and reads the suspension
-# back, which is the fact no other case measures on a shipped deck that is not
-# ksc_runway: every wheel-holding case in the battery runs at home.
+# northern strip -- 46.4 / 256.8 since #1655 re-sited the fixture table, 1514 km of great
+# circle from ksc_runway -- and reads the suspension back, which is the fact no other case
+# measures on a shipped deck that is not ksc_runway: every wheel-holding case in the
+# battery runs at home.
 #
 # The SUSPENSION is the same as at home, and that is the claim. Measured side by side with
-# --leg-log (tmp/night14/n2_north_airstrip.log vs tmp/night14/n2_ksc_runway.log):
-# three gear uids, compression 0.066..0.098 m here against 0.076..0.103 m at
+# --leg-log (tmp/e2e/runs/20261220T090253Z against tmp/probe_ksc.log):
+# three gear uids, compression 0.073..0.109 m here against 0.073..0.104 m at
 # ksc_runway, out of 0.400 m of travel, and drawgap 0.020 m -- the authored
 # wheel_float, nothing visible under the wheel -- at both.
 #
-# alt_agl 4.40839 m here (the hull stands 10% along the deck since #1533) less this site's
-# authored 1.81 m gives 2.598 m of ride, against 2.098 m for the same hull 10% along
-# ksc_runway's deck -- no longer equal to 0.1 mm, so the CHECK below subtracts the
-# authored deck height instead of banding alt_agl -- #1496 re-authored every strip's height_m
-# (north 0.56 -> 1.81) and a plain alt_agl pin turned into 4 reds that way.
+# alt_agl 4.6784 m here (the hull stands 10% along the deck since #1533) less this site's
+# authored 3.58 m gives 1.098 m from the wheels to the deck's own plane, against 0.763 m for
+# the same hull 10% along ksc_runway's -- the two decks do not stand the same height over
+# their local ground, so this figure is per-site and was never a shared one. The ground under
+# the wheels reads 9.75 m ASL, which is what keeps this strip dry. #1496 re-authored every
+# strip's height_m and a plain alt_agl pin turned into 4 reds that way: subtracting the
+# authored height keeps the pin about the deck rather than the altimeter, but it cannot make
+# the number site-independent -- moving the strip moved it 2.6 m.
 #
-# What this does NOT pin is heading. A parked hull on this strip weathervanes: hdg
-# walks from 323.9 to 317.7 in the first 40 s at 1x and settles near 269.6 after 600 s
-# of sim, about 54 deg from the way it was spawned, while its contact normals stay
-# exactly the site's radial up (so it is not a slope). That is #1321, and the CHECKs
-# below stay inside the first seconds instead of pinning a number that ticket is about
-# to change. Roll likewise creeps 0.50 -> 0.84 deg over the sampled window and settles
-# near -0.19 after ten minutes; the CHECK bounds it loosely so #1321's fix moves it
-# without breaking here, and a #1293-style lost wheel (a wheel off the ground past ~3
-# deg of roll) would still show up as a missing uid.
+# What this does NOT pin is heading. A parked hull on this strip weathervanes (#1321): over
+# the 5 s sampled here hdg reads 40.31 -> 40.26 and roll 0.21 -> 0.13 deg, while the old
+# site's log showed the same drift running ~54 deg over ten minutes of sim. The CHECKs stay
+# inside the first seconds instead of pinning a number that ticket is about to change, and a
+# #1293-style lost wheel (a wheel off the ground past ~3 deg of roll) would still show up as
+# a missing uid.
 NAME gear-on-the-northern-strip
 CLAIM A plane on its gear stands on Kerbin's northern airstrip with the same suspension it has at home.
 KIND invariant
@@ -34,18 +35,18 @@ EXPECT [surfinfo]
 EXPECT [leglog]
 CHECK len(surf) >= 3
 CHECK all(s["sit"] == "landed" for s in surf)
-CHECK all(abs(s["lat"] - 29.3117) < 0.01 for s in surf)
-CHECK all(abs(s["lon"] - 258.3428) < 0.01 for s in surf)
+CHECK all(abs(s["lat"] - 46.3417) < 0.01 for s in surf)
+CHECK all(abs(s["lon"] - 256.7282) < 0.01 for s in surf)
 # The ride over the deck's own plane, not the altimeter: alt_agl with this site's authored
-# 1.81 m subtracted, which measured 2.5578 once #1567 widened the height query -- that left
-# this band 7.8 mm from its floor, so it is re-centred on the measurement, not widened (#1591).
-# alt_asl 13.72 m is where that plane stands above Kerbin's sea at the spawn, which is what
-# keeps this strip dry (its lowest ground is 9.7 m ASL).
-CHECK all(2.51 < s["alt_agl"] - 1.81 < 2.61 for s in surf)
-CHECK all(13.45 < s["alt_asl"] < 13.95 for s in surf)
-CHECK all(3.9 < s["pitch"] < 4.3 for s in surf)
+# 3.58 m subtracted measured 1.0976..1.1007 across the sampled window, re-pinned off
+# tmp/e2e/runs/20261220T090253Z -- the run that put the strip at 46.4/256.8 (#1655).
+# alt_asl 14.428 m is where that plane stands above Kerbin's sea at the spawn, which is what
+# keeps this strip dry (the ground under its wheels reads 9.75 m ASL).
+CHECK all(1.05 < s["alt_agl"] - 3.58 < 1.15 for s in surf)
+CHECK all(14.35 < s["alt_asl"] < 14.50 for s in surf)
+CHECK all(3.6 < s["pitch"] < 4.1 for s in surf)
 CHECK all(abs(s["roll"]) < 1.5 for s in surf)
-CHECK all(322.0 < s["hdg"] < 325.0 for s in surf)
+CHECK all(40.1 < s["hdg"] < 40.4 for s in surf)
 # Wheels, not a belly: three gear contacts, each carrying part of the hull, none
 # bottomed out on its bump stop and none floating. comp is the stroke the spring is
 # using (ksc_runway reads the same band), drawgap the float the player would see.

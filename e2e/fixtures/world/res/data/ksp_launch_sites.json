@@ -2,8 +2,9 @@
   "notes": [
     "Fixture copy of res/data/ksp_launch_sites.json: a test that needs new content adds it HERE. It keeps all fifteen ids even though the shipped table now carries seven (#1655 cut Kerbin to two runways and two pads and deleted the Duna pad), because two dozen beds name the others by id -- 1133-b marks every one of them, 1319-a argues about the northern pair, 1225-a/b park hulls on two strips to pin the SIGN of Beta. Dropping a row would not simplify those beds, it would delete them.",
     "The seven ids the shipped table carries -- main_space_port, ksc_runway, polar_pad, antipodal_airstrip, moho_pad, kerbin_station, kerbin_dock -- hold the SHIPPED coordinates verbatim, so a bed that leans on one leans on what a player gets. The eight fixture-only rows (north_airstrip, south_airstrip, equator_airstrip, highland_airstrip, mountain_pad, north_pad, far_pad, duna_pad) exist to give those beds ground to stand on: every one moved in #1655 off a spot the generator had put under its own sea. Recipe: `--survey <body> --authored` to see what shipped still stands, `--near <old lat,old lon,km> --grid 0.1` for candidates, `--at lat,lon,heading` to fix a footprint and read the answer. docs/survey.md walks it.",
-    "heading_deg is a spin about local up from faceAlong's discrete axis pick, NOT a compass bearing: the same number points a different way at every longitude (src/vehicle.cpp's faceAlong basis). azimuthFromEast() in tests/test_buildings.cpp prints what a heading means as an angle from east, and --survey <body> --authored now prints it for every row, standing or submerged. For the two #1225 beds that IS the rig: a parked hull reads Beta = the deck's signed tilt and hdg = 270 - Beta, so north_airstrip (142 deg from east, Beta ~ -38) and equator_airstrip (20 deg from east, Beta ~ +20) answer the same sentence with opposite signs. Move either row and re-measure hdg and Beta -- a Beta bed that cannot flip is the one that dies quietly.",
-    "The northern pair keeps its shape on purpose: north_airstrip at 14.0/261.7 and north_pad at 14.0/261.7476 share a latitude and sit 0.0476 deg apart -- 486 m, inside each other's glyphs at the whole-planet view, which is the situation #1319 exists to draw. The KSC pair (main_space_port 1.5 km south-east of ksc_runway's centre) is the pair no rule should separate, and both of its names stay hidden.",
+    "heading_deg is a spin about local up from faceAlong's discrete axis pick, NOT a compass bearing: the same number points a different way at every site (src/vehicle.cpp's faceAlong basis), and the offset is piecewise -- asking heading=300 at equator_airstrip lands a nose at hdg 60, while its own spin 109 lands one at 251. azimuthFromEast() in tests/test_buildings.cpp prints what a heading means as an angle from east, and --survey <body> --authored prints it for every row, standing or submerged. For the two #1225 beds the rig is what matters: a parked hull reads Beta = 270 - hdg (wrapped), so the two sites must sit on OPPOSITE sides of 270 to answer the same sentence with opposite signs. north_airstrip (spin 40) parks a nose at hdg 40.3 with the air 130 deg to the pilot's LEFT, Beta -130; equator_airstrip (spin 109) parks a nose at 251 with the same due-west air 19 deg to the RIGHT, Beta +19. Move either row and re-measure hdg and Beta -- a Beta bed that cannot flip is the one that dies quietly.",
+    "Kerbin's air is GENERATED (#1546: surface.atmosphere.wind_gen = \"rhines\", in the fixture's systems file exactly as shipped), so a belt's speed belongs to the latitude and no bed may assume a column. Measured parked: wind_east 1.595 m/s at 46.3 deg north against 5.038 at 7.2 deg, wind_north 0.0 at either -- the law is zonal, so a site move usually keeps the DIRECTION a wind bed leans on and changes only the magnitude. 1225-a lost 3.4 m/s that way when its strip went from lat 14 to lat 46: re-measure wind_east and tas after any move, and note that the two #1225 rigs now read very different speeds while the sign is what they pin.",
+    "The northern pair keeps its shape on purpose: north_airstrip at 46.4/256.8 and north_pad at 46.4/256.8476 share a latitude and stand 0.0476 deg apart -- 344 m of arc, 0.06 px on the 504 px whole-planet picture -- which is the situation #1319 exists to draw. It sits at lat 46.4 rather than the 14.0 it had because NAMES crowd the way glyphs do: with five strips bunched in the 249-283 deg band at latitudes 7-21, the declutter board dropped three of them (both of the pair's, and antipodal_airstrip's). At 46.4 the pair has clear latitude and prints both -- pad on its glyph's right, strip on its left. The drop that remains is antipodal_airstrip, wedged between equator_airstrip 12 deg west and far_pad 42 deg east in its own latitude band; the KSC pair, 1.5 km apart, now splits left/right and keeps both names.",
     "Pads are screened with a 56x26 box, NOT space_port.obj's (the survey CLI refuses footprints under 3x its 10 m lattice), and space_port.obj is x +-13, y -41..15 turned 90 deg about up and off-centre in y by -13 m -- so the deck the game draws is not the box the sweep graded. check_pad_grounding's 10 m slab band has the last word: a deck more than 6 m above the lowest ground on its footprint floats a corner, and moho_pad needed 6 cm of height added over the survey's figure before it stopped spawning a hull inside the terrain."
   ],
   "world_buildings": [
@@ -53,10 +54,10 @@
       "type": "runway",
       "display_name": "Northern airstrip",
       "body": "Kerbin",
-      "lat_deg": 14.0,
-      "lon_deg": 261.7,
-      "height_m": 1.32,
-      "heading_deg": 140.0,
+      "lat_deg": 46.4,
+      "lon_deg": 256.8,
+      "height_m": 3.58,
+      "heading_deg": 40.0,
       "length_m": 2000.0,
       "flags": [
         "VAB_LAUNCH_PAD",
@@ -85,8 +86,8 @@
       "body": "Kerbin",
       "lat_deg": 7.2,
       "lon_deg": 249.8,
-      "height_m": 1.86,
-      "heading_deg": 110.0,
+      "height_m": 1.77,
+      "heading_deg": 109.0,
       "length_m": 2000.0,
       "flags": [
         "VAB_LAUNCH_PAD",
@@ -141,9 +142,9 @@
       "type": "space_port",
       "display_name": "Northern pad",
       "body": "Kerbin",
-      "lat_deg": 14.0,
-      "lon_deg": 261.7476,
-      "height_m": 0.84,
+      "lat_deg": 46.4,
+      "lon_deg": 256.8476,
+      "height_m": 2.91,
       "heading_deg": 90.0,
       "flags": [
         "VAB_LAUNCH_PAD"
@@ -154,10 +155,10 @@
       "type": "space_port",
       "display_name": "Far-side pad",
       "body": "Kerbin",
-      "lat_deg": 20.65,
-      "lon_deg": 274.9,
-      "height_m": 0.81,
-      "heading_deg": 140.0,
+      "lat_deg": 16.5,
+      "lon_deg": 317.85,
+      "height_m": 0.69,
+      "heading_deg": 70.0,
       "flags": [
         "VAB_LAUNCH_PAD"
       ]

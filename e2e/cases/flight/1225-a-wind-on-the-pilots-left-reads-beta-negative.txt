@@ -1,25 +1,33 @@
-# Beta sign convention (#1225): parked hull on north_airstrip (hdg 323.9), wind from west (270 deg).
-# Air arrives 53.9 deg clockwise = pilot's LEFT, so beta must be -53.9. Before fix: law measured
-# against +X (faceAlong builds on pilot's left), printed +53.9. Mutation (flip shipRot sign) prints
-# +53.9 here and +74.6 at 1225-b (equator strip, hdg 195.4), both go red on sign while magnitude green.
-# The east wind is the FROZEN e2e world's column; live north_airstrip sits in a westward belt (#1546).
+# Beta sign convention (#1225): parked hull on north_airstrip (46.4/256.8, deck spin 40 deg, so
+# the nose reads hdg 40.3), wind due west (wind_east +1.595, wind_north 0). Air arrives 130 deg
+# anticlockwise from the nose = the pilot's LEFT, so beta must be -130.2. Before the fix the law
+# was measured against +X (faceAlong builds on the pilot's left) and printed +130.2.
+# Kerbin's wind is GENERATED (#1546) now that the e2e world matches shipped, so this rig's speed
+# belongs to its latitude: 1.60 m/s at 46.3 deg here, 5.04 m/s at 7.2 deg in 1225-b. Both belts
+# blow east and the law is zonal -- wind_north reads 0.0 at either site, which is what keeps
+# "the west is to my left" true at both even though the two speeds differ. #1655 moved this strip
+# from 14.0 deg to 46.4, which is why the number moved from 5.03 to 1.60.
 NAME wind-on-the-pilots-left-reads-beta-negative
-CLAIM A hull parked on Kerbin's northern airstrip prints a negative Beta, because the authored east wind arrives from the west and the west is 54 deg to the pilot's left.
+CLAIM A hull parked on Kerbin's northern airstrip prints a negative Beta, because the westward belt arrives from the west and the west is 130 deg to the pilot's left.
 KIND invariant
 ARGS --timeout 6 --info-log --orbit-interval 1
 ARGS --startship skg,res/ships/skiff_gear.json,Kerbin,pad,site=north_airstrip
 EXPECT [surfinfo]
 CHECK len(surf) >= 4
 CHECK all(s["sit"] == "landed" for s in surf)
-CHECK all(4.9 < s["wind_east"] < 5.2 for s in surf)
+CHECK all(1.58 < s["wind_east"] < 1.61 for s in surf)
 CHECK all(s["wind_north"] == 0.0 for s in surf)
-CHECK all(4.9 < s["tas"] < 5.3 for s in surf)
+# tas = the airspeed of a hull standing still in moving air, so it follows wind_east. The t=0.4
+# row reads 1.76 because the spawn's own settle has not damped out, hence the t gate.
+CHECK all(1.58 < s["tas"] < 1.62 for s in surf if s["t"] >= 1.5)
 # Parked hull still has sideslip (#787), beta prints a number.
 CHECK all(s["beta"] is not None for s in surf)
-CHECK all(322.0 < s["hdg"] < 325.0 for s in surf)
-# Convention: beta = 270 - hdg (tolerance 0.3). Skip t < 1.5 (hdg settles).
-CHECK all(abs(s["beta"] - (270.0 - s["hdg"])) < 0.3 for s in surf if s["t"] >= 1.5)
-# Wind on left -> negative Beta. Bug printed +53.9.
-CHECK all(s["beta"] < -52.0 for s in surf if s["t"] >= 1.5)
+CHECK all(40.2 < s["hdg"] < 40.4 for s in surf)
+# Convention: beta = 270 - hdg, WRAPPED to (-180,180], tolerance 0.3. Skip t < 1.5 (hdg settles).
+# The wrap is not decoration: at hdg 40 the unfolded law says +230 and the readout prints -130.
+# The rig this case was written on (hdg 323.9) sat inside one branch and hid the question.
+CHECK all(abs(((s["beta"] - (270.0 - s["hdg"]) + 180.0) % 360.0) - 180.0) < 0.3 for s in surf if s["t"] >= 1.5)
+# Wind on left -> negative Beta. The bug printed +130.2; 1225-b prints +18.7.
+CHECK all(s["beta"] < -120.0 for s in surf if s["t"] >= 1.5)
 CHECK all(abs(s["aprg"]) - abs(s["beta"]) < 0.6 for s in surf if s["t"] >= 1.5)
 FORBID error:

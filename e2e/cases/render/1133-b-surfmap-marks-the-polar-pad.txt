@@ -48,10 +48,10 @@ CHECK last(surfmark)["marks"] == 11
 CHECK (lambda s: set(m["id"] for m in surfmark if m["t"] == s["t"] and m["id"]) == set(["main_space_port", "ksc_runway", "polar_pad", "north_airstrip", "south_airstrip", "equator_airstrip", "highland_airstrip", "antipodal_airstrip", "mountain_pad", "north_pad", "far_pad"]))(last(surfmark))
 CHECK (lambda p: abs(p["lat"] - 88.8) < 1e-3 and abs(p["lon"] - 171.4) < 1e-3)([m for m in surfmark if m["id"] == "polar_pad"][-1])
 # One of the new rows end to end: authored degrees in, map degrees out. The antipodal
-# strip is the one worth reading -- lon 90.2865 is the meridian on the far side of the
-# planet from the space port's 270.2865, so a sign or frame slip here lands a marker on
-# the near side, where the authored row is 1563 km away from it.
-CHECK (lambda p: abs(p["lat"] + 31.0) < 1e-3 and abs(p["lon"] - 90.2865) < 1e-3)([m for m in surfmark if m["id"] == "antipodal_airstrip"][-1])
+# strip is the one worth reading -- #1655 moved it to 20.8/275.2, still 170 deg of great
+# circle (1784 km) from the space port at -12.85/89.65, so a sign or frame slip lands a
+# marker on the near side, a hemisphere away from where the authored row says it is.
+CHECK (lambda p: abs(p["lat"] - 20.8) < 1e-3 and abs(p["lon"] - 275.2) < 1e-3)([m for m in surfmark if m["id"] == "antipodal_airstrip"][-1])
 FORBID error:
 FORBID FAILED
 # MUTATION (measured, one data edit). Strip VAB_LAUNCH_PAD from the polar_pad row and the
