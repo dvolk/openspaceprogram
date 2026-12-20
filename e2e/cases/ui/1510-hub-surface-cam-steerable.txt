@@ -7,10 +7,14 @@
 # collision 0). --terrain-sync makes the counts pinnable (#475).
 # Blind to: wheel/MMB (same orbit input path, unexercised here) and ground-lock
 # (verified by hand with --hub-cam-dump under warp, not pinned by this bed).
+# 12 s, not 8: the hub's clock sits at t=0 (no sim runs there), so its [cam-log] rows land on
+# wall-clock frames and the run must outlast the drag by a row or two. At 8 s the drag landed on
+# the LAST row, so the hold check compared it against the pre-drag row -- red on cadence, not on
+# a lost angle. Measured here: given 12 s the dragged yaw repeats 3x after the release.
 NAME hub-surface-cam-steerable
 CLAIM The surface-mode hub accepts an RMB drag and keeps the dragged angle.
 KIND invariant
-ARGS --timeout 8 --cam-log --orbit-interval 1 --terrain-log --terrain-sync
+ARGS --timeout 12 --cam-log --orbit-interval 1 --terrain-log --terrain-sync
 ARGS --ui-click 400,"Title Menu/New Game" --ui-click 1200,"New Game/Start"
 ARGS --sim-mouse 3000,600,1400,500,RMB
 EXPECT [spacecenter] entered
