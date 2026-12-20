@@ -498,7 +498,7 @@ witness that stopped witnessing asserts nothing.
 | `vab/1151-d-a-port-armed-over-a-port-turns-itself-over.txt` | invariant | A click aimed at a stack node puts the armed part on that node, and a docking port armed over another port takes the other end on its own until Z says otherwise. |
 | `vab/1170-cylinder-capsule-root-place.txt` | invariant | The palette offers the flat-nosed 2 m capsule under a label the cone's does not shadow, and a one-part hull rooted on it loads and flies at the catalog's mass. |
 | `vab/1229-a-fitted-ortho-views.txt` | invariant | Keys 5-0 in the VAB give six fitted orthographic views, each sized by the hull's real mesh box. |
-| `vab/1520-a-startship-pad-heading-yaws-the-hull.txt` | invariant | pad,heading=DEG turns a parked hull to the asked azimuth instead of the heading its site authors. |
+| `vab/1520-a-startship-pad-heading-yaws-the-hull.txt` | invariant | pad,heading=DEG turns a parked hull off the heading its site authors. |
 | `vab/1520-b-startship-pad-bed-refuses-a-flying-state.txt` | invariant | a pad bed that takes heading= still refuses aoa= at boot, by name, and never launches. |
 | `vab/1551-a-the-parts-list-says-what-a-part-does.txt` | invariant | The VAB palette states what each part does, and reads the two gears differently. |
 | `vab/1551-b-the-parts-list-keeps-its-rows-at-a-scaled-dpi.txt` | invariant | With ui_scale 1.5 in settings.json and a large font, the VAB palette draws its tag column and keeps the block under its list inside the frame. |

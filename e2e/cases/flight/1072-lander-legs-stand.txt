@@ -25,8 +25,13 @@ CHECK abs(dbg[-1]["v"]) < 1.0
 CHECK (lambda cs: max(cs) - min(cs) < 1.0)([d["pos"][0] for d in dbg])
 CHECK (lambda cs: max(cs) - min(cs) < 1.0)([d["pos"][1] for d in dbg])
 CHECK (lambda cs: max(cs) - min(cs) < 1.0)([d["pos"][2] for d in dbg])
-# Vertical: the nose stays on the local vertical (the pad dir is ~+Z), every row.
-CHECK all(a["nose"][2] > 0.99 for a in att)
+# Vertical: the nose stays on the SITE's own vertical, every row. [attlog] prints in the sim's
+# world frame (body-fixed, permuted x, z, -y), so a site's up reads (cos lat cos lon, sin lat,
+# -cos lat sin lon): main_space_port at its authored -12.85/89.65 puts that at
+# (+0.0060, -0.2224, -0.9749), and dot(nose, up) measures 1.00000 on all 20 rows. The line here
+# used to read nose.z > 0.99 -- "the pad dir is ~+Z" -- which only holds at lon 270, i.e. the
+# pre-#1655 pad. A hull tipping over still reddens: the dot is what falls.
+CHECK (UP := (0.005956, -0.222399, -0.974937)) and all(a["nose"][0] * UP[0] + a["nose"][1] * UP[1] + a["nose"][2] * UP[2] > 0.9999 for a in att)
 # Settled: no residual spin in the last rows.
 CHECK all(a["wnorm"] < 0.01 for a in att[-5:])
 # Under physics, not a frozen park: the LEGS are what hold it up (a railed=2

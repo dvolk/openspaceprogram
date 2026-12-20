@@ -34,6 +34,10 @@
 # peak |w| 0.6572 -> 1.3953 rad/s at t=2.80 -- still unchecked, as the note above says.
 # The claim stands -- no bump stop, no tip, it settles -- with three gates 8-14% looser.
 #
+# RE-DATED 2026-12-20: the datum moved under the pad (main_space_port spawn rest 8.4 -> 5.2 m),
+# so the apex/altitude figures above are scenery now. The hop held: 3.6 m of climb, -7.37 m/s
+# arrival, 0.1360 peak comp, |w| 0.0363 after t=6. Which is why the alt pin is a difference.
+#
 # The burn is 500 ms, not the 600 ms this case was written with, because the PREMISE is a
 # 6 m/s arrival and #1171 weighed the hull lighter (racer_legs 2926.63 -> 2270.09 kg). At
 # 600 ms the same ship arrives at 9.03 m/s (apex 13.6 m), dips to nose.z 0.9732 and spins
@@ -68,8 +72,11 @@ CHECK abs(mass[0]["mass"] - 2270.09) < 0.5
 # The burn spends 5.7 kg of hydrazine, so the later rows are lighter by that much -- the pin
 # is on the spawn mass, which is what the 500 ms burn was chosen against.
 CHECK mass[-1]["mass"] < mass[0]["mass"]
-# It really flew: 3.5 m of climb over the run (spawn rest 8.4 m), and a fast arrival.
-CHECK max(d["alt"] for d in dbg) > 11.0
+# It really flew: 3.6 m of climb over the run, and a fast arrival. Climb, not altitude -- this
+# bed lands on main_space_port (deck_m 1.75), whose ground has dropped 3.2 m since the 2026-12-12
+# note (spawn rest 8.4 m -> 5.2 m) while the hop read the same 3.6 m of climb, -7.37 m/s arrival
+# and 0.1360 peak compression on both dates. Pin the hop, not the datum.
+CHECK max(d["alt"] for d in dbg) - dbg[0]["alt"] > 3.0
 CHECK max(d["v"] for d in dbg) > 5.0
 # The legs left the ground during the hop. gap is the nominal contact face's height above the
 # terrain (since #1166 the collision hull stays at its nominal pose, so this is stroke
@@ -97,9 +104,13 @@ CHECK all(abs(r["gap"] + r["comp"] - r["travel"]) < 0.01 for r in leglog if r["c
 # reddens here rather than looking merely odd in a screenshot.
 CHECK all(abs(r["slide"] - (r["travel"] - 0.02)) < 0.002 for r in leglog if r["comp"] == 0.0)
 CHECK all(r["drawgap"] > 0.0 for r in leglog)
-# Upright the whole way, including the rebound row (worst 0.9774 since the pad moved; 0.9875 at
-# the old one, 0.9832 at the pre-#1257 damper).
-CHECK all(a["nose"][2] > 0.975 for a in att)
+# Upright the whole way, including the rebound row. [attlog] is in the sim's world frame, so the
+# claim is a dot with the SITE's up -- (cos lat cos lon, sin lat, -cos lat sin lon) at
+# main_space_port's authored -12.85/89.65. Measured 2026-12-20: bottoms at 0.97242 at t=4.0
+# (13.5 deg of tip), against the 0.9875 this line used to quote as nose.z at the lon-270 pad,
+# where that component happened to BE the site's up. The tipping mutations noted above read
+# nose.z -0.35..-0.42, the same dot near -0.4, so the margin below is not what protects the case.
+CHECK (UP := (0.005956, -0.222399, -0.974937)) and all(a["nose"][0] * UP[0] + a["nose"][1] * UP[1] + a["nose"][2] * UP[2] > 0.965 for a in att)
 # And it settles: no residual rock after the bounce, and standing still at the end. The gate is
 # t > 6 because the slid catch is still rocking at 0.05 through t=5.8 (it was quiet by 5.0 on the
 # old pad); the last rows are dead still either way.

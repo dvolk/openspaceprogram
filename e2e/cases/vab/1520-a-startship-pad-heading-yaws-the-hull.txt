@@ -4,25 +4,34 @@
 # place_vehicle_def now takes the ask and the [bedpad] row prints both azimuths -- hdg_asked=
 # and hdg_site= -- so the borrow is visible in the log instead of inferred from a part's watts.
 # What reddens it: refuse the ask again (the old behaviour) and the boot exits 1 with no [attlog]
-# row; parse the ask but drop it and the hull keeps the runway's own 90 deg, putting nose.y at
-# ~0 instead of ~0.996.
-# Where the numbers came from: 8 [attlog] rows over 8 s at ksc_runway asked heading=0 -- nose.y
-# 0.9951..0.9962, |nose.x| 0.0054..0.0503, up.z 0.9954..0.9965, |w| <= 0.079. The 0.10 and 0.15
-# ceilings carry the 5 deg the hull leans toward the runway's deck plus slack; the ask sets them,
-# not the site. In this frame the asked azimuth reads nose = (sin hdg, cos hdg, ~0).
-# Blind: what azimuth the SITE authors (that is what the ask buys, deliberately), and roll about
-# the nose, which up.z alone cannot separate from a small yaw.
+# row; parse the ask but drop it and the hull keeps the deck's own axis -- measured here with no
+# ask, nose . east -0.9978..-0.9969 and nose . north +0.0019, so the ask has to sit OFF hdg_site
+# for this bed to see anything at all. It used to ask heading=0 at a runway that now authors 0,
+# which is how a dropped ask kept passing after #1655 moved the site.
+# Frame: [attlog] is the sim's world frame (body-fixed, permuted x, z, -y), so an azimuth pin is
+# a dot with the SITE's basis at ksc_runway's -12.7/89.5, never a raw component (docs/sites.md).
+# A pad ask is a spin about local up off faceAlong's discrete axis pick, NOT a compass azimuth
+# (#1247): heading=0 stands the nose WEST at this site and heading=90 turns it SOUTH. An air
+# bed's heading= IS a compass azimuth (bedNoseDir), so one knob carries two senses.
+# Blind: the azimuth the SITE authors (that is what the ask buys, deliberately), and roll about
+# the nose, which a level-up check alone cannot separate from a small yaw.
 NAME startship-pad-heading-yaws-the-hull
-CLAIM pad,heading=DEG turns a parked hull to the asked azimuth instead of the heading its site authors.
+CLAIM pad,heading=DEG turns a parked hull off the heading its site authors.
 KIND invariant
-ARGS --timeout 8 --startship sg,res/ships/skiff_gear.json,Kerbin,pad,site=ksc_runway,heading=0
+ARGS --timeout 8 --startship sg,res/ships/skiff_gear.json,Kerbin,pad,site=ksc_runway,heading=90
 ARGS --att-log
 EXPECT [bedpad] ship="sg" body=Kerbin site=ksc_runway
 EXPECT [attlog]
 CHECK len(att) >= 6
-# The ask landed: hdg_asked is the number the bed asked for. hdg_site is scenery and is
-# deliberately not pinned (#1520).
-CHECK bedpad[0]["hdg_asked"] == 0.0
-CHECK all(a["nose"][1] > 0.99 for a in att)
-CHECK all(abs(a["nose"][0]) < 0.10 and a["up"][2] > 0.99 for a in att)
+# The ask landed: hdg_asked is the number the bed asked for, and it is not hdg_site -- scenery,
+# deliberately unpinned, which is the whole point of #1520.
+CHECK bedpad[0]["hdg_asked"] == 90.0
+# Nose on the site's south. Measured 2026-12-20: -0.9976..-0.9970 over the run, against the
+# +0.002 an unasked spawn reads at the same site. Basis quoted from up = (cos lat cos lon,
+# sin lat, -cos lat sin lon) and north = (-sin lat cos lon, cos lat, sin lat sin lon) at
+# (-12.7, 89.5); the deck's 4 deg of nose-up ride inside the -0.99.
+CHECK (NORTH := (+0.001918, +0.975535, -0.219838)) and all(a["nose"][0] * NORTH[0] + a["nose"][1] * NORTH[1] + a["nose"][2] * NORTH[2] < -0.99 for a in att)
+# Wings level on the deck: the hull's up stays within 2 deg of the site's vertical (measured
+# 0.9969..0.9976) and the parked hull is not turning (measured max |w| 0.13).
+CHECK (UP := (+0.008513, -0.219846, -0.975497)) and all(a["up"][0] * UP[0] + a["up"][1] * UP[1] + a["up"][2] * UP[2] > 0.99 for a in att)
 CHECK max(a["wnorm"] for a in att) < 0.15
