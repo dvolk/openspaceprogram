@@ -27,7 +27,12 @@ KIND invariant
 #   The 13 verdicts' draw/no-draw split is pinned in tests/test_dock.cpp; 1146-c pins the
 #   branch that a fixture CAN reach. Nothing here claims pixels -- see 1146-a for what a
 #   [dockhud] row does and does not prove.
-ARGS --dock-test stale-target --time-accel 1 --timeout 24 --dockhud-log --orbit-interval 2.0
+#   --sim-steps 1440 (#1483): every CHECK here counts ROWS, and rows are a SIM-time thing -- one
+#   [dockhud] per 2 s of sim. At the batch sweep's --jobs 2 the box had flown ~14 s of sim when
+#   --timeout 24 fired on the wall, so 7 rows landed and len(r) >= 8 reddened a ladder that was
+#   behaving perfectly (full_sweep_1825.log:458). Frame-clocked, the run owes 24 s in frames and
+#   --timeout 90 only guards a stall; the runner's 120 s LIMIT still bounds the wall.
+ARGS --dock-test stale-target --time-accel 1 --timeout 90 --sim-steps 1440 --dockhud-log --orbit-interval 2.0
 EXPECT Dock-test (stale-target)
 EXPECT [dockhud] t=
 # The pair is refused for a GEOMETRIC reason the ladder is there to help fix, so it draws --

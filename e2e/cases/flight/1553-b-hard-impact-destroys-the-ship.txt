@@ -16,10 +16,14 @@
 # --jobs-sync: on a pinned clock the terrain-patch worker never gets the wall instant it
 # needs, the ground under the hull never gets a collider, and the fall reports nothing.
 # #1559.
+# --sim-steps 2040 (#1483): the 30 s ui-list dump has to CATCH the summary. At the batch sweep's
+# --jobs 2 the wall timeout fired with under 30 s of sim flown, so the dump saw no summary window
+# at all and EXPECT reddened a law that had worked (full_sweep_1825.log:271). Frame-clocked, the
+# dump lands at 30 s of SIM; --timeout 90 only guards a stall and the LIMIT bounds the wall.
 NAME hard-impact-destroys-the-ship
 CLAIM With --impact-destroy, a slam past the threshold retires the vessel, reports the loss with its speed, returns the crew to the roster, and opens the Flight Summary saying the science was not recovered.
 KIND invariant
-ARGS --time-accel 1 --timeout 34 --jobs-sync --impact-destroy --startship crashy,res/ships/racer.json,Kerbin,flying-cruise,alt=5200,pitch=-85,speed=260
+ARGS --time-accel 1 --timeout 90 --sim-steps 2040 --jobs-sync --impact-destroy --startship crashy,res/ships/racer.json,Kerbin,flying-cruise,alt=5200,pitch=-85,speed=260
 ARGS --ui-list 30000
 EXPECT [flash]
 EXPECT [lost]
