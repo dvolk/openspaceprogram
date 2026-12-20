@@ -68,6 +68,86 @@ after each substep: below `kHardImpactSpeed` it is silent; above, it prints
 free below `kSplashSafeSpeed` (20 m/s), then the usual `--impact-damage` /
 `--impact-destroy` costs. Retune by editing `kSplashSafeSpeed`/`splashHurts`.
 
+## What the sea is not (stage 1 limits)
+
+Worth knowing before writing a bed, because none of it is visible from `water.h`:
+
+- **Not a collider.** The visible ocean is a render shell; `terrain.h` builds it at
+  `seaLevelRadius() + 0.1` and there is no Bullet shape there. A hull in the water is held
+  by `applyWaterForces` alone — the ground pass has nothing at the sea surface.
+- **Not sampled continuously.** Wetness is read once per substep (`h <= kMaxSubStep = 0.1 s`).
+  A hull that crosses the datum and comes back inside one substep never reads wet: no splash,
+  no buoyancy, no drag. Out of reach on Kerbin by falling — the air caps an entry near
+  104 m/s (measured 102.98 m/s from 3 km and 104.30 m/s from 3 km with 200 m/s asked
+  downward), and a 1/120 s step at that speed is ~0.9 m against a hull several metres long.
+  An airless body with a sea would expose it; the shipped system has none.
+- **Not an equipotential.** Effective gravity tilts off radial on a rotating body, so a hull
+  afloat has no equilibrium ALONG the surface even though buoyancy opposes the effective
+  field. Measured: a parked `racer_legs` at lat -0.17 creeps ~0.015 m/s (0.32 m of arc over
+  19 s) while holding the datum radius to 4 mm. Wind is the same order, so that reading is
+  not evidence either way; a wind-pinned mid-latitude bed is what would grade
+  `GetFictitiousAccel` through motion instead of force.
+- **Per part, with a floor.** A part under 1e-9 m3 of submerged volume counts as dry, and the
+  one-splash-per-entry latch re-arms if every wet part drops under that floor inside one
+  substep — a hull riding exactly at the waterline can be billed for the same entry twice
+  (#1669). The witness is the largest submerged part, not necessarily the one that met the
+  water first (#1668).
+
+## What a splash costs (measured ladder)
+
+`reportWaterImpacts` gates the report on `kHardImpactSpeed` and the cost on
+`water::splashHurts`, then `applyImpactCost` adds the `--impact-destroy` gate at
+`kDestroyImpactSpeed`:
+
+- Under 10 m/s the entry is not reported at all — no `[flash]` row, so no screen flash.
+  Measured from `alt=8`: first wet row 9.27 m/s, silence.
+- 10–20 m/s: `[flash] … kind=splash speed=` prints and costs nothing, by design.
+- 20–30 m/s: meant to break the witness part, and on every stock hull it breaks nothing.
+  `Part::isBreakable()` is `isThruster() || gimbal_max > 0`, while the witness is the biggest
+  displaced part (`capsule_1` on racer_legs and nuclear_test, `tank_1` on tvc_test). No
+  `[damage]` row prints at 27.94 m/s. #1670.
+- Past 30 m/s with `--impact-destroy`: `[lost] t=4.4 vessel='splash' speed=41.47 …` and the
+  hull is retired at the entry substep.
+
+## Measured anchors (`racer_legs`, 2270.09 kg, 8 parts, Kerbin, lat −0.17/lon 260)
+
+| entry | what prints | settled state |
+|---|---|---|
+| `alt=14` | `[flash] kind=splash speed=14.34`, no `[damage]` with `--impact-damage` armed | depth −0.64 m, vol 2.275 m³, Fb 22202 N, Fd 81 N, vrel 0.02 m/s |
+| `alt=45` | `speed=27.94`, no `[damage]` (#1670) | same float |
+| `alt=100` + `--impact-destroy` | `speed=41.47`, then `[lost]` | no wet row at all |
+
+The settled hull displaces 2275 kg of sea against a 2270.09 kg hull — 0.2% over what
+Archimedes wants — and `Fb/m` reads 9.78 where effective gravity is 9.76. `flight/1666-a`
+bands that at 2%: honest, and deliberately not tight enough to grade the fictitious term.
+Re-derive any of it with
+
+```
+./osp --res-overlay e2e/fixtures/world --startship splash,res/ships/racer_legs.json,\
+Kerbin,flying-cruise,lat=-0.17,lon=260,alt=14,speed=1,pitch=-90 \
+--time-accel 1 --sim-steps 1500 --water-log --mass-log --impact-damage
+```
+
+`--ground-colour Kerbin,LON,LAT` finds sea (prints `biome ocean` plus the seafloor's ASL;
+the site above has 119 m of water over the floor). `--sim-steps N` rather than `--timeout`
+keeps the rows identical on any box.
+
+## What the suite can and cannot see
+
+Can: that the game calls the law on the right datum (`flight/1666-a` reddens six CHECKs when
+`ApplyForce(hull, rel, Fb)` is commented out while `make test` stays green — the hole #1666
+was filed for), and that the splash reaches the impact policy (`flight/1666-b` reddens when
+`splashHurts` is bypassed).
+
+Cannot, yet: the per-part difference the whole of #1650 exists for (two parts of very
+different volume in one hull, compared through `frac=`); which part witnesses a splash;
+whether a floating hull drifts; and everything about kerbals in water — a `Kerbal` IS a
+`Vehicle` (eva.h:16), so stage 1 already gives one buoyancy and water drag, which is either a
+nice accident or the premise of #1653. Open: #1663 (the applier missing the COM-offset torque
+cancellation), #1664 (the rendered sea floats 0.1 m over the datum the law uses), #1665 (a
+part with no valid water hull is silently skipped), #1667 (`feltAccel` ignores water drag, so
+the HUD and the screen shake never feel a splash), #1668, #1669, #1670.
+
 ## Diagnostics
 
 - `--water-log` (interval: `--orbit-interval`) prints

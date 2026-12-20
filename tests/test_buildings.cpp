@@ -487,9 +487,9 @@ static double azimuthFromEast(const glm::dvec3 &up, double heading_deg) {
                                      glm::dot(orient[0], east))
                           * 180.0 / std::numbers::pi, 180.0);
     if(az < 0.0) { az += 180.0; }
-    // A strip lying east-west can land anywhere in the last hundredth of a degree
-    // of the fold, which prints as "180 deg from east" and reads as north-south.
-    if(az > 180.0 - 0.05) { az = 0.0; }
+    // The fold is the PRINTED precision, not the geometry: %.0f renders 179.89 as 180,
+    // which reads as north-south for a strip that lies east-west (ksc_runway, #1655).
+    if(az >= 180.0 - 0.5) { az = 0.0; }
     return az;
 }
 
@@ -3199,13 +3199,9 @@ int main(int argc, char **argv) {
            which is what a player sees -- two launch aprons sharing ground. The 20 m
            floor is this comment's own old figure for pad ships standing apart at one
            complex: a guard against a copy-paste coordinate slip, not a planning
-           distance. What the shipped data actually does: Kerbin's north_airstrip and
-           north_pad are 434 m between centres -- the figure the old rule saw -- and
-           their deck+bank boxes clear each other by 292.5 m, which the [deckpair]
-           line below prints rather than leaving this comment to remember it. The closest Earth
-           pair is 337 km (heathrow to charles de Gaulle), not the "679 km" this
-           comment used to claim. #1275 is where the question got sharp enough to
-           notice. */
+           distance. After the #1655 re-survey nothing shipped is close enough to print:
+           the Kerbin north_airstrip / north_pad pair this quoted (434 m centres, 292.5 m
+           boxes) is fixture-only, and the closest shipped pair is 337 km. */
         for(size_t i = 0; i < sys.world_buildings.size(); i++) {
             for(size_t k = i + 1; k < sys.world_buildings.size(); k++) {
                 const WorldBuilding &a = sys.world_buildings[i];

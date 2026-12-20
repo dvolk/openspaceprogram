@@ -5,33 +5,49 @@ the altitude its hull parks at, the derivation lives HERE once; the bed keeps on
 tolerances and the one figure it pins. Numbers below are snapshots from one boot -- re-derive
 (section 5) rather than trusting the text.
 
-## 1 · The shipped roster (`res/data/ksp_launch_sites.json`)
+## 1 · The roster a bed stands on (`e2e/fixtures/world/res/data/ksp_launch_sites.json`)
+
+Every bed runs against the fixture world (`--res-overlay e2e/fixtures/world`), so this is the
+table a bed leans on. The shipped file (`res/data/ksp_launch_sites.json`) carries the seven
+unmarked rows at the same coordinates verbatim; the eight *fixture only* rows exist to give
+beds ground to stand on, and every one of them moved in #1655 off a spot the generator had put
+under its own sea.
 
 | id | lat_deg | lon_deg | height_m | heading_deg | length_m | flags |
 |---|---|---|---|---|---|---|
-| `main_space_port` | -1.0122 | 268.8318 | 8.62 | 140.0 | -- | VAB_LAUNCH_PAD |
-| `ksc_runway` | -0.9167 | 268.8318 | 2.38 | 90.0 | 2000 | VAB_LAUNCH_PAD, RUNWAY |
-| `north_pad` | 29.3737 | 258.3391 | 0.50 | 90.0 | -- | VAB_LAUNCH_PAD |
-| `north_airstrip` | 29.3737 | 258.2915 | 1.81 | 120.0 | 2000 | VAB_LAUNCH_PAD, RUNWAY |
-| `south_airstrip` | -30.2139 | 271.6729 | 0.69 | 140.0 | 2000 | VAB_LAUNCH_PAD, RUNWAY |
-| `equator_airstrip` | -1.0000 | 230.2865 | 0.75 | 165.0 | 2000 | VAB_LAUNCH_PAD, RUNWAY |
-| `highland_airstrip` | -41.0000 | 164.2865 | 1.06 | 105.0 | 2000 | VAB_LAUNCH_PAD, RUNWAY |
-| `antipodal_airstrip` | -31.0000 | 90.2865 | 1.95 | 15.0 | 2000 | VAB_LAUNCH_PAD, RUNWAY |
-| `mountain_pad` | -40.0000 | 178.1947 | 0.62 | 60.0 | -- | VAB_LAUNCH_PAD |
-| `polar_pad` | 88.8000 | 171.4000 | 5.00 | 0.0 | -- | VAB_LAUNCH_PAD |
-| `far_pad` | -9.8931 | 89.3175 | 0.62 | 0.0 | -- | VAB_LAUNCH_PAD |
+| `main_space_port` | -12.85 | 89.65 | 1.75 | 50.0 | -- | VAB_LAUNCH_PAD |
+| `ksc_runway` | -12.7 | 89.5 | 2.82 | 0.0 | 2000 | VAB_LAUNCH_PAD, RUNWAY |
+| `polar_pad` | 88.8 | 171.4 | 5.00 | 0.0 | -- | VAB_LAUNCH_PAD |
+| `antipodal_airstrip` | 20.8 | 275.2 | 2.99 | 10.0 | 2000 | VAB_LAUNCH_PAD, RUNWAY |
+| `moho_pad` (Moho) | -15.0 | 60.0 | 1.90 | 140.0 | -- | VAB_LAUNCH_PAD |
+| `north_pad` | 46.4 | 256.8476 | 2.91 | 90.0 | -- | VAB_LAUNCH_PAD *fixture only* |
+| `north_airstrip` | 46.4 | 256.8 | 3.58 | 40.0 | 2000 | VAB_LAUNCH_PAD, RUNWAY *fixture only* |
+| `south_airstrip` | -31.7 | 282.3 | 3.16 | 120.0 | 2000 | VAB_LAUNCH_PAD, RUNWAY *fixture only* |
+| `equator_airstrip` | 7.2 | 249.8 | 1.77 | 109.0 | 2000 | VAB_LAUNCH_PAD, RUNWAY *fixture only* |
+| `highland_airstrip` | -34.2 | 154.7 | 2.43 | 110.0 | 2000 | VAB_LAUNCH_PAD, RUNWAY *fixture only* |
+| `mountain_pad` | -40.0 | 72.0 | 1.71 | 120.0 | -- | VAB_LAUNCH_PAD *fixture only* |
+| `far_pad` | 16.5 | 317.85 | 0.69 | 70.0 | -- | VAB_LAUNCH_PAD *fixture only* |
+| `duna_pad` (Duna) | 54.0 | 90.0 | 0.87 | 15.0 | -- | VAB_LAUNCH_PAD *fixture only* |
+
+Two more rows are orbitals, not pads: `kerbin_station` (station, 400 km, inc 51.6, spinning
+2 deg/s) and `kerbin_dock` (spacedock, 300 km, inc 0, phase 90). Both are `ORBITAL`, the dock
+also `VAB_LAUNCH_PAD`.
 
 `height_m` is the deck above the terrain the #1496 grading found, not altitude above the
 datum. `heading_deg` is the authored deck azimuth; the HSI's runway bearing comes from the
-pose axis, not this field (#1279).
+pose axis, not this field (#1279). And `heading_deg` is a spin about local up from
+`faceAlong`'s discrete axis pick, not a compass bearing -- `azimuthFromEast()` in
+`tests/test_buildings.cpp` prints what a heading means as an angle from east, and
+`--survey <body> --authored` prints it for every row.
 
-## 2 · The Kerbin pads have moved three times
+## 2 · The Kerbin pads have moved four times
 
 | Commit | Subject | What moved |
 |---|---|---|
 | `18fc9a5d` | enbiggen runways | `ksc_runway` 0.34377/270.03819 h 0.5 heading 5 length 900 → -0.9167/268.8318 h 2.38 heading 90 length 2000 |
 | `137e6fd5` | world: pad beside the runway; ground-locked hub surface overlook | `main_space_port` 0.286473/270.286477 h 5.0 heading 0.0 → -0.93/268.8 h 0.62 heading 140 |
 | `cfec9a83` | world: pad retreats 1 km south of the runway, deck +8 m; site notes split | `main_space_port` → -1.0122/268.8318 h 8.62 (heading held at 140) |
+| `2563b369` | sites: re-survey every Kerbin airfield off the new generator (#1655) | all of them. `main_space_port` -1.0122/268.8318 h 8.62 heading 140 → -12.85/89.65 h 1.75 heading 50; `ksc_runway` → -12.7/89.5 h 2.82 heading 0; the eight fixture-only rows moved to §1's coordinates, because the generator had put their old spots under its own sea. `380359c7` moved the north pair again, to lat 46.4, for name decluttering rather than ground |
 
 Two traps that keep recurring in old case headers:
 
@@ -43,6 +59,10 @@ Two traps that keep recurring in old case headers:
   gone. Beds re-quote against the new boot; they do not widen bands to cover the move.
 
 ## 3 · What a parked hull reads, pad by pad (20261212T230632Z)
+
+History, not a reference: that stamp predates #1655, so `main_space_port`'s deck here is 8.62 m
+when the table above says 1.75, and `north_pad` was at 29.4 N when it is now at 46.4. Re-derive
+off your own run (section 6) before quoting a figure from these rows into a bed.
 
 | Bed state | Figure |
 |---|---|
@@ -61,7 +81,8 @@ sums, pitch moments, `n=` components) inherits that tilt.
 
 Kerbin authors 5 m/s of east air at the datum, 40 m/s at 11205.4 m (#688). Since #1546
 `wind_gen` expands that column into Rhines belts: the equatorial pads keep it, while
-`north_pad` (29.4 N) sits in the first westward belt (-2.83 m/s at the deck). Beds that want
+`north_pad` -- 46.4 N since `380359c7`, 29.4 N when this was written -- sits in a westward
+belt (-2.83 m/s at its old deck; re-measure at the new one). Beds that want
 that wind along or across the hull axis get it from the SITE's `heading_deg`, not from the
 air law: under the pre-#1546 column the same parked skiff read AoA +4.3 / Beta -27.5 at
 `main_space_port` (140), -177.3 / -176.7 at `north_pad` (90), and -177.1 / +179.6 with
@@ -71,6 +92,9 @@ is unchanged. Beds that need a particular wind azimuth now pick the site that au
 #1520 stays open on whether they should instead pin the pose themselves.
 
 ## 5 · Where along a deck a spawn stands (#1533, 2026-12-13)
+
+Same caveat as section 3: these strips have moved since, so the `+198.9` and the over-plane
+figures below are the shape of the law, not the shipped site's current numbers.
 
 A RUNWAY site's authored lat/lon is its deck's MIDDLE (`hsi.h`; `length_m` is centred on the
 origin), which is the point pads' law, so a spawn placed at the origin started every plane off
