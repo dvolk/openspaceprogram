@@ -396,10 +396,9 @@ static bool check_pad_grounding(const std::string &logical,
    sphere the air column and the ocean shell are weighed against (#850). So this is
    the DECK's own altitude; a hull parked on it rides a few metres higher still,
    because build_ship shifts it by the support margin (vehicle.cpp:209) -- which is
-   why an in-game spawn at moho_pad reads ~130 m while the deck is 125.9. The
-   number is not authored anywhere: it is generated terrain, so it moves when the
-   noise does. #983: comments quoted Moho's pad at 911 m while this build puts the
-   deck at 125.9 m. */
+   why a spawned hull rides above the deck figure kWant pins below. That figure is
+   generated terrain, so it moves when the noise does: #983 quoted 911 m, a number
+   this build refuses, and it is written down only in kWant. */
 static double padDeckAsl(const WorldBuilding &w, const TerrainBody *hb) {
     const glm::dvec3 up = w.dir();
     return w.height_m + (double)hb->GetTerrainHeight(glm::vec3(up))

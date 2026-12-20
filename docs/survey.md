@@ -127,7 +127,8 @@ What worked, in order:
 5. Write the row, then read the loader's answer: `[padalt] ... deck_asl=`,
    `[stripfit]` for strip ground, `[deckpair]` for paired clearances. A survey
    figure is not the deck the game draws. Pads are screened as a 56 x 26 box
-   (`--size` refuses anything under 3 x its 10 m lattice) while
+   (`--size` asks LEN for at least 3 x its 10 m screen lattice but only WID for
+   1 x, and caps them at 20000 x 2000 m) while
    `check_pad_grounding` grades `space_port.obj`, which is x +-13, y -41..15,
    turned 90 deg and off-centre in y by 13 m. Every sweep-sited pad needed about
    +0.1 m of `height_m` over the survey's figure: `moho_pad` sat 0.062 m inside
