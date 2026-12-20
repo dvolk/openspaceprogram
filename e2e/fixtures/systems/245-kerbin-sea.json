@@ -1,304 +1,303 @@
 {
-  "note": "e2e fixture for #245: the shipped ksp_system bodies Kerbol, Kerbin, Moho and Duna verbatim, with ONE field added -- surface.sea_level 600 on Kerbin. No shipped system sets a non-zero sea_level (see the 412-moho-sea note), so the datum is the bare radius in every world the game ships. This is that one-number diff on a body that HAS a physical atmosphere (rho0 1.225 wearing the same seven 1976 levels Earth does, top 85 km since #686): with the sea level 600 m above the reference sphere, Kerbin's space port -- which parks at alt_asl 263.8 m on the shipped system -- sits 336 m UNDER the datum, and every hull near the ground on this world is near the ground under the sea shell. That is where airDensity() used to answer vacuum, taking drag, lift and jet thrust with it. Pinned by e2e/cases/flight/245-air-below-datum.txt. Keep every body block identical to ksp_system.json apart from that sea_level and the omitted composition (which resolves to the same dry air the shipped Kerbin authors): the point is a one-number diff, not a new world, and a Kerbin whose AIR has drifted from the shipped one stops testing the world the player flies in -- which is exactly what it did for the two days between #683 and #686 fixing it. world_buildings_files is the shipped res/data/ksp_launch_sites.json rather than a copy of the pad entry, because the pad's lat/lon/height are what make alt_asl -336.2 true here; Moho and Duna are here only so that fragment's other sites resolve (its loader refuses a building naming an absent body).",
-  "home": "Kerbin",
-  "soi_law": "patched_conic",
-  "epoch_year": 1,
-  "skybox": "res/skybox/v1",
-  "world_buildings_files": [
-    "res/data/ksp_launch_sites.json"
-  ],
-  "bodies": [
-    {
-      "name": "Kerbol",
-      "type": "star",
-      "radius": 261600000,
-      "mass": 1.757e+28,
-      "seed": 0.1,
-      "has_sea": false,
-      "surface": {
-        "palette": [
-          [
-            0.0,
-            [
-              1.0,
-              0.8,
-              0.35
-            ]
-          ],
-          [
-            1.0,
-            [
-              1.0,
-              1.0,
-              0.75
-            ]
-          ]
-        ]
+ "note": "e2e fixture for #245: the shipped ksp_system bodies Kerbol, Kerbin, Moho and Duna verbatim, with two diffs -- Kerbin carries NO sea (body-level \"has_sea\": false) and the launch-site table is e2e-overlay res/data/245_sites.json, one pad row. The bed needs a hull in AIR whose alt_asl is negative, i.e. under the atmosphere's datum, and alt_asl is measured from surface.sea_level: on a body with a mesh sea the sub-datum region IS the sea, so since #1650 a hull down there gets wetted and buoyantly rises (measured: parked skiff at the old site, sea_level 600, |v| pinned at 3.51 m/s from t=9 on with |F| 108 N -- a hull floating up through 1.1 km of water, not flying). The old one-number diff (surface.sea_level 600) predates water physics and is exactly what #1650 broke underneath it. So this fixture drops the sea and puts its own pad in a dry basin that the SHIPPED terrain carves under the reference sphere: ground -597.1 m at lat -45.0 / lon 45.0, about 180 m of relief inside +-0.5 deg (probed 2026-12-20 by spawning a flying-trim bed and reading alt_asl - alt_agl). Kerbin's own sites cannot serve: under this fixture they stand at +41 to +2245 m, and any site low enough to go sub-datum is sub-sea by the same definition. Every atmosphere field is still byte-identical to ksp_system.json (rho0 1.225 wearing the same seven 1976 levels Earth does, top 85 km since #686): the point is a below-datum hull in the air the player flies in, not a new world. Keep every body block identical to ksp_system.json apart from that sea_level and the omitted composition (which resolves to the same dry air the shipped Kerbin authors): the point is a one-number diff, not a new world, and a Kerbin whose AIR has drifted from the shipped one stops testing the world the player flies in -- which is exactly what it did for the two days between #683 and #686 fixing it. world_buildings_files is the shipped res/data/ksp_launch_sites.json rather than a copy of the pad entry, because the pad's lat/lon/height are what make alt_asl -336.2 true here; Moho and Duna are here only so that fragment's other sites resolve (its loader refuses a building naming an absent body). Pinned by e2e/cases/flight/245-air-below-datum.txt.",
+ "home": "Kerbin",
+ "soi_law": "patched_conic",
+ "epoch_year": 1,
+ "skybox": "res/skybox/v1",
+ "world_buildings_files": [
+  "res/data/245_sites.json"
+ ],
+ "bodies": [
+  {
+   "name": "Kerbol",
+   "type": "star",
+   "radius": 261600000,
+   "mass": 1.757e+28,
+   "seed": 0.1,
+   "has_sea": false,
+   "surface": {
+    "palette": [
+     [
+      0.0,
+      [
+       1.0,
+       0.8,
+       0.35
+      ]
+     ],
+     [
+      1.0,
+      [
+       1.0,
+       1.0,
+       0.75
+      ]
+     ]
+    ]
+   },
+   "inertial": {
+    "soi": 1e+18,
+    "pos": [
+     0,
+     0,
+     0
+    ],
+    "orb_ang_speed": 0.0
+   },
+   "transfer_dv": 0.0,
+   "science_mult": 2.0
+  },
+  {
+   "name": "Kerbin",
+   "type": "planet",
+   "orbits": "Kerbol",
+   "radius": 600000,
+   "mass": 5.292e+22,
+   "seed": 1,
+   "has_sea": false,
+   "surface": {
+    "amplitude": 5000,
+    "persistence": 0.6,
+    "frequency": 1.1,
+    "sea_color": [
+     0.2,
+     0.45,
+     0.65
+    ],
+    "palette": [
+     [
+      0.0,
+      [
+       0.13,
+       0.45,
+       0.13
+      ]
+     ],
+     [
+      0.45,
+      [
+       0.45,
+       0.55,
+       0.2
+      ]
+     ],
+     [
+      0.8,
+      [
+       0.55,
+       0.45,
+       0.35
+      ]
+     ],
+     [
+      1.0,
+      [
+       1.0,
+       1.0,
+       1.0
+      ]
+     ]
+    ],
+    "atmosphere": {
+     "color": [
+      0.3,
+      0.5,
+      1.0
+     ],
+     "thickness": 15000,
+     "power": 4.0,
+     "intensity": 0.7,
+     "height": 85000,
+     "layers": [
+      {
+       "alt": 0,
+       "T": 288.15,
+       "lapse": -0.00638083
       },
-      "inertial": {
-        "soi": 1e+18,
-        "pos": [
-          0,
-          0,
-          0
-        ],
-        "orb_ang_speed": 0.0
+      {
+       "alt": 11205.4,
+       "T": 216.65,
+       "lapse": 0.0
       },
-      "transfer_dv": 0.0,
-      "science_mult": 2.0
+      {
+       "alt": 20689.7,
+       "T": 216.65,
+       "lapse": 0.00091511
+      },
+      {
+       "alt": 33802.8,
+       "T": 228.65,
+       "lapse": 0.00244303
+      },
+      {
+       "alt": 50994.6,
+       "T": 270.65,
+       "lapse": 0.0
+      },
+      {
+       "alt": 55737.7,
+       "T": 270.65,
+       "lapse": -0.00225883
+      },
+      {
+       "alt": 80529.3,
+       "T": 214.65,
+       "lapse": -0.00154453
+      }
+     ],
+     "sea_level_pressure": 101325.0
     },
-    {
-      "name": "Kerbin",
-      "type": "planet",
-      "orbits": "Kerbol",
-      "radius": 600000,
-      "mass": 5.292e+22,
-      "seed": 1,
-      "has_sea": true,
-      "surface": {
-        "amplitude": 5000,
-        "persistence": 0.6,
-        "frequency": 1.1,
-        "sea_color": [
-          0.2,
-          0.45,
-          0.65
-        ],
-        "sea_level": 600.0,
-        "palette": [
-          [
-            0.0,
-            [
-              0.13,
-              0.45,
-              0.13
-            ]
-          ],
-          [
-            0.45,
-            [
-              0.45,
-              0.55,
-              0.2
-            ]
-          ],
-          [
-            0.8,
-            [
-              0.55,
-              0.45,
-              0.35
-            ]
-          ],
-          [
-            1.0,
-            [
-              1.0,
-              1.0,
-              1.0
-            ]
-          ]
-        ],
-        "atmosphere": {
-          "color": [
-            0.3,
-            0.5,
-            1.0
-          ],
-          "thickness": 15000,
-          "power": 4.0,
-          "intensity": 0.7,
-          "height": 85000,
-          "layers": [
-            {
-              "alt": 0,
-              "T": 288.15,
-              "lapse": -0.00638083
-            },
-            {
-              "alt": 11205.4,
-              "T": 216.65,
-              "lapse": 0.0
-            },
-            {
-              "alt": 20689.7,
-              "T": 216.65,
-              "lapse": 0.00091511
-            },
-            {
-              "alt": 33802.8,
-              "T": 228.65,
-              "lapse": 0.00244303
-            },
-            {
-              "alt": 50994.6,
-              "T": 270.65,
-              "lapse": 0.0
-            },
-            {
-              "alt": 55737.7,
-              "T": 270.65,
-              "lapse": -0.00225883
-            },
-            {
-              "alt": 80529.3,
-              "T": 214.65,
-              "lapse": -0.00154453
-            }
-          ],
-          "sea_level_pressure": 101325.0
-        },
-        "clouds": {
-          "height": 7500,
-          "coverage": 0.6,
-          "freq": 10,
-          "drift": 1e-05
-        }
-      },
-      "inertial": {
-        "orb_ang_speed": 6.826918657082229e-07,
-        "arg_peri": 0.0,
-        "true_anomaly0": 3.14
-      },
-      "rotating": {
-        "rot_ang_speed": 0.00029157665354214053,
-        "spin_phase0": 3.355854362286427,
-        "axial_tilt": 0.40910517666747087,
-        "tilt_azimuth": 3.6482047113650014
-      },
-      "transfer_dv": 0.0,
-      "science_mult": 1.0
-    },
-    {
-      "name": "Moho",
-      "type": "planet",
-      "orbits": "Kerbol",
-      "radius": 250000,
-      "mass": 2.526e+21,
-      "seed": 1,
-      "has_sea": false,
-      "surface": {
-        "amplitude": 800,
-        "palette": [
-          [
-            0.0,
-            [
-              0.35,
-              0.22,
-              0.2
-            ]
-          ],
-          [
-            0.6,
-            [
-              0.5,
-              0.32,
-              0.3
-            ]
-          ],
-          [
-            1.0,
-            [
-              0.65,
-              0.45,
-              0.42
-            ]
-          ]
-        ]
-      },
-      "inertial": {
-        "orb_ang_speed": 2.8356872230308897e-06,
-        "arg_peri": 0.2617993877991494,
-        "true_anomaly0": 3.140508989974855,
-        "orb_incl": 0.12217304763960307,
-        "lon_asc_node": 1.2217304763960306,
-        "ecc": 0.2
-      },
-      "rotating": {
-        "rot_ang_speed": 5.1927151299004845e-06,
-        "spin_phase0": 0.34041004981157125,
-        "axial_tilt": 0.0005235987755982988,
-        "tilt_azimuth": 3.405444219766777
-      },
-      "transfer_dv": 5346.3,
-      "science_mult": 2.3
-    },
-    {
-      "name": "Duna",
-      "type": "planet",
-      "orbits": "Kerbol",
-      "radius": 320000,
-      "mass": 4.515e+21,
-      "seed": 7,
-      "has_sea": false,
-      "surface": {
-        "palette": [
-          [
-            0.0,
-            [
-              0.55,
-              0.22,
-              0.08
-            ]
-          ],
-          [
-            0.6,
-            [
-              0.7,
-              0.35,
-              0.15
-            ]
-          ],
-          [
-            1.0,
-            [
-              0.85,
-              0.6,
-              0.4
-            ]
-          ]
-        ],
-        "atmosphere": {
-          "color": [
-            0.8,
-            0.48,
-            0.3
-          ],
-          "thickness": 8000,
-          "power": 4.0,
-          "intensity": 0.55,
-          "height": 50000.0,
-          "sea_level_pressure": 600.372,
-          "layers": [
-            {
-              "alt": 0.0,
-              "T": 214.81,
-              "lapse": -0.0035
-            },
-            {
-              "alt": 18000.0,
-              "T": 151.81,
-              "lapse": 0.0
-            }
-          ]
-        }
-      },
-      "inertial": {
-        "orb_ang_speed": 3.628668876941674e-07,
-        "arg_peri": 0.0,
-        "true_anomaly0": 3.140152693772359,
-        "orb_incl": 0.0010471975511965976,
-        "lon_asc_node": 2.3649211364523164,
-        "ecc": 0.051
-      },
-      "rotating": {
-        "rot_ang_speed": 9.590013900271049e-05,
-        "spin_phase0": 2.803056015704051,
-        "axial_tilt": 0.4396484385773716,
-        "tilt_azimuth": 1.69332390337188
-      },
-      "transfer_dv": 1744.5,
-      "science_mult": 1.4
+    "clouds": {
+     "height": 7500,
+     "coverage": 0.6,
+     "freq": 10,
+     "drift": 1e-05
     }
-  ]
+   },
+   "inertial": {
+    "orb_ang_speed": 6.826918657082229e-07,
+    "arg_peri": 0.0,
+    "true_anomaly0": 3.14
+   },
+   "rotating": {
+    "rot_ang_speed": 0.00029157665354214053,
+    "spin_phase0": 3.355854362286427,
+    "axial_tilt": 0.40910517666747087,
+    "tilt_azimuth": 3.6482047113650014
+   },
+   "transfer_dv": 0.0,
+   "science_mult": 1.0
+  },
+  {
+   "name": "Moho",
+   "type": "planet",
+   "orbits": "Kerbol",
+   "radius": 250000,
+   "mass": 2.526e+21,
+   "seed": 1,
+   "has_sea": false,
+   "surface": {
+    "amplitude": 800,
+    "palette": [
+     [
+      0.0,
+      [
+       0.35,
+       0.22,
+       0.2
+      ]
+     ],
+     [
+      0.6,
+      [
+       0.5,
+       0.32,
+       0.3
+      ]
+     ],
+     [
+      1.0,
+      [
+       0.65,
+       0.45,
+       0.42
+      ]
+     ]
+    ]
+   },
+   "inertial": {
+    "orb_ang_speed": 2.8356872230308897e-06,
+    "arg_peri": 0.2617993877991494,
+    "true_anomaly0": 3.140508989974855,
+    "orb_incl": 0.12217304763960307,
+    "lon_asc_node": 1.2217304763960306,
+    "ecc": 0.2
+   },
+   "rotating": {
+    "rot_ang_speed": 5.1927151299004845e-06,
+    "spin_phase0": 0.34041004981157125,
+    "axial_tilt": 0.0005235987755982988,
+    "tilt_azimuth": 3.405444219766777
+   },
+   "transfer_dv": 5346.3,
+   "science_mult": 2.3
+  },
+  {
+   "name": "Duna",
+   "type": "planet",
+   "orbits": "Kerbol",
+   "radius": 320000,
+   "mass": 4.515e+21,
+   "seed": 7,
+   "has_sea": false,
+   "surface": {
+    "palette": [
+     [
+      0.0,
+      [
+       0.55,
+       0.22,
+       0.08
+      ]
+     ],
+     [
+      0.6,
+      [
+       0.7,
+       0.35,
+       0.15
+      ]
+     ],
+     [
+      1.0,
+      [
+       0.85,
+       0.6,
+       0.4
+      ]
+     ]
+    ],
+    "atmosphere": {
+     "color": [
+      0.8,
+      0.48,
+      0.3
+     ],
+     "thickness": 8000,
+     "power": 4.0,
+     "intensity": 0.55,
+     "height": 50000.0,
+     "sea_level_pressure": 600.372,
+     "layers": [
+      {
+       "alt": 0.0,
+       "T": 214.81,
+       "lapse": -0.0035
+      },
+      {
+       "alt": 18000.0,
+       "T": 151.81,
+       "lapse": 0.0
+      }
+     ]
+    }
+   },
+   "inertial": {
+    "orb_ang_speed": 3.628668876941674e-07,
+    "arg_peri": 0.0,
+    "true_anomaly0": 3.140152693772359,
+    "orb_incl": 0.0010471975511965976,
+    "lon_asc_node": 2.3649211364523164,
+    "ecc": 0.051
+   },
+   "rotating": {
+    "rot_ang_speed": 9.590013900271049e-05,
+    "spin_phase0": 2.803056015704051,
+    "axial_tilt": 0.4396484385773716,
+    "tilt_azimuth": 1.69332390337188
+   },
+   "transfer_dv": 1744.5,
+   "science_mult": 1.4
+  }
+ ]
 }

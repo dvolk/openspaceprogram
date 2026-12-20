@@ -1,16 +1,20 @@
 # #245: airDensity() used to answer VACUUM at or below a body's sea-level datum -- one
-# answer took drag, lift and jet thrust off a hull together. The fixture raises Kerbin's
-# sea_level to 600 m, putting the pad 336 m under the datum; pre-fix every row read rho=0.0
-# and thrust=0.0N. Mutation: revert airDensity() to `alt <= 0.0 -> 0.0` -- six checks
-# redden (rho, max/sum |F|, |L|, thrust, travel), A3's T/p/a redden via the dashed branch,
-# and the WORLD checks stay green. The tumble is chaotic -- 18 runs split 11 climbing / 7
-# settling at row eight (#475) -- so TRAJECTORY bands come from the mildest flight; AIR
-# bands are world facts, true on all 18. Blind: WORLD rows pass pre-fix; ticks fix phase.
+# answer took drag, lift and jet thrust off a hull together. The fixture puts its own pad in
+# a dry basin the SHIPPED terrain carves 597 m under the reference sphere; pre-fix every row
+# read rho=0.0 and thrust=0.0N. It used to raise Kerbin's sea_level to 600 m instead, and that
+# stopped working once #1650 gave the sea a force: alt_asl is measured from surface.sea_level,
+# so on a mesh-sea body "under the datum" IS "under the sea", and the parked hull came back
+# buoyant instead of airborne (|v| pinned at 3.51 m/s from t=9 on, |F| 108 N).
+# Mutation: revert airDensity() to `alt <= 0.0 -> 0.0` -- six checks redden (rho, max/sum |F|,
+# |L|, thrust, travel), A3's T/p/a redden via the dashed branch, and the WORLD checks stay
+# green. The tumble is chaotic -- 18 runs split 11 climbing / 7 settling at row eight (#475) --
+# so TRAJECTORY bands come from the mildest flight; AIR bands are world facts, true on all 18.
+# Blind: WORLD rows pass pre-fix; ticks fix phase.
 NAME air-below-datum
 CLAIM At or below a body's sea-level datum the air is its sea-level density, flat: a hull under the datum gets rho0, its drag, its lift and its jet thrust.
 KIND invariant
 ARGS --system e2e/fixtures/systems/245-kerbin-sea.json
-ARGS --startship skiff,res/ships/skiff.json,Kerbin,pad
+ARGS --startship skiff,res/ships/skiff.json,Kerbin,pad,site=subdatum_pad
 ARGS --info-log --drag-log --drain-log
 ARGS --sim-press 500,3000,R
 ARGS --sim-press 500,20000,T
@@ -21,16 +25,19 @@ CHECK len(drag) == 15
 CHECK len(drainlog) >= 15
 CHECK len(surf) == 15
 # THE WORLD: rows describe the ground, not the air -- pre-fix binaries pass them. No row
-# nears the datum where the two laws agree (highest measured -299.3 m), hence < -100.
+# nears the datum where the two laws agree (highest measured -579.4 m), hence < -100. The pad
+# stands in a dry basin, so the biome is land now: this fixture has no sea at all (#1650 made
+# the sub-datum region water, and a flying hull cannot live there).
 CHECK all(s["alt_asl"] < -100.0 for s in surf)
-CHECK all(s["bme"] == "ocean" for s in surf)
+CHECK all(s["bme"] == "lowlands" for s in surf)
 # THE LAW: rho pins the datum density the authored 101,325 Pa resolves to (1.2250018 at a
 # 288.15 K datum, #739), never above; flat, not the lapse continued down (1.265 at -336 m).
 # Band is one print resolution (%.5g strips zeros); tests/test_drag.cpp owns the deep case.
 CHECK all(abs(d["rho"] - 1.2250018) < 5e-5 for d in drag)
 CHECK all(d["rho"] <= 1.2250018 + 5e-5 for d in drag)
-# IT PUSHES: floors are 0.00 vs 1.5 kN+ measured; fly-or-settle at t=8 moves max |F| 13x,
-# travel is relative to the run's own first row, and a dead fan never leaves the pad.
+# IT PUSHES: floors are 0.00 vs 3.1 kN measured here (max |F| 3172 N, sum 7528 N, |v| peak
+# 31.75 m/s); fly-or-settle at t=8 moves max |F| 13x, travel is relative to the run's own first
+# row (measured 2.92 m down, 15.6 m peak-to-trough), and a dead fan never leaves the pad.
 CHECK max(d["F"] for d in drag) > 500.0
 CHECK sum(d["F"] for d in drag) > 1000.0
 CHECK max(d.get("L", 0.0) for d in drag) > 500.0

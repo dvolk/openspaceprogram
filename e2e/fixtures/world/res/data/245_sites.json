@@ -1,0 +1,22 @@
+{
+  "notes": [
+    "Fixture-only launch-site table for e2e/fixtures/systems/245-kerbin-sea.json. That bed needs a hull flying through AIR whose alt_asl is negative -- below the atmosphere's datum -- and on a body that carries a mesh sea, 'below the datum' and 'under the sea' are the same region: alt_asl is measured from surface.sea_level, so any point under the datum is under the sea surface and gets wetted by the water forces (#1650). The bed used to get its negative altitude by raising Kerbin's sea_level to 600 m, which pre-water meant 'dense air, biome ocean' and now means 'a hull at the bottom of a 1.1 km ocean, rising buoyantly at 3.5 m/s'.",
+    "So this system drops the sea (body-level \"has_sea\": false) and puts the pad in a dry basin that the fixture's own noise carves below the reference sphere: ground -597.1 m ASL at lat -45.0 / lon 45.0, with only ~180 m of relief inside +-0.5 deg (probed 2026-12-20 with --startship ...flying-trim,lat=,lon= and read as alt_asl - alt_agl). Kerbin's shipped sites cannot do this: under this fixture's terrain they stand at +41 to +2245 m, and any site low enough to be sub-datum is by definition under the sea.",
+    "One row only, and it is a space_port so the pad scenario takes it. The rest of the fixture roster is deliberately absent: this system exists for one bed, and a bed that names a site it does not use is a bed that will confuse the next reader."
+  ],
+  "world_buildings": [
+    {
+      "id": "subdatum_pad",
+      "type": "space_port",
+      "display_name": "Sub-datum pad",
+      "body": "Kerbin",
+      "lat_deg": -45.0,
+      "lon_deg": 45.0,
+      "height_m": 1.75,
+      "heading_deg": 0.0,
+      "flags": [
+        "VAB_LAUNCH_PAD"
+      ]
+    }
+  ]
+}
