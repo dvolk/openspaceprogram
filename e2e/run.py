@@ -968,9 +968,13 @@ TERRAIN_RE = rowRE(
     r"deepest=(\d+)\s+max_depth=(\d+)\s+collider=(\d+)\s+collision=(\d+)\s+"
     r"deep_off=([-\d.e+]+) m\s+cam_r=([-\d.e+]+) m"
 )
-# --terrain-log's seed half (#1570): the sim-clock drill of the column under one hull,
-# one row per drilling tick. levels= is what that tick built; reached= is the difference
-# between "the tree got deep somewhere" and "this hull's ground arrived".
+# The same [terrain] tag also carries the boot's authored-relief bill from src/system.cpp
+# (craters, volcanoes, valleys, shelf, dunes, terraces, latitude ramps): no t=, prose tail.
+# Third reader on one tag so #1449 can tell a row it has from a shape it lacks.
+TERRAINAUTH_RE = rowRE(r"\[terrain\]\s+([A-Za-z]+):\s+(.+)$")
+# --terrain-log's seed half (#1570): the sim-clock drill of the column under one hull, one
+# row per drilling tick. levels= is what that tick built; reached= is the difference between
+# "the tree got deep somewhere" and "this hull's ground arrived".
 GROUNDSEED_RE = rowRE(
     r"\[groundseed\]\s+t=([\d.]+)s\s+hull=\"([^\"]*)\"\s+body=\"([^\"]*)\"\s+"
     r"depth=(\d+)\s+levels=(\d+)\s+reached=([01])"
@@ -1208,6 +1212,7 @@ ROW_PARSERS = [
     ("forcelogrow", FSROW_RE, "world"),
     ("forcelogsilent", SILENT_RE, "world"),
     ("cam", CAM_RE, "world"), ("terrain", TERRAIN_RE, "world"),
+    ("terrainauth", TERRAINAUTH_RE, "out"),
     ("groundseed", GROUNDSEED_RE, "world"), ("surf", SURF_RE, "world"),
     ("tmesh", TMESH_RE, "world"), ("tmeshpose", TMESHPOSE_RE, "world"),
     ("orbinfo", ORBINFO_RE, "world"), ("dockwin", DOCKWIN_RE, "world"),
@@ -2744,6 +2749,14 @@ def parse_terrain(out):
     return rows
 
 
+def parse_terrainauth(out):
+    rows = []
+    for m in TERRAINAUTH_RE.finditer(out):
+        body, note = m.groups()
+        rows.append({"body": body, "note": note})
+    return rows
+
+
 def parse_groundseed(out):
     rows = []
     for m in GROUNDSEED_RE.finditer(out):
@@ -4099,6 +4112,7 @@ def run_case(case):
     shake = parse_scoped(world, parse_shake)
     cam = parse_scoped(world, parse_cam)
     terrain = parse_scoped(world, parse_terrain)
+    terrainauth = parse_scoped(out, parse_terrainauth)
     groundseed = parse_scoped(world, parse_groundseed)
     tmesh = parse_scoped(world, parse_tmesh)
     tmeshpose = parse_scoped(world, parse_tmeshpose)
@@ -4157,7 +4171,7 @@ def run_case(case):
         "surface": surface,
         "uilist": uilist,
         "cam": cam,
-        "terrain": terrain,
+        "terrain": terrain, "terrainauth": terrainauth,
         "groundseed": groundseed,
         "tmesh": tmesh, "tmeshpose": tmeshpose,
         "surf": surf, "orbinfo": orbinfo, "dockwin": dockwin, "hsi": hsi,
