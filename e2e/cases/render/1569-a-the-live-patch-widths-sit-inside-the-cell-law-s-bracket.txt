@@ -6,7 +6,11 @@ KIND invariant
 # the pad leaves 1.25..1.30; move root_angle off acos(1/3) and the d=1 row stops reading
 # 1.0000. No fudged tolerance: 1.0007/1.2810 are the exhaustive min/max of real-over-nominal
 # over one cube face at depth 10 (tests/test_terrain.cpp "cell law"), 1.2780 is this pad pose
-# sitting at the face-centre end of that spread, and the <1% agreement is what one pose sees.
+# sitting at the face-centre end of that spread, and the <1% agreement is what one pose sees
+# below d=8: the spread halves per level (0.0827 0.0395 0.0163 0.0069 0.0045 0.0022 0.0011
+# 0.00056 0.00031 0.00020 at d=5..14), and ridged noise moved that crossing two levels deeper
+# than the old generator's -- steeper relief in this pose's neighbourhood, same rate. The floor
+# follows the measurement; the bracket it sits inside did not move.
 # BLIND TO: where the LOD places patches -- a pose samples a neighbourhood, so this bed pins
 # the ratio at one place while the unit test pins the range over a face -- the fade, and every
 # body but Kerbin at md=14. It bills geometry, not pixels: nothing here says the ground LOOKS
@@ -23,6 +27,9 @@ CHECK all(t["d"] <= 14 and t["n"] > 0 for t in tmesh)
 CHECK all(abs(t["mean_over_nom"] - 1.0) < 0.001 for t in tmesh if t["d"] == 1)
 CHECK all(t["min_over_nom"] >= 1.0 and t["mean_over_nom"] <= 1.2811 for t in tmesh)
 CHECK all(1.25 < t["mean_over_nom"] < 1.30 for t in tmesh if t["d"] == 14)
-CHECK all(t["spread"] < 0.01 for t in tmesh if t["d"] >= 6)
+CHECK all(t["spread"] < 0.01 for t in tmesh if t["d"] >= 8)
+# Convergence, not just a floor: each level down halves the spread (measured 0.478, 0.413,
+# 0.425 of the level above at d=6, 7, 8), which is the part that says the tree is regular.
+CHECK (lambda s: s[1] < 0.75 * s[0] and s[2] < 0.75 * s[1] and s[3] < 0.75 * s[2])([max(t["spread"] for t in tmesh if t["d"] == d) for d in (5, 6, 7, 8)])
 CHECK all(t["w_min"] <= t["w_mean"] and t["w_mean"] <= t["w_max"] for t in tmesh)
 LIMIT 90

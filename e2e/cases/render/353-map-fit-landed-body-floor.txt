@@ -6,8 +6,9 @@
 #
 # It used to pin "fit 600264 m" as text. The figure is extent = max(body radius,
 # apoapsis_r) (gameui_map.cpp:635-643), and for a parked hull apoapsis_r is simply
-# where the pad stands the hull's COM: 600183 m now, 600263 until 137e6fd5 moved
-# the hub pad beside the runway. 80 m of launch-site height in 600 km is exactly
+# where the pad stands the hull's COM: 600183 m after 137e6fd5 moved the hub pad
+# beside the runway, and 600023 m since #1655 surveyed the space port onto ground at
+# datum with the deck 1.75 m over it. 160 m of launch-site height in 600 km is exactly
 # the incidental thing the paragraph above says not to care about, so the digits
 # became a band and the claim became the arithmetic: the printed scale is the
 # printed extent over kMapFitRadiusPx = 100 px (gameui_map.cpp:643,
@@ -18,7 +19,11 @@ CLAIM A landed ship opens framed on the body's disk.
 KIND invariant
 ARGS --timeout 4 --startship racer,res/ships/racer.json,Kerbin,pad
 FORBID error:
-CHECK (mm := re.search(r"\[mapfit\] Kerbin: body 600000 m, fit (\d+) m -> ([\d.]+) m/px", out)) is not None and 600100.0 < float(mm.group(1)) < 600350.0
+# Above the radius, and within a pad's height of it: 600023 m at the surveyed space
+# port, where the deck stands 1.75 m over ground that sits at datum. A site that stood
+# 100 m of ground would move this band; that is the incidental figure this bed refuses
+# to pin, so the band is deliberately 100 m wide rather than centred.
+CHECK (mm := re.search(r"\[mapfit\] Kerbin: body 600000 m, fit (\d+) m -> ([\d.]+) m/px", out)) is not None and 600000.0 < float(mm.group(1)) < 600100.0
 # Re-searched rather than reusing the previous CHECK's mm: the runner evals every
 # CHECK against one shared namespace, so a reused walrus would work right up to the
 # moment the first CHECK's regex changes and this one quietly reads a stale match.

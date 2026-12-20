@@ -10,9 +10,11 @@ KIND invariant
 # #1570 seen as a rendering artefact.
 # The window is pinned because the LOD's budget is in REAL px (lodPxPerRad): a shorter
 # window asks a shallower tree, so `deepest == 12` is a claim about this window too.
+# 7 s, not 6: [terrain] prints on a wall-clock cadence, and at 6 s the tree had reported
+# only twice -- deep, but not yet deep OVER time, which is what len(terrain) > 2 asks.
 ARGS --startship racer,res/ships/racer.json,Kerbin,pad --width 800 --height 450
 ARGS --free-cam-llh 315.0 24.2121 400 --free-cam-look 90 -12
-ARGS --timeout 6 --terrain-sync --terrain-log --orbit-interval 2
+ARGS --timeout 7 --terrain-sync --terrain-log --orbit-interval 2
 EXPECT [freecam] place +315.00000 +24.21210 +400 m, look +90.0 az -12.0 el
 FORBID error:
 FORBID no local body to measure the place from

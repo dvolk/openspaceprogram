@@ -4,17 +4,20 @@ NAME an ice word holds above the mountain cut
 #stop naming a climate, and `render/1634-a` pins that half. This is the exception it exposed:
 #`polar` is the one bucket with no ceiling — the buckets call ground ice at any height — so a
 #cut is not enough there and a body whose author leaves the pole flat prints `polar` over the
-#height ramp's rock. What reddens this: add `--terrain-pal-floor 2791`, which pins the floor
-#to what the cut alone would give and puts the |lat| 75 row back at `latw 0.000 fade 2791`
+#height ramp's rock. What reddens this: add `--terrain-pal-floor 1806`, which pins the floor
+#to what the cut alone would give and puts the |lat| 75 row back at `latw 0.000 fade 1806`
 #with painted == height under a `polar` label (measured); deleting the
 #`climateFromLatk(...) == Biome::Polar` branch of paletteLatFloorM() does the same. The dial is what makes
 #the case reachable without editing authored data: `--terrain-pal-lat 0.8 1500 1500` gives a
 #body a fade line that never rises toward its pole. Measured on the fixture's Kerbin (cut
-#2791 m, max_height 4342 m): |lat| 75 at 3.5 km takes `latw 0.155` against a floor of 4342 m
-#— painted 0.531,0.492,0.449 over height 0.508,0.459,0.410 toward the ramp's 0.656,0.676,0.664
-#— and reads `polar`; at |lat| 25 the same body behaves exactly as in 1634-a (latw 0.227 at 2
-#km), so the ice floor did not leak into the temperate band. Blind to: how pale a polar peak
-#should look, and to any body whose cut already stands above its land.
+#1806 m, max_h 2966 m — both down from the 2791 / 4342 this bed was written against, since
+#the generator rebuild): |lat| 75 at 2.5 km takes `latw 0.126` against a floor of 2966 m
+#— painted 0.579,0.544,0.505 over height 0.568,0.525,0.482 toward the ramp's 0.656,0.676,0.664
+#— and reads `polar`. The two |lat| 25 rows are the no-leak pair: at 2 km the temperate fade
+#line is the cut's 1806 m (latw 0.000, painted == height, `mountains`), which is only true
+#because the ice floor stops at the pole, and at 1.2 km the band behaves exactly as in 1634-a
+#(latw 0.268, `desert`). Blind to: how pale a polar peak should look, and to any body whose
+#cut already stands above its land.
 
 KIND invariant
 
@@ -23,11 +26,13 @@ CLAIM ice is the climate at any height, so the latitude colour keeps painting it
 ARGS --timeout 6
 ARGS --system e2e/fixtures/systems/1607-lat-ramp.json
 ARGS --terrain-pal-lat 0.8 1500 1500
-ARGS --ground-colour Kerbin,0,75,3500
+ARGS --ground-colour Kerbin,0,75,2500
 ARGS --ground-colour Kerbin,0,25,2000
-CHECK (lambda m: m is not None and m.group(1) != m.group(2) and float(m.group(3)) > 0.1 and "biome polar" in m.group(0))(re.search(r"lat 75 asl 3500\.0 forced latk [\d.]+ painted ([\d.,]+) height ([\d.,]+) lat [\d.,-]+ latw ([\d.]+) fade ([\d.]+) tt [\d.]+ biome polar", out))
-CHECK (lambda m: m is not None and float(m.group(1)) > 4000.0)(re.search(r"lat 75 asl 3500\.0 forced.*? fade ([\d.]+)", out))
-CHECK (lambda m: m is not None and m.group(1) != m.group(2) and float(m.group(3)) > 0.1 and "biome desert" in m.group(0))(re.search(r"lat 25 asl 2000\.0 forced latk [\d.]+ painted ([\d.,]+) height ([\d.,]+) lat [\d.,-]+ latw ([\d.]+) fade ([\d.]+) tt [\d.]+ biome desert", out))
+ARGS --ground-colour Kerbin,0,25,1200
+CHECK (lambda m: m is not None and m.group(1) != m.group(2) and float(m.group(3)) > 0.1 and "biome polar" in m.group(0))(re.search(r"lat 75 asl 2500\.0 forced latk [\d.]+ painted ([\d.,]+) height ([\d.,]+) lat [\d.,-]+ latw ([\d.]+) fade ([\d.]+) tt [\d.]+ biome polar", out))
+CHECK (lambda m: m is not None and 2900.0 < float(m.group(1)) < 3000.0)(re.search(r"lat 75 asl 2500\.0 forced.*? fade ([\d.]+)", out))
+CHECK (lambda m: m is not None and m.group(1) == m.group(2) and float(m.group(3)) == 0.0 and 1700.0 < float(m.group(4)) < 1950.0 and "biome mountains" in m.group(0))(re.search(r"lat 25 asl 2000\.0 forced latk [\d.]+ painted ([\d.,]+) height ([\d.,]+) lat [\d.,-]+ latw ([\d.]+) fade ([\d.]+) tt [\d.]+ biome mountains", out))
+CHECK (lambda m: m is not None and m.group(1) != m.group(2) and float(m.group(3)) > 0.15 and "biome desert" in m.group(0))(re.search(r"lat 25 asl 1200\.0 forced latk [\d.]+ painted ([\d.,]+) height ([\d.,]+) lat [\d.,-]+ latw ([\d.]+) fade ([\d.]+) tt [\d.]+ biome desert", out))
 FORBID latw nan
 FORBID painted -
 LIMIT 60

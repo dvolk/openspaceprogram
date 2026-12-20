@@ -4,16 +4,20 @@ NAME the biome word and the ground colour agree below the mountain cut
 #under the Hadley belt while the biome buckets kept calling the same ground `desert` up to
 #2948 m -- the cursor said desert, the ground was grass. The law now floors the fade line at
 #the p95 cut the buckets themselves use, so below it the two cannot disagree. What reddens
-#this: `--terrain-pal-floor 0` (the pre-#1634 arm) puts the desert row back at `latw 0.000`
-#with painted == height, and fading at 1707 m instead of 2791 m; deleting the floor from
-#paletteLatWeight() does the same. The 2.9 km row is the other half of the promise: above
-#the cut the buckets say `mountains` and the height ramp keeps its hands off the colour.
-#Measured on the fixture's Kerbin (cut 2791 m, authored fade 1500 m rising to 8000 m at the
-#pole): |lat| 25 at 2 km takes latw 0.227 -- painted 0.470,0.491,0.316 over height
-#0.428,0.474,0.303 toward the ramp's 0.614,0.548,0.357 -- and reads `desert`; the same
-#latitude at 2900 m reads `mountains` with latw 0.000. Blind to: how the tinted desert
-#looks, and to any body that authors no latitude ramp -- which is every body of the frozen
-#e2e world, so the bed pins the law, not Earth's look.
+#this: `--terrain-pal-floor 0` (the pre-#1634 arm) drops the fade line to 836.1 m at |lat| 25
+#and puts the desert row back at `latw 0.000` with painted == height; deleting the floor from
+#paletteLatWeight() does the same. The 2.5 km row is the other half of the promise: above the
+#cut the buckets say `mountains` and the height ramp keeps its hands off the colour.
+#Measured on the fixture's Kerbin (cut 1806 m, max_h 2966 m) with the fade line authored low
+#at 600 m so the floor is what lifts it: |lat| 25 at 1.2 km takes latw 0.268 -- painted
+#0.464,0.488,0.310 over height 0.409,0.466,0.292 toward the ramp's 0.614,0.548,0.357 -- and
+#reads `desert`; the same latitude at 2.5 km reads `mountains` with latw 0.000. The bed used
+#to probe 2 km and 2.9 km under a cut of 2791 m; the generator rebuild brought the world down
+#to 2966 m of max height and its cut to 1806, which left both probes above the mountains. The
+#authored fade moved with them: a probe squeezed between an authored fade of 1500 and a cut
+#306 m above it would pin a number rather than the law. Blind to: how the tinted desert looks,
+#and to any body that authors no latitude ramp -- which is every body of the frozen e2e world,
+#so the bed pins the law, not Earth's look.
 
 KIND invariant
 
@@ -21,12 +25,13 @@ CLAIM the ground under a biome word takes that word's colour, to the height wher
 
 ARGS --timeout 6
 ARGS --system e2e/fixtures/systems/1607-lat-ramp.json
-ARGS --ground-colour Kerbin,0,25,2000
-ARGS --ground-colour Kerbin,0,25,2900
-CHECK (lambda m: m is not None and m.group(1) != m.group(2) and float(m.group(3)) > 0.1 and "biome desert" in m.group(0))(re.search(r"lat 25 asl 2000\.0 forced latk [\d.]+ painted ([\d.,]+) height ([\d.,]+) lat [\d.,-]+ latw ([\d.]+) fade [\d.]+ tt [\d.]+ biome desert", out))
-CHECK (lambda m: m is not None and float(m.group(1)) > 2000.0)(re.search(r"Kerbin latitude ramp w [\d.]+ fade \d+ polar \d+ cut ([\d.]+) pin -1", out))
-CHECK (lambda m: m is not None and float(m.group(1)) > 2000.0)(re.search(r"lat 25 asl 2000\.0 forced.*? fade ([\d.]+)", out))
-CHECK (lambda m: m is not None and m.group(1) == m.group(2) and float(m.group(3)) == 0.0 and "biome mountains" in m.group(0))(re.search(r"lat 25 asl 2900\.0 forced latk [\d.]+ painted ([\d.,]+) height ([\d.,]+) lat [\d.,-]+ latw ([\d.]+) fade [\d.]+ tt [\d.]+ biome mountains", out))
+ARGS --terrain-pal-lat 0.8 600 8000
+ARGS --ground-colour Kerbin,0,25,1200
+ARGS --ground-colour Kerbin,0,25,2500
+CHECK (lambda m: m is not None and m.group(1) != m.group(2) and float(m.group(3)) > 0.15 and "biome desert" in m.group(0))(re.search(r"lat 25 asl 1200\.0 forced latk [\d.]+ painted ([\d.,]+) height ([\d.,]+) lat [\d.,-]+ latw ([\d.]+) fade [\d.]+ tt [\d.]+ biome desert", out))
+CHECK (lambda m: m is not None and 1700.0 < float(m.group(1)) < 1950.0)(re.search(r"Kerbin latitude ramp w [\d.]+ fade \d+ polar \d+ cut ([\d.]+) pin -1", out))
+CHECK (lambda m: m is not None and 1700.0 < float(m.group(1)) < 1950.0)(re.search(r"lat 25 asl 1200\.0 forced.*? fade ([\d.]+)", out))
+CHECK (lambda m: m is not None and m.group(1) == m.group(2) and float(m.group(3)) == 0.0 and "biome mountains" in m.group(0))(re.search(r"lat 25 asl 2500\.0 forced latk [\d.]+ painted ([\d.,]+) height ([\d.,]+) lat [\d.,-]+ latw ([\d.]+) fade [\d.]+ tt [\d.]+ biome mountains", out))
 FORBID latw nan
 FORBID painted -
 LIMIT 60
