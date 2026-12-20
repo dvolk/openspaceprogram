@@ -1,0 +1,31 @@
+# A SHIPPED PAD DECK IS A FLAT PLATE, NOT A SHEET OF ITS GROUND (#1526).
+# --ground-line walks rays across one site and prints tilt=, the angle between the contact
+# normal it got and the RADIAL at that sample (buildings.cpp groundLineProbe). That column
+# is frame-free, which is what this bed's first version lacked: it read |n_xy| from
+# [grndlog], where n= prints in the sim's world frame (body-fixed, permuted x, z, -y), so
+# the SITE's own latitude lives in those components. The 1.47 deg it quoted at the
+# pre-#1655 strip (lat -0.92) was that latitude term, not a lean; at today's -12.7 the same
+# arithmetic reads 12.6 deg with the plate unmoved, and #1521's walk-down-the-deck never
+# reproduced for the same reason.
+# Measured 2026-12-20 walking west from the pad spawn at 25 m: 61 of 61 samples hit the
+# plate (its collision runs the authored 2000 m -- ~200 m east of the spawn, ~1800 m west);
+# tilt 0.0-0.1 deg the whole way; the plate's own surface height spans 0.53 m while the
+# drawn ground under it spans 2.06 m, so it is a plate laid OVER uneven ground rather than
+# the ground itself. Its stand-off over_ground runs 1.34..3.40 m: height_m 2.82 is the
+# survey figure for the site, not what a ray at any given metre reads.
+# What reddens it: a deck that follows its terrain (both spread pins measure a plate lying
+# flat across a 2 m range of ground), a plate tilted past 0.3 deg (0.3 deg x 1500 m = 7.9 m
+# of spread, so the two pins move together), and a pad whose collision is gone. Blind to:
+# the 30 deg bank skirts, which flight/1535-a owns, and every other shipped deck -- this is
+# one strip on one azimuth, and that azimuth is coupled to the strip's due E-W heading.
+NAME the-shipped-pad-deck-is-a-level-plate
+CLAIM A shipped pad's deck collision is one flat plate: walked 1.5 km along ksc_runway it reads level to 0.1 deg and spans half a metre of height while the ground under it spans two.
+KIND invariant
+ARGS --no-paint --ground-line ksc_runway,0,270,1500,25
+EXPECT [gline]
+FORBID error:
+CHECK len(gline) >= 55
+CHECK len([g for g in gline if g["ray"] is None]) == 0
+CHECK all(g["tilt"] is not None and abs(g["tilt"]) < 0.3 for g in gline)
+CHECK (plate := [g["ray"] for g in gline if g["ray"] is not None]) and max(plate) - min(plate) < 0.8
+CHECK (ground := [g["ana"] for g in gline]) and max(ground) - min(ground) > 1.5

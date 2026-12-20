@@ -5872,6 +5872,9 @@ double Vehicle::strutGain() {
 
 /* --ground-log (#1260): one row per contact per SUBSTEP, printed from inside the
    force loops -- --leg-log answers WHERE a wheel is, this what it pushes with.
+   n= is the WORLD frame (body-fixed, permuted x, z, -y): a site's up reads
+   (cos lat cos lon, sin lat, -cos lat sin lon), so |n_xy| is the site's latitude, not a
+   deck tilt -- #1526 read 1.47 deg out of that; --ground-line's tilt= is frame-free.
    Traps: arm= is the patch offset from the COM in attitudeBasis()'s columns, and
    +X is the pilot's LEFT, so a negative first term is the STARBOARD main; t= is
    the SUBSTEP's clock, not the frame's; roll/pitch/yaw= are the contact's torque

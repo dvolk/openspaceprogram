@@ -71,11 +71,19 @@ off your own run (section 6) before quoting a figure from these rows into a bed.
 | `heavy_two` on `main_space_port` (990) | alt_asl 187.461, q 18.75 Pa |
 | `racer` on the hub pad (camera beds) | r = 600183.2 m, `[dbg] alt` 11.8 -- the COM stands 11.84 m over the drawn ground, deeper than the 10 m camera orbit radius, so the deck-clearance stop clamps away and the park rides the 1.52 rad pole clamp (docs/camera.md) |
 
-`ksc_runway`'s deck normal sits **1.47 deg off local up** where the game puts it (#1521):
-measured `n = [-0.020 -0.016 1.000]`, `|n_xy| = 0.0257`, at every substep of a parked
-skiff. #1496 builds the deck onto the drawn ground and that ground is not flat; Dec-8's old
-site read `n = [0.001 0.006 1.000]`. Any band that assumes a level deck (normal force
-sums, pitch moments, `n=` components) inherits that tilt.
+**The shipped deck plates are level; the 1.47 deg in older notes was a frame read.**
+`--ground-line` walks rays across a site and prints `tilt=` -- the angle between the contact
+normal it got and the radial at that sample, so it carries no frame convention. Walked 1.5 km
+along `ksc_runway` it reads **0.0-0.1 deg** the whole way (2026-12-20; `flight/1526-a`).
+The 1.47 deg that #1521 and #1526 quoted came from `[grndlog] n = [-0.020 -0.016 1.000]`,
+`|n_xy| = 0.0257`, but `n=` prints in the sim's world frame (body-fixed, permuted x, z, -y),
+where a site's own up reads `(cos lat cos lon, sin lat, -cos lat sin lon)`: at the pre-#1655
+strip (lat -0.92, lon 268.83) those two terms are 0.0204 and 0.0160, which is all of that
+0.0257. At today's -12.7 the same arithmetic reads 12.6 deg with the plate unmoved, which is
+what reddened `flight/1260` when #1655 moved the strip. What is NOT level is the ground the
+plate sits on: over the same 1.5 km the drawn surface ranges 2.06 m while the plate spans
+0.53 m. Use `--ground-line tilt=` (or `tilt` against radial) for any flatness claim, never
+`|n_xy|`.
 
 ## 4 · #1520: the azimuth some beds borrow
 
