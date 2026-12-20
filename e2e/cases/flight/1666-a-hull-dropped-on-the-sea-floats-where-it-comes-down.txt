@@ -1,0 +1,52 @@
+# The first bed that can see water at all (#1666): b1930a8d shipped per-part buoyancy and the
+# suite had no [water] reader, so nothing proved the game CALLS the law, on the right datum,
+# in the right frame. Mutation-checked: commenting out ApplyForce(hull, rel, Fb) in
+# applyWaterForces reddens six CHECKs here and leaves make test green, which is the hole.
+# --sim-steps, not --timeout: the settle is what is being graded, so the sim has to reach it
+# on a loaded box (#1483). 1500 frames at accel 1 is 25.00 s of sim, splash at t=1.383,
+# settled by t=6.
+# Tolerances: Kerbin's sea_density is authored 1000 kg/m3; the hull's [mass] row says
+# 2270.09 kg. Measured settled vol=2.275 m3 -- 0.2% over the mass/sea_density Archimedes
+# wants, and Fb/m reads 9.78 against 9.76 effective gravity, so the bands are 2%, not the
+# half-percent that would grade the fictitious term. Site: open ocean 119 m deep (measured
+# with --ground-colour Kerbin,260,-0.17); a generator change that puts land there refuses the
+# spawn rather than quietly grading a field. Blind to: whether the hull creeps along the sea,
+# and which part the splash names as its witness.
+NAME splash-floats
+CLAIM A hull that comes down on the sea under the splash speed floor gets wet, loses nothing, and floats with the sea carrying its weight.
+KIND invariant
+ARGS --time-accel 1
+ARGS --startship splash,res/ships/racer_legs.json,Kerbin,flying-cruise,lat=-0.17,lon=260,alt=14,speed=1,pitch=-90
+ARGS --sim-steps 1500 --water-log --mass-log --impact-damage --orbit-interval 0.5
+EXPECT [water]
+EXPECT [flash]
+CHECK len(water) > 40
+# One entry, one splash row, under kSplashSafeSpeed (20 m/s) and over kHardImpactSpeed (10,
+# below which the game reports nothing). Measured 14.34 m/s from alt=14, and it is the
+# witness's speed, not the COM's -- tmp/review_water.md 3 says the largest part is what gets
+# named, so the band is wide rather than exact.
+CHECK (lambda f: len(f) == 1 and f[0]["kind"] == "splash" and 11.0 < f[0]["speed"] < 19.0)(flash)
+CHECK min(w["t"] for w in water if w["wet"]) >= flash[0]["t"]
+# Under the safe speed the entry costs nothing even with --impact-damage armed.
+CHECK len(damage) == 0
+# Archimedes: afloat at rest, displaced volume x sea_density = hull mass.
+CHECK (lambda w, m: abs(w[-1]["vol"] * 1000.0 - m[0]["mass"]) / m[0]["mass"] < 0.02)(water, mass)
+# And the buoyancy magnitude carries the hull's weight in Kerbin's effective gravity (9.76
+# m/s2 at the equator: mu/r^2 less omega^2 r). Measured Fb/m = 9.78, so 2% is the band.
+CHECK (lambda w, m: 9.6 < w[-1]["fb"] / m[0]["mass"] < 9.95)(water, mass)
+# It floats: depth= reads + underwater, so the settled COM sits 0.64 m ABOVE the sea sphere,
+# and even the plunge never takes the COM under. The floor here is 119 m down; a hull with no
+# buoyancy would show +100 by now.
+CHECK -1.2 < last(water)["depth"] < -0.2
+CHECK max(w["depth"] for w in water) < 0.5
+# It plunges on the way in: the displaced volume peaks at 4.19 m3 against 2.28 at rest, which
+# is the per-part clip letting the hull duck under its own waterline before drag stops it.
+CHECK max(w["vol"] for w in water) > 3.5
+# At rest: the last eight rows agree to 0.1 m and the water has stopped moving it.
+CHECK (lambda w: max(x["depth"] for x in w[-8:]) - min(x["depth"] for x in w[-8:]) < 0.1)(water)
+CHECK last(water)["vrel"] < 0.1
+# Per part: frac= sums each part's own submerged fraction, so a multi-part hull passes 1.
+CHECK max(w["frac"] for w in water) > 1.0
+FORBID error:
+FORBID FAILED
+FORBID [lost]

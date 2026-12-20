@@ -1,0 +1,25 @@
+# The other side of the splash policy (#1666): a water entry goes through the same impact
+# cost as a rock hit, so past kDestroyImpactSpeed (30 m/s, impact.h) the hull is retired by
+# the sea. Mutation-checked: `if(false && water::splashHurts(wi.speed))` in
+# reportWaterImpacts loses the [lost] row and reddens this bed alone. Pairs with 1666-a,
+# which forbids [lost] at 14 m/s: the two bracket the policy. Measured off --sim-steps 1500
+# (25.00 s of sim, machine-independent, #1483): splash row t=4.422 speed=41.47, [lost]
+# t=4.4, and no [water] row after t=4.0 because the hull is out of Game::vehicles before the
+# log gate runs again. The 35..48 band is the free fall from alt=100 in Kerbin's 9.76 m/s2
+# plus the 1 m/s asked downward.
+NAME splash-destroys
+CLAIM A hull that comes down on the sea past the destroy floor is lost to the entry, and the sea never gets a wet row out of it.
+KIND invariant
+ARGS --time-accel 1
+ARGS --startship splash,res/ships/racer_legs.json,Kerbin,flying-cruise,lat=-0.17,lon=260,alt=100,speed=1,pitch=-90
+ARGS --sim-steps 1500 --water-log --impact-destroy --orbit-interval 0.5
+EXPECT [water]
+EXPECT [flash]
+EXPECT [lost]
+CHECK (lambda f: len(f) == 1 and f[0]["kind"] == "splash" and 35.0 < f[0]["speed"] < 48.0)(flash)
+# Retired at the entry substep: the water law never sees this hull wet, so a wet row here
+# would mean the hull survived the gate that just killed it.
+CHECK not any(w["wet"] for w in water)
+CHECK last(water)["t"] < flash[0]["t"]
+FORBID error:
+FORBID FAILED

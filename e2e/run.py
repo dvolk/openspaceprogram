@@ -569,6 +569,30 @@ EVA_RE = rowRE(
     # the ladder's out normal. Optional because only ladder rows print it at all.
     r"(?:\s+hangoff=([-\d.]+) m)?"
 )
+# --water-log (src/tick.cpp, #1650): depth= is the COM's signed height against the sea
+# sphere (+ = under), vol=/frac= sum the per-part displaced volume and their fractions (so
+# frac passes 1 on a multi-part hull), vrel= is speed through the corotating water.
+WATER_RE = rowRE(
+    r"\[water\]\s+t=([\d.]+)s\s+depth=([-\d.]+) m\s+vol=([-\d.]+) m3\s+frac=([-\d.]+)\s+"
+    r"Fb=([-\d.]+) N\s+Fd=([-\d.]+) N\s+vrel=([-\d.]+) m/s\s+wet=([01])"
+)
+# printImpact (src/tick.cpp): a contact past kHardImpactSpeed, water entry included
+# (kind=splash). impulse= prints '-' there because an entry has no manifold behind it, and
+# other= says `terrain` for a splash as it does for a ground hit.
+FLASH_RE = rowRE(
+    # No 's' suffix on t=: printImpact emits t=%.3f then jumps to ship=, unlike the
+    # per-timestep logs.
+    r"\[flash\]\s+t=([\d.]+)\s+ship=\"([^\"]*)\"\s+active=([01])\s+kind=(\w+)\s+"
+    r"part=(\S+)\s+uid=(\d+)\s+speed=([-\d.]+)\s+impulse=(\S+)\s+"
+    r"other=(ship:\"[^\"]*\"|\S+)\s+point=\[([-\d.]+) ([-\d.]+) ([-\d.]+)\]\s+"
+    r"n=\[([-\d.]+) ([-\d.]+) ([-\d.]+)\]"
+)
+# applyImpactCost (src/tick.cpp, #1555): emitted only when a law actually stopped a part, so
+# an empty list is the claim that a hit was free, not that nothing printed.
+DAMAGE_RE = rowRE(
+    r"\[damage\]\s+t=([\d.]+)\s+ship=\"([^\"]*)\"\s+part=(\S+)\s+uid=(\d+)\s+"
+    r"health=(-?\d+)\s+speed=([-\d.]+)\s+kind=(\w+)"
+)
 # build_start_vehicles (src/vehicle.cpp, #1518): the pad a --startship bed stands on. deck_m
 # is what that site lifts everything standing on it, so a bed bounds a height against its own
 # stand instead of the survey figure the site carries this month; "-" = an orbiting site's.
@@ -1162,6 +1186,8 @@ ROW_PARSERS = [
     ("solar", SOLAR_RE, "world"), ("slew", SLEW_RE, "world"),
     ("slewrefuse", SLEWREFUSE_RE, "world"), ("perf", PERF_RE, "out"),
     ("toast", TOAST_RE, "out"), ("att", ATT_RE, "world"), ("eva", EVA_RE, "world"),
+    ("water", WATER_RE, "world"), ("flash", FLASH_RE, "world"),
+    ("damage", DAMAGE_RE, "world"),
     ("bedpad", BEDPAD_RE, "out"),
     # Whole run, not the post-load slice: a fade question spans the load it is asking about.
     ("skydim", SKYDIM_RE, "out"),
@@ -2299,6 +2325,46 @@ def parse_eva(out):
             "ladder": int(ladder) if ladder is not None else None,
             # how far off the ladder line the body hangs, along its out normal (#1158).
             "hangoff": float(hangoff) if hangoff is not None else None,
+        })
+    return rows
+
+
+def parse_water(out):
+    rows = []
+    for m in WATER_RE.finditer(out):
+        (t, depth, vol, frac, fb, fd, vrel, wet) = m.groups()
+        rows.append({
+            "t": float(t), "depth": float(depth), "vol": float(vol),
+            "frac": float(frac), "fb": float(fb), "fd": float(fd),
+            "vrel": float(vrel), "wet": int(wet),
+        })
+    return rows
+
+
+def parse_flash(out):
+    rows = []
+    for m in FLASH_RE.finditer(out):
+        (t, ship, active, kind, part, uid, speed, impulse, other,
+         px, py, pz, nx, ny, nz) = m.groups()
+        rows.append({
+            "t": float(t), "ship": ship, "active": int(active), "kind": kind,
+            "part": part, "uid": int(uid), "speed": float(speed),
+            # '-' = the printer has no impulse for this kind (splash).
+            "impulse": float(impulse) if impulse != "-" else None,
+            "other": other,
+            "point": (float(px), float(py), float(pz)),
+            "n": (float(nx), float(ny), float(nz)),
+        })
+    return rows
+
+
+def parse_damage(out):
+    rows = []
+    for m in DAMAGE_RE.finditer(out):
+        t, ship, part, uid, health, speed, kind = m.groups()
+        rows.append({
+            "t": float(t), "ship": ship, "part": part, "uid": int(uid),
+            "health": int(health), "speed": float(speed), "kind": kind,
         })
     return rows
 
@@ -4001,6 +4067,9 @@ def run_case(case):
     att = parse_scoped(world, parse_att)
     ascent = parse_scoped(world, parse_ascent)
     eva = parse_scoped(world, parse_eva)
+    water = parse_scoped(world, parse_water)
+    flash = parse_scoped(world, parse_flash)
+    damage = parse_scoped(world, parse_damage)
     # Fed the WHOLE run, not the post-load world: a quicksave/quickload case's bed row is
     # printed at boot, before the load line that cuts world (1073-f), and the save it loads
     # stands on that same pad.
@@ -4073,6 +4142,7 @@ def run_case(case):
         "porkchop": porkchop, "surfmap": surfmap, "surfmark": surfmark, "surfv": surfv, "solar": solar, "att": att, "ascent": ascent, "eva": eva, "bedpad": bedpad, "skydim": skydim, "sun": sun, "gline": gline, "leglog": leglog, "grndlog": grndlog,
         "fuel": fuel, "drainlog": drainlog, "power": power, "dv": dv, "mass": mass,
         "proplog": proplog,
+        "water": water, "flash": flash, "damage": damage,
         "fleet": fleet,
         "maprail": maprail,
         "gear": gear,
@@ -5492,6 +5562,19 @@ def self_test():
          'rcs=0 mass=97.050kg ladder=0',
          [("ladder=0", "ladder=-nan"), ("ladder=0", "ladder=abc"),
           (" ladder=0", "")]),
+        ("WATER_RE", WATER_RE, '[water] t=1.5s depth=-1.40 m vol=2.380 m3 frac=0.872 '
+         'Fb=23229.9 N Fd=125284.3 N vrel=9.30 m/s wet=1',
+         [("vrel=9.30", "vrel=-nan"), ("vrel=9.30", "vrel=abc"),
+          (" Fd=125284.3 N", ""), (" wet=1", "")]),
+        ("FLASH_RE", FLASH_RE, '[flash] t=1.383 ship="splash" active=1 kind=splash '
+         'part=capsule_1 uid=9 speed=14.34 impulse=- other=terrain '
+         'point=[-104181.62 -1780.23 590883.36] n=[-0.174 -0.003 0.985]',
+         [("speed=14.34", "speed=-nan"), ("speed=14.34", "speed=abc"),
+          (" n=[-0.174 -0.003 0.985]", ""), (" kind=splash", "")]),
+        ("DAMAGE_RE", DAMAGE_RE, '[damage] t=1.383 ship="splash" part=ve-1a uid=12 '
+         'health=0 speed=27.94 kind=splash',
+         [("speed=27.94", "speed=nan"), ("health=0", "health=abc"),
+          (" kind=splash", "")]),
         ("BEDPAD_RE", BEDPAD_RE, '[bedpad] ship="racer" body=Kerbin site=main_space_port '
          'deck_m=8.62 hdg_site=+140.0 hdg_asked=-',
          [("hdg_site=+140.0", "hdg_site=+abc"), (" deck_m=8.62", ""),

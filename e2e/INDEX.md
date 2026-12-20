@@ -8,11 +8,11 @@ world (`e2e/fixtures/world`), uniformly (#1542); content correctness is
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 647 |
+| `invariant` | a behaviour or a player route the game must keep | 649 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 92 |
 | `harness` | CLI/test-engine plumbing, not game spec | 27 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **770** |
+| | **total** | **772** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -39,7 +39,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1380-a-stacking-two-shipped-hulls-diverges-at-level-flight.txt` | #1380 | --aero-sweep over res/ships/two_hulls.json -- liftbody_4m with liftbody_2m below it, 196 kg -- bills the hull-lift kernel's shape (no force to arithmetic dust at alpha 0, all of its slope there), a near-antisymmetric 2 kN m form-drag couple at +-30 deg, and a static margin of -0.183 m at level flight, which is the fix criterion and reads RED until the geometry changes. |
 | `flight/1496-a-banked-deck-edge-is-a-ramp-not-a-kerb.txt` | #1535 | Dead bed (#1535): from the #1533 tenth-along spawn the deck edge is a 1.6 m kerb, so this red witnesses the near-end bank, not the mid-deck ramp #1496 graded. |
 
-## flight (311)
+## flight (313)
 
 | case | kind | pins |
 |---|---|---|
@@ -354,6 +354,8 @@ witness that stopped witnessing asserts nothing.
 | `flight/1605-c-a-disc-on-a-small-store-stops-when-the-store-is-gone.txt` | invariant | On Eve, a propeller with no generator runs the store down to 0.0 Wh and then spends nothing, on the same rows that show it spending, while the EC gate shuts with it. |
 | `flight/1619-a-a-loaded-disc-is-drawn-turning.txt` | golden | A painted hull with its disc commanded draws the mesh turning at the shaft's demand, and a hull that stops asking coasts it back to rest. |
 | `flight/1639-a-a-bad-ascent-number-refuses-at-boot.txt` | invariant | A malformed --ascent prints the named refusal and exits 1 instead of arming or aborting. |
+| `flight/1666-a-hull-dropped-on-the-sea-floats-where-it-comes-down.txt` | invariant | A hull that comes down on the sea under the splash speed floor gets wet, loses nothing, and floats with the sea carrying its weight. |
+| `flight/1666-b-splash-past-the-destroy-floor-retires-the-hull.txt` | invariant | A hull that comes down on the sea past the destroy floor is lost to the entry, and the sea never gets a wet row out of it. |
 
 ## crew (43)
 
