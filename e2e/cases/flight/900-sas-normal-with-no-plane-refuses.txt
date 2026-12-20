@@ -29,17 +29,23 @@ CHECK all(o["r"] > 5.9e5 and o["r"] < 6.1e5 for o in orbinfo)
 # The plane really does arrive: last-row peri 0.82-1.58 m against pad residue 1.65e-7..9.47e-7
 # m -- the 100x pin is 16x clear of the worst run, 20x of windless; itself a wind witness.
 CHECK last(orbinfo)["peri_r"] > 100.0 * max(o["peri_r"] for o in orbinfo if o["vel"] < 0.01)
-# Refusal for most of the latched run, not one lucky tick: --sim-press is WALL-clock timed, so
-# keys land a step or two apart (refused 38/39/38 of 52) and accepted rows flicker at the floor.
-CHECK out.count("mode=normal no-target") >= 30
+# Refusal for most of the latched run, not one lucky tick. Floor 20 where the run measures 32 of 53
+# refused and the conicNormal() guard deleted leaves ~6; the refusal count is what the wind eats as
+# it hands the climb sideways velocity earlier (first acceptance 3.267 s today, 4.5-4.7 s at the
+# last measure), so the floor sits clear of that instead of tracking it.
+CHECK out.count("mode=normal no-target") >= 20
 # The keep-end: a floor set absurdly HIGH passes every other CHECK vacuously -- three rows is it.
 CHECK len(slew) >= 3
-# The accepted minority stays small: with the conicNormal() guard deleted every row resolves.
-CHECK len(slew) <= 20
+# And nothing may resolve before t=2.0 s: the guard is what holds the first seconds, refusals run
+# from t=0.017 (measured to 3.15, first acceptance 3.267). Deleting the guard resolves rows from the
+# first frame, so this window -- not the old `len(slew) <= 20` cap -- is the mutation's door, and it
+# does not care how early the wind shows up.
+CHECK not any(s["t"] < 2.0 for s in slew)
 CHECK all(s["mode"] == "normal" for s in slew)
 # Marker and autopilot cannot claim different planes -- both ask conicNormalOk. First marker
-# row is liftoff (refused since t=0.017); one dashed row of three per run (resolve lands
-# 4.5-4.7 s -- the old ratio pin reddened on sampling phase alone). Out of render.cpp: all draw.
+# row is liftoff (refused since t=0.017); one dashed row of three per run (resolve lands at 3.27 s
+# today, 4.5-4.7 s at the last measure -- the old ratio pin reddened on sampling phase alone). Out of
+# render.cpp: all draw.
 CHECK len(plane) >= 2
 CHECK sum(1 for p in plane if p["nrm"] is None) >= 1
 CHECK plane[0]["nrm"] is None
