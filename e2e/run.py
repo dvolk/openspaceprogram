@@ -2,7 +2,7 @@
 """E2E runner: run selected e2e/cases/<subject>/*.txt against the game binary.
 
 Usage: python3 e2e/run.py <selectors> [--jobs N] [--game PATH] [--limit S]
-[--show-cmd] [--kind K] [--self-test]. No selectors runs the whole battery --
+[--show-cmd] [--kind K] [--rerun-cap N] [--self-test]. No selectors runs the whole battery --
 that is what `make release` does. A selector that matches no case refuses the
 run with its name even when its neighbours matched (#1061): the count a batch
 prints is the count that was ASKED for, not the count that happened to exist.
@@ -4662,7 +4662,7 @@ def should_rerun_reds(jobs, peak_load, failed):
     return failed > 0 and jobs > 1
 
 
-def rerun_reds_serially(results, case_files):
+def rerun_reds_serially(results, case_files, cap=SERIAL_RERUN_CAP):
     """Run each red alone and report which ones the tree actually has (#1475). Reports only:
     green alone is a case measuring its machine (#1483), not a pass. Capped so a broken tree
     does not pay for a second serial sweep. A case the runner dropped joins the same queue:
@@ -4678,7 +4678,7 @@ def rerun_reds_serially(results, case_files):
         if state not in ("fail", "runner-error"):
             continue
         path = paths.get(r[0])
-        if path is None or paid >= SERIAL_RERUN_CAP:
+        if path is None or paid >= cap:
             unchecked.append(r[1])
             continue
         again = run_one(path)
@@ -4695,7 +4695,7 @@ def rerun_reds_serially(results, case_files):
     return green, red, unchecked, broken
 
 
-def rerun_note(green, red, unchecked, broken=None):
+def rerun_note(green, red, unchecked, broken=None, cap=SERIAL_RERUN_CAP):
     """Which reds survive being run alone, and which the cap left unexamined -- an unchecked
     red must not read as a passing one (#1475). `broken` names the cases that still could not
     run: that one is the harness's, and it now has a traceback to point at (#1539)."""
@@ -4712,7 +4712,7 @@ def rerun_note(green, red, unchecked, broken=None):
         out.append("  runner error alone too (harness-shaped; the diag names the frame): "
                    + ", ".join(broken))
     if unchecked:
-        out.append("  NOT re-checked, over the %d cap: " % SERIAL_RERUN_CAP
+        out.append("  NOT re-checked, over the %d cap: " % cap
                    + ", ".join(unchecked))
     return "\n".join(out)
 
@@ -6254,6 +6254,13 @@ def main():
                              "overriding every case's LIMIT (the game still "
                              "exits on its own --timeout; this only decides "
                              "when the runner kills the process tree)")
+    parser.add_argument("--rerun-cap", type=int, default=SERIAL_RERUN_CAP,
+                        help="how many reds a parallel sweep re-runs alone at "
+                             "--jobs 1 before reporting the rest unchecked "
+                             "(#1475; default: %d). Raise it to answer 'which "
+                             "reds does the tree actually have?' for a whole "
+                             "sweep instead of the first twelve"
+                             % SERIAL_RERUN_CAP)
     parser.add_argument("--show-cmd", action="store_true",
                         help="print each case's exact command line (and the "
                              "env it differs in) before running it, so a "
@@ -6392,7 +6399,7 @@ def main():
     rerun = None
     counts = verdict_counts(results)
     if should_rerun_reds(args.jobs, PEAK_LOAD, counts[2] + counts[3]):
-        rerun = rerun_reds_serially(results, case_files)
+        rerun = rerun_reds_serially(results, case_files, args.rerun_cap)
         RERUN_DONE = True
 
     print(format_summary(results, jobs=args.jobs))
@@ -6402,7 +6409,7 @@ def main():
     if rerun:
         if run_dir is not None:
             record_alone_split(run_dir, rerun)
-        print(rerun_note(*rerun))
+        print(rerun_note(*rerun, cap=args.rerun_cap))
     stale = index_staleness_note()
     if stale:
         warn(stale)
