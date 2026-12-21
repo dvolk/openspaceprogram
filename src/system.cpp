@@ -2357,6 +2357,11 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
             }
             if(sv.contains("craters")) {
                 expectObjectBlock(sv["craters"], body->name, "surface.craters");
+                if(s.bands) {
+                    throw std::runtime_error("system: '" + body->name
+                        + "': surface.craters needs a solid surface"
+                          " (bands ignore it)");
+                }
                 const nlohmann::json &cv = sv["craters"];
                 expectKnownKeys(cv, kCraterLevel, body->name);
                 auto qnum = [&](const char *key, double dflt, double lo,
@@ -2521,6 +2526,15 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
             }
             if(sv.contains("dunes")) {
                 expectObjectBlock(sv["dunes"], body->name, "surface.dunes");
+                if(s.heightmap || s.bands) {
+                    throw std::runtime_error("system: '" + body->name
+                        + "': surface.dunes needs a procedural surface"
+                          " (heightmap/bands ignore it)");
+                }
+                if(s.has_sea) {
+                    throw std::runtime_error("system: '" + body->name
+                        + "': surface.dunes needs a dry surface (has_sea)");
+                }
                 const nlohmann::json &du = sv["dunes"];
                 expectKnownKeys(du, kDuneLevel, body->name);
                 auto dnum = [&](const char *key, double dflt, double lo,
@@ -2551,6 +2565,11 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
             }
             if(sv.contains("volcanoes")) {
                 expectObjectBlock(sv["volcanoes"], body->name, "surface.volcanoes");
+                if(s.bands) {
+                    throw std::runtime_error("system: '" + body->name
+                        + "': surface.volcanoes needs a solid surface"
+                          " (bands ignore it)");
+                }
                 const nlohmann::json &vo = sv["volcanoes"];
                 expectKnownKeys(vo, kVolcanoLevel, body->name);
                 auto vnum = [&](const char *key, double dflt, double lo,
@@ -2603,6 +2622,15 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
             }
             if(sv.contains("glacial")) {
                 expectObjectBlock(sv["glacial"], body->name, "surface.glacial");
+                if(s.heightmap || s.bands) {
+                    throw std::runtime_error("system: '" + body->name
+                        + "': surface.glacial needs a procedural surface"
+                          " (heightmap/bands ignore it)");
+                }
+                if(s.octaves <= 2) {
+                    throw std::runtime_error("system: '" + body->name
+                        + "': surface.glacial needs surface.octaves > 2");
+                }
                 const nlohmann::json &gl = sv["glacial"];
                 expectKnownKeys(gl, kGlacialLevel, body->name);
                 auto gnum = [&](const char *key, double dflt, double lo,

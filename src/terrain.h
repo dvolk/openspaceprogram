@@ -347,7 +347,8 @@ struct TerrainBody {
                 // palette. Same law Surface::authoredPeak() uses.
                 maxh = std::max(1.0f, (surface.authoredPeak() - surface.sea_level) * 1.05f);
             } else {
-                maxh = std::max(1.0f, (hi - surface.sea_level) * 1.05f);
+                const float bound = std::max(hi, surface.authoredPeak());
+                maxh = std::max(1.0f, (bound - surface.sea_level) * 1.05f);
             }
         }
         // p75 / p95 of that land off the sorted walk: the spiral is area-uniform

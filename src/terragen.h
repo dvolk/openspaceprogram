@@ -620,7 +620,8 @@ inline std::shared_ptr<const CraterField> buildCraterField(
             (int)std::floor(std::log(rmax / rm) / level_step), 0, nlevels - 1);
         buckets[(size_t)li].push_back((int)field->craters.size());
         field->max_depth = std::max(field->max_depth, cr.depth_m);
-        field->max_lift = std::max(field->max_lift, cr.rim_m);
+        field->max_lift = std::max(field->max_lift,
+                                   std::max(cr.rim_m, cr.peak_m - cr.depth_m));
         field->craters.push_back(cr);
     }
     for(int l = 0; l < nlevels; l++) {
@@ -864,7 +865,8 @@ struct Surface {
                  + (volcanoes ? volcanoes->max_height : 0.0f);
         }
         return amplitude + (craters ? craters->max_lift : 0.0f)
-             + (volcanoes ? volcanoes->max_height : 0.0f)
+             + (volcanoes ? 1.08f * volcanoes->max_height : 0.0f)
+             + std::max(0.0f, dune_height)
              + 0.404f * std::max(0.0f, terrace_step)
              * std::clamp(terrace_strength, 0.0f, 1.0f);
     }
@@ -1403,8 +1405,9 @@ inline float shelfRawMargin(float target, float height, float strength) {
 // Signed relief [m] relative to the base radius at unit direction p (before the
 // sea-floor clamp). Heightmap body: authored metres + a fine residual, no fold.
 inline float terrainRelief(const glm::vec3& p, const TerrainParams& t,
-                           float fade) {
+                           float fade, float feature_fade = -1.0f) {
     const Surface &s = t.surface;
+    if (feature_fade < 0.0f) { feature_fade = fade; }
     const glm::vec3 q = (s.seed_rot * p) * s.frequency + terrain_noise_off;
     /* Capped here as well as in the loader, so a hand-built Surface (a test, a
        future editor) cannot overrun the octave store below. Applies to the
@@ -1458,8 +1461,10 @@ inline float terrainRelief(const glm::vec3& p, const TerrainParams& t,
                 h = std::max(h, s.sea_level + s.relief_site_floor * inside);
             }
         }
-        if (s.craters) { h += terrainCraterDelta(s, p, fade); }
-        if (s.volcanoes) { h += terrainVolcanoDelta(s, p, fade, nullptr, 0); }
+        if (s.craters) { h += terrainCraterDelta(s, p, feature_fade) * siteMask; }
+        if (s.volcanoes) {
+            h += terrainVolcanoDelta(s, p, feature_fade, nullptr, 0) * siteMask;
+        }
         return h;
     }
 
@@ -1579,7 +1584,7 @@ inline float terrainRelief(const glm::vec3& p, const TerrainParams& t,
         float vsum = 0.0f, amp = 1.0f;
         for (int k = 0; k < maxl; k++, vp *= 2.0f, amp *= s.persistence) {
             const float eff = (float)(k + 2) + log2scale;
-            const float w = glm::clamp(fade - eff, 0.0f, 1.0f);
+            const float w = glm::clamp(feature_fade - eff, 0.0f, 1.0f);
             if (!(w > 0.0f)) { break; }
             const float n = glm::simplex(vp);
             float r = glm::clamp(1.0f - std::fabs(n) / vw, 0.0f, 1.0f);
@@ -1621,7 +1626,7 @@ inline float terrainRelief(const glm::vec3& p, const TerrainParams& t,
             float gsum = 0.0f, amp = 1.0f;
             for (int k = 0; k < maxl; k++, gp *= 2.0f, amp *= s.persistence) {
                 const float eff = (float)(k + 2) + log2scale;
-                const float w = glm::clamp(fade - eff, 0.0f, 1.0f);
+                const float w = glm::clamp(feature_fade - eff, 0.0f, 1.0f);
                 if (!(w > 0.0f)) { break; }
                 const float n = glm::simplex(gp);
                 const float x = glm::clamp(std::fabs(n) / gw, 0.0f, 1.0f);
@@ -1634,7 +1639,8 @@ inline float terrainRelief(const glm::vec3& p, const TerrainParams& t,
             const float g = (gnorm > 0.0f) ? gsum / gnorm : 0.0f;
             float carve = s.glacial_depth * gate * g;
             if (s.has_sea) {
-                const float room_m = std::max(0.0f, alt_m - 0.5f);
+                const float room_m = std::max(0.0f,
+                                              alt_m - s.shelf_floor_m);
                 carve *= glm::smoothstep(0.0f, 80.0f, room_m);
                 carve = std::min(carve, room_m / amp_scale);
             }
@@ -1648,7 +1654,7 @@ inline float terrainRelief(const glm::vec3& p, const TerrainParams& t,
         const float amp_scale = s.amplitude / 2.28f;
         const float step_h = s.terrace_step / amp_scale;
         const float cell_m = (float)t.radius
-            / (2.0f * std::max(s.frequency, 0.01f) * std::exp2(fade + 1.0f));
+            / (2.0f * std::max(s.frequency, 0.01f) * std::exp2(feature_fade + 1.0f));
         const float res = s.terrace_step / std::max(cell_m, 1e-3f);
         const float fadeT = glm::smoothstep(1.5f, 4.0f, res);
         if (fadeT > 0.0f) {
@@ -1672,7 +1678,7 @@ inline float terrainRelief(const glm::vec3& p, const TerrainParams& t,
     if (s.dune_height > 0.0f && nrun > 0) {
         const float amp_scale = s.amplitude / 2.28f;
         const float cell_m = (float)t.radius
-            / (2.0f * std::max(s.frequency, 0.01f) * std::exp2(fade + 1.0f));
+            / (2.0f * std::max(s.frequency, 0.01f) * std::exp2(feature_fade + 1.0f));
         const float res = s.dune_wavelength / std::max(cell_m, 1e-3f);
         const float fadeD = glm::smoothstep(2.0f, 6.0f, res);
         if (fadeD > 0.0f) {
@@ -1696,8 +1702,10 @@ inline float terrainRelief(const glm::vec3& p, const TerrainParams& t,
         }
     }
     float relief = h * (s.amplitude / 2.28f);
-    if (s.volcanoes) { relief += terrainVolcanoDelta(s, p, fade, nz, nrun); }
-    if (s.craters) { relief += terrainCraterDelta(s, p, fade); }
+    if (s.volcanoes) {
+        relief += terrainVolcanoDelta(s, p, feature_fade, nz, nrun);
+    }
+    if (s.craters) { relief += terrainCraterDelta(s, p, feature_fade); }
     if (s.shelf_height > 0.0f && s.has_sea) {
         relief = s.sea_level + shelfOffset(relief - s.sea_level,
                                            s.shelf_height, s.shelf_strength);
@@ -1711,12 +1719,12 @@ inline float terrainRelief(const glm::vec3& p, const TerrainParams& t,
    DOUBLE: float at 6.371e6 m has 0.5 m ULP, which rounds the relief away before
    any anchor subtraction can recover it (#1567). */
 inline double terrainHeightFade(const glm::vec3& p, const TerrainParams& t,
-                               float fade) {
+                               float fade, float feature_fade = -1.0f) {
     const Surface &s = t.surface;
     if (s.bands) {
         return (double)t.radius;
     }
-    float relief = terrainRelief(p, t, fade);
+    float relief = terrainRelief(p, t, fade, feature_fade);
     if (s.ocean_mode == OceanMode::Flat && s.has_sea && relief < s.sea_level) {
         relief = s.sea_level;
     }
@@ -1735,10 +1743,10 @@ inline int terrainOctaveCeil(const Surface &s) {
 }
 
 /* Full-detail height (every octave): what physics, spawning, shadows and the
-   surface map query, and what a max-depth patch bakes, so they agree. */
-inline double terrainHeight(const glm::vec3& p, const TerrainParams& t) {
-    return terrainHeightFade(p, t, (float)terrainOctaveCeil(t.surface));
-}
+   surface map query. The octave ceiling bounds the noise; local features
+   (craters, volcanoes, dunes, terraces) fade at the law leaf depth so they
+   agree with the rendered/collider mesh. Defined after the depth helpers. */
+inline double terrainHeight(const glm::vec3& p, const TerrainParams& t);
 
 /* One Flat-sea colour for both the 3D bake and the atlas picture (#1584).
    One-sided: 1.9% of earth_hm.i16 sits EXACTLY at the datum (a shoal mask in
@@ -2109,6 +2117,16 @@ inline int terrainLeafDepthLaw(float radius) {
     return md;
 }
 
+inline float terrainLawFeatureFade(float radius, const Surface &s) {
+    return terrainDepthFade(terrainLeafDepthLaw(radius), kGridVerts,
+                            s.frequency);
+}
+
+inline double terrainHeight(const glm::vec3& p, const TerrainParams& t) {
+    return terrainHeightFade(p, t, (float)terrainOctaveCeil(t.surface),
+                             terrainLawFeatureFade(t.radius, t.surface));
+}
+
 /* One surface: the hull rides the level the leaves cap at, so Bullet and the analytic
    ground laws cannot disagree. The 12 clamp this replaces left the ground coarser than
    the picture and cost #1688 #1692 #1693 #1694; counts and cost in docs/terrain-quality.md. */
@@ -2315,7 +2333,8 @@ inline GridGeom buildGridGeom(const TerrainParams& t, bool has_skirt,
             float asl = (float)(full_h - (double)sea_r);
             if(surf.ocean_mode == OceanMode::Flat && surf.has_sea && !surf.bands) {
                 asl = (float)((double)terrainRelief(
-                                  d, t, (float)terrainOctaveCeil(surf))
+                                  d, t, (float)terrainOctaveCeil(surf),
+                                  terrainLawFeatureFade(t.radius, surf))
                               - (double)surf.sea_level);
             }
             ColourTrace ctr;
