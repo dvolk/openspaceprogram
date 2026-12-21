@@ -3,10 +3,14 @@
 > **DRAFT — not yet agreed, not yet law. Written 2026-12-20.** Treat numbers as a
 > snapshot; re-derive (last section) rather than quoting them. Decisions in §2 and §4
 > are proposals until this banner goes away.
+>
+> **No prize here is scheduled, and this file is not a work order.** Reading it is not a
+> mandate to cut anything: §5 requires a named human to pick a prize first. The open
+> decisions live as **#1685** — answer it there, not by starting work from this page.
 
 Reference, not a spec. Like `docs/aero.md` and `docs/terrain.md`, statements are
-labelled because they carry different weight: **what the code does** (measured
-2026-12-20, naming files/symbols), **decisions/proposals** (dated, revocable), and
+labelled because they carry different weight: **what the code does** (measured at
+`97f36019`, naming files/symbols), **decisions/proposals** (dated, revocable), and
 **habits** (what checking anything here looks like).
 
 This file exists because the project has no one page that says what "good" looks like
@@ -23,11 +27,14 @@ Every figure here moves with the next commit, so it carries the commit it came f
 rather than a date. Re-derive before quoting (recipe in §6). 154 files in `src/`,
 83,567 lines, two regimes:
 
-**The good regime — pure laws.** `orbit.h`, `drag.h`, `atmo.h`, `water.h`,
+**The good regime — laws in headers.** `orbit.h`, `drag.h`, `atmo.h`, `water.h`,
 `groundtemp.h`, `equirect.h`, `rcs.h`, `calendar.h`, `solar.h`, `insolation.h`,
-`transfer.h`, `angmath.h`, `inlinevec.h`… header-only (no `.cpp`, or a 50-line one),
-free functions over plain data, no globals, pinned by the 70 test TUs in `tests/`.
-This is the template. It is also what people here mean by "testable".
+`transfer.h`, `angmath.h`, `inlinevec.h` are header-only with no `.cpp` at all: free
+functions over plain structs, no process globals, no SDL/imgui/Bullet/`game.h` (0 hits
+across all fourteen on the list), pinned by the 70 test TUs in `tests/`. **The
+exception that matters is on the list too:** `staging.h` has a 1,710-line `staging.cpp`.
+Its header is law-shaped; the pair is not, and copying the pair is not the point.
+This is the template for what people here mean by "testable".
 
 **The other regime — a few TUs absorb everything.**
 The whole measurement is in `wc -l src/*` and `python3 utils/incgraph.py blast`:
@@ -38,7 +45,7 @@ The whole measurement is in `wc -l src/*` and `python3 utils/incgraph.py blast`:
 | `gameui.cpp` / `drawUIReadouts` | 4,275 / 2,599 lines (`gameui.cpp:355-2953`) | One function, every HUD window. First 50 lines alias ~50 `Game` members just to keep names short. |
 | `main.cpp` / `main()` | 2,508 / 1,874 lines (`main.cpp:635-2508`) | Boot, CLI validation, fixture setup, loop, teardown. Sections already have banner comments; the seams are drawn, just not cut. |
 | `cli.cpp` / `parse_cli` | 2,456 / ~2,400 lines (`cli.cpp:46`) | One function, every flag. |
-| `game.h` / `struct Game` | 1,392 / 779-line struct | ~dozens of members plus nested structs: sim state, GL handles, UI drafts, input gesture state, recorder, clock hacks for scripted runs. 37 includes. `game.h` is included by 18 `.cpp`. |
+| `game.h` / `struct Game` | 1,392 / 779-line struct | ~dozens of members plus nested structs: sim state, GL handles, UI drafts, input gesture state, recorder, clock hacks for scripted runs. 37 includes. 22 files include it — 18 of them `.cpp` — which is the blast radius `incbudget` records for it. |
 | `vehicle.h`/`vehicle.cpp` coupling | 199 `Game &` parameters across `src/*.cpp` | Free functions reach into the whole aggregate. Blast radius of a field is the program. |
 | `physics.cpp` | global `PhysicsEngine *physics` (line 22) | The engine is a class, but the process owns exactly one via free functions. |
 | `tick.cpp` | 1,982 lines, 129 `printf`/`fprintf` calls, `SDL_GetTicks` | Sim tick reads the wall clock and writes stdout mid-step; `Game` carries `sim_steps_left >= 0` branches (`schedClockMs`, `logClockMs`, `smoothingDt`) to make scripted runs reproducible. |
@@ -48,7 +55,10 @@ Other mass: `system.cpp` 3,274, `game.cpp` 2,999, `shipdef.cpp` 2,845,
 `save.h` 1,705. Some of that is legitimate data tables; some is accretion.
 
 **What already works in our favour:**
-- `docs/include-budget.json` + `make incbudget` already ratchet header blast radius (#1467).
+- `docs/include-budget.json` + `make incbudget` already ratchet header blast radius (#1467):
+  152 headers tracked at `97f36019`. Worth knowing what the number is for — `angmath.h` is
+  36, wider than `staging.h` at 30 and `vehicle.h` at 29, and that is fine for a math
+  header. Blast radius is a cost, not a verdict. `water.h` is not tracked at all.
 - `docs/*.md` already carry design history and "the one spelling of X" laws
   (`dragAtm` #552, `formatAlphaDeg` #1058, `acosUnit` #622, `groundTemperature`).
 - Issue refs in code are abundant (670 distinct `#NNNN` in `src/`), so intent is findable.
@@ -91,11 +101,11 @@ Rules for **new** code (existing code is grandfathered; migrate on touch):
 
 ## 3 · The module map (as it is, not as it should be)
 
-| Layer | Lives in | Depends on | Never includes |
+| Layer | Lives in | Depends on | Does not reach (measured unless marked *intent*) |
 | --- | --- | --- | --- |
-| Laws (pure) | `orbit.h drag.h atmo.h water.h groundtemp.h equirect.h rcs.h calendar.h solar.h insolation.h transfer.h angmath.h inlinevec.h ...` | glm only | `game.h`, SDL, imgui, Bullet, any global |
-| World & sim | `constants.h body.* frame.* terrain.* terragen.h system.* physics.* vehicle.* tick.* staging.*` | laws | `gameui*`, `render.*` (ideally) |
-| Gameplay / content | `shipdef.* save.* part.* science.* crew.* vab.* buildings.* eva.*` | world, laws | render details |
+| Laws (pure) | `orbit.h drag.h atmo.h water.h groundtemp.h equirect.h rcs.h calendar.h solar.h insolation.h transfer.h angmath.h inlinevec.h ...` | std + glm — not "glm only": `atmo.h` pulls `<string>/<vector>/<limits>`, `transfer.h` and `inlinevec.h` pull containers too | `game.h`, SDL, imgui, Bullet: 0 hits across all fourteen |
+| World & sim | `constants.h body.* frame.* terrain.* terragen.h system.* physics.* vehicle.* tick.* staging.*` | laws | No `gameui*` in any of them (measured). But `body.*`, `physics.*`, `terrain.cpp` and `system.cpp` include `mesh.h`/`shader.h`, so the clean sim/render split is *intent*, not shape |
+| Gameplay / content | `shipdef.* save.* part.* science.* crew.* vab.* buildings.* eva.*` | world, laws | *intent* |
 | Presentation | `render.* camera.* shader.* mesh.* gameui*.cpp ui.* uiwins.* events.* pick.* display.* postfx.* audio.*` | world, laws | — |
 | Entry & wiring | `main.cpp cli.*` | everything | — |
 | Tools & gates | `utils/`, `e2e/`, `tests/`, `docs/` | repo | — |
@@ -169,21 +179,26 @@ part that would have turned #1681 from a two-day hunt into one line of the boot 
 
 ### P3 · World state that can be saved, hashed, and cloned
 - **What:** save/load is owned per module (each state struct knows its own
-  serialize + derived/ephemeral classification), not one 3,600-line bespoke
-  serializer that has to be told about every new field.
+  serialize + derived/ephemeral classification), not one bespoke serializer spread over
+  `save.cpp` + `save.h` (3,626 lines together) that has to be told about every new field.
 - **Unlocks:** reliable mid-flight save, quicksave/rewind checkpoints, determinism
   assertions ("two runs, same hash"), catching "field added, forgot to save" at test
   time rather than in a player report.
 - **First step (M):** classify `Game`'s and `Vehicle`'s fields into world state vs
   derived vs presentation; pick one slice (e.g. fuel/consumables or recorder) and
   give it `save/load/hash`; add a roundtrip test for that slice.
-- **Done when:** a save mid-flight reloads to the same state hash; the roundtrip test
-  fails when a new persisted field is added without a save path.
+- **Done when:** a save mid-flight reloads to the same state hash, and adding a
+  persisted field touches **only** its own module's struct and test — the central pair
+  stops growing. Careful not to over-claim the rest: today's bespoke serializer *already*
+  fails when a persisted field has no save path, so "it fails on a missing field" is not
+  the prize. The prize is where that failure surfaces and who has to edit what.
 
 ### P4 · `Vehicle` = PartTree + Subsystems + RigidBody
 - **What:** parts declare capabilities; subsystems (fuel, power, thermal, crew,
   attitude, staging) are small structs + laws that consume them; `Vehicle` becomes
-  wiring. `staging.h` is already this shape — copy it.
+  wiring. `staging.h` is the closest thing we have to this shape — a law header over
+  small structs like `FuelContent` — but its logic sits in a 1,710-line `staging.cpp`,
+  so copy the header's shape, not the pair.
 - **Unlocks:** new resources/systems (batteries, monoprop, heat, life support) without
   editing a 10k-line file; many-vessel simulation at scale; balance via data;
   headless simulation of fleets (performance is a stated project priority).
@@ -194,8 +209,11 @@ part that would have turned #1681 from a two-day hunt into one line of the boot 
   `build_ship_structure`/`build_ship` (44-238) own the Bullet compound shape and are a
   different slice with a different test. Then move the fuel/solar/power fields behind one
   subsystem struct.
-- **Done when:** adding a new consumable (or changing a drain law) touches
-  `res/data/` + one subsystem file + one test, not `vehicle.cpp`/`vehicle.h`.
+- **Done when:** a new consumable's state, law and test live in one subsystem unit, and
+  adding it touches that unit + `res/data/` + one registration line — not
+  `vehicle.h`'s member list. Honest caveat: fuel already works this way (its drain law
+  is in `staging.h`), so "changing a drain law touches one file" is not by itself proof;
+  the test is the **new** resource not needing `vehicle.h`.
 
 ### P5 · Content is validated data
 - **What:** one schema + validator per content kind (parts, systems, ships, sites);
@@ -246,24 +264,30 @@ part that would have turned #1681 from a two-day hunt into one line of the boot 
 
 ### P9 · A printed row is an API, and it needs a named reader
 - **What:** the tagged rows are this project's observability layer — `[ascent] [water]
-  [waterpart] [lost] [bedpad] [ground] [groundseed] [dockhud] [crew] [terrain]` … 125
-  distinct tags are printed from `src/`. 58 of them have a regex in `e2e/run.py`;
-  **67 have no reader at all.** A row without a parser is a number nobody can assert on,
-  and a row whose *meaning* is only in the C++ is a number people misread.
+  [waterpart] [lost] [bedpad] [ground] [groundseed] [dockhud] [crew] [terrain]` …
+  **125 distinct tags are printed from `src/`; `e2e/run.py` registers 61 row parsers
+  covering 56 tags, so 69 printed rows have no reader any bed can assert through** (67
+  have no regex in the runner at all). Method matters for these three numbers: grepping
+  `run.py` for `\[tag` reports 58, because it counts `FORBID`/`EXPECT` patterns as
+  readers and misses multi-line parser definitions. The figures above walk `ROW_PARSERS`
+  itself (recipe in §6). A row with no registered parser is a number nobody can assert
+  on; a row whose meaning lives only in the C++ is a number people misread.
 - **Unlocks:** the failure mode we actually hit becomes a one-line read. #1681's
   1.1 km/s swing took two days and a `--water-log` re-run to land on one site row:
   `[bedpad]` prints `deck_m` but never `ground_asl`, so the pad's own ground height
   appeared nowhere in any log. And `[mapfit]` — unparsed — printed `fit 600000` for two
   days while I read it as a heightmap measure; it is `max(body radius, apoapsis_r)`
   (`fitMapView()`), i.e. a spawn-altitude symptom. Only the source knew.
-- **First step (S):** make the pattern that closed #1666 the rule — the commit that
-  lands a debug answer also lands its `ROW_PARSERS` entry, a `--self-test` plant, and a
-  bed that reads it (that is `dce085a3` + `a23f0634`: `[waterpart]` rows, `WATERPART_RE`,
-  a plant, two beds, same commit). Concretely for #1683: `[bedpad]` gains `ground_asl=`
-  and `wet=`, parsed, so a pad that moves under the sea reddens at boot.
+- **First step (S):** `python3 utils/rowcensus.py --list` names the 69. Make the pattern
+  that closed #1666 the rule — the commit that lands a debug answer also lands its
+  `ROW_PARSERS` entry, a `--self-test` plant, and a bed that reads it (that is `dce085a3`
+  + `a23f0634`: `[waterpart]` rows, `WATERPART_RE`, a plant, two beds, same commit).
+  Concretely for #1683: `[bedpad]` gains `ground_asl=` and `wet=`, parsed, so a pad that
+  moves under the sea reddens at boot.
 - **Done when:** every tag printed during boot or a sim tick has a regex in the runner
-  and a plant in `--self-test`, and a new law's number without a row is refused in
-  review instead of being discovered by the next person to debug it.
+  and a plant in `--self-test` — i.e. `utils/rowcensus.py --strict` exits 0 — and a new
+  law's number without a row is refused in review instead of being discovered by the next
+  person to debug it.
 
 ---
 
@@ -286,9 +310,11 @@ part that would have turned #1681 from a two-day hunt into one line of the boot 
 - **Re-derive the snapshot:** `wc -l src/* | sort -n | tail`, `python3
   utils/incgraph.py blast`, `grep -c 'Game &' src/*.cpp`, `ls tests/*.cpp | wc -l`,
   `find e2e/cases -name '*.txt' | wc -l`.
-- **Row census (P9's figures):** `grep -ohE '"\[[a-z]+\]' src/*.cpp src/*.h | sed 's/"//'
-  | sort -u` for what the game prints (125 tags at `97f36019`); the `rowRE(...)` sites in
-  `e2e/run.py` for what anything can assert on (58). The diff is the blind spot.
+- **Row census (P9's figures):** `python3 utils/rowcensus.py` — printed tags in `src/`
+  against the registry in `e2e/run.py` (125 / 61 parsers covering 56 / 69 unread at
+  `97f36019`). Add `--list` for the tag names, `--strict` to turn the gap into an exit
+  code. Grepping `run.py` for `\[tag` instead gives 58, and slicing the registry by hand
+  gives 30 — wrong in opposite directions, which is why the util walks the AST.
 - **A map that lies is worse than no map** (docs tradition): if you move a file or
   kill a symbol named here, update the sentence in the same commit.
 - **What this doc would have saved:** surveying the tree for the first time took
@@ -297,14 +323,17 @@ part that would have turned #1681 from a two-day hunt into one line of the boot 
 
 ## 7 · Open decisions (for us, not an agent)
 
+All six are tracked as **#1685**; answer it there rather than by starting work here.
+
 1. Do we adopt "new code never takes `Game&`" as a hard rule now?
 2. Keep laws flat in `src/` or gather under `src/laws/`? (incgraph paths churn if moved.)
 3. Soft size targets: state them in QWEN.md, or leave in this doc only?
 4. Which prize first — P1 (`step()`) or P7 (`drawUIReadouts` split, low-risk proof)?
 5. P9's gap by habit or by gate: the runner already reddens a *named* tag whose shape
    it cannot read (#408). Do we also want a battery-wide census — "printed in this run,
-   read by nothing" as a `#note` line, non-reddening — so the 67 unread tags shrink on
-   their own, or is that noise worth paying for?
+   read by nothing" as a `#note` line, non-reddening — so the 69 unread tags shrink on
+   their own, or is that noise worth paying for? `utils/rowcensus.py --strict` is the
+   gate in miniature; it fails today, by design.
 6. Does the world-generation stamp (§4, before P1) live on `TerrainBody` only, or on
    every world-derived struct (`AirFacts`, site decks, surfmap)? The narrow version pins
    the tickets we have; the broad one is the one that stays useful.
