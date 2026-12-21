@@ -2871,8 +2871,8 @@ def parse_groundhold(out):
         (t, ship, active, for_s, depth, col, coll) = m.groups()
         rows.append({
             "t": float(t), "ship": ship, "active": int(active),
-            # Seconds capped so far, and how far below the authored surface the hull
-            # got this tick -- what the cap is keeping down (#1682).
+            # Seconds held so far, and how far the belly got from the support it was
+            # eased onto (+ under it, - above; #1682, #1691).
             "for": float(for_s), "depth": float(depth),
             "col": int(col), "coll": int(coll),
         })

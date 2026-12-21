@@ -93,8 +93,8 @@ drilling tick as `[groundseed] t= hull= body= depth= levels= reached=`. The harn
 those rows (`groundseed`), which is what lets a bed pin the drill itself instead of "the
 tree got deep somewhere". Its companion for the hull is `[groundhold]` (finding 8): a hull
 heading down through a column that has no collider yet, with `for=` how long it has been
-capped and `depth=` how far under the authored surface it has got; `--no-ground-hold` dials
-the cap off. Four things this took to get right, all measured:
+held and `depth=` how far its belly got from the support it is eased onto (+ under it,
+- above); `--no-ground-hold` turns the hold off. Four things this took to get right, all measured:
 
 - It refused to drill a column a queued job already owned, and the caller latched
   "seeded" anyway. A hull arriving mid-run then flew 40 further sim seconds with
@@ -218,9 +218,10 @@ was the hull's own ground.
    kilometre below the mountain it was aimed at. `Vehicle::holdPendingGround()` catches a hull
    that is ARRIVING — seen above the support, moving inward, over a column whose `collider` is
    false — and eases it onto the support: allowed inward speed `min(2, sqrt(2 a d))` in the
-   metres of remaining fall, so it reaches the surface at zero speed instead of crossing it.
-   Same dive: 397 `[groundhold]` rows, deepest belly 1.3 m under (one substep of travel at
-   260 m/s), tripwire silent, no splash. `flight/1682-a-held-where-the-ground-has-not-landed`
+   metres of remaining fall, so it eases onto the surface instead of crossing it. Same dive:
+   444 `[groundhold]` rows with the belly held within about a metre of the support (dips read
+   -0.2 to +1.1 m — `low` comes from the hull's AABB and swings with attitude; one substep of
+   travel at 260 m/s is 1.44 m), tripwire silent, no splash. `flight/1682-a-held-where-the-ground-has-not-landed`
    pins it; `flight/1559-a` keeps the uncapped witness with `--no-ground-hold`. A healthy dive
    prints 0 rows, so the gates — and the one ray behind them — cost nothing until a column is
    actually missing.
@@ -233,11 +234,15 @@ was the hull's own ground.
    a law that PLACES a body on the field is the extreme version of the mistake: it reddened 13
    beds in a full battery — parked decks, graded pads, four ladder hangs — before it was
    reverted.
-   What the hold is still not: a floor with friction or an impact. If the drill never lands the
-   column, the hull stays parked on an analytic surface — no damage, no grounding sound, and the
-   #1559 tripwire is the only thing that says so. And a hull that gets under a patch by some
-   other route has no way back out: Bullet reports no contact for a body already inside one
-   (`col=14 coll=1` while the tripwire printed), which is #1691.
+   What the hold is still not: a floor with friction or an impact. A hull the drill never
+   delivers stands on an analytic surface — no damage, no grounding sound, no friction. It no
+   longer sinks through it either: under the support the same curve runs the hull back out at
+   `kRiseSpeed` 0.25 m/s, which beats gravity's own step (g·h ≈ 0.05 m/s at h = 1/180 s), so a
+   held hull hovers at the surface instead of creeping down at 3 m/min. Nothing tells the player
+   that either — `[groundhold]` is the only row that says the ground is missing, because the 10 m
+   tripwire is silent here by construction. And a hull that got under a patch some other way
+   stays trapped: Bullet reports no contact for a body already inside one (`col=14 coll=1` while
+   §3's tripwire printed); this law only refuses to put hulls there.
 
 ## 4 · The model this suggests
 

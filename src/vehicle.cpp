@@ -5854,6 +5854,9 @@ static const double kCreepSpeed = 0.05;  // below this a hull is resting, not ar
 static const double kHoldSpeed = 2.0;   // m/s, far from the support
 static const double kEaseDecel = 8.0;   // m/s^2 of stopping
 static const double kHoldBand = (kHoldSpeed * kHoldSpeed) / (2.0 * kEaseDecel);  // 0.25 m
+static const double kRiseSpeed = 0.25;  // m/s back out of an overlap; any more and it bounces
+static const double kHoverBand = 1.0;   // m: hovering off the support still counts as held
+static const double kRiseMax = 1.5;   // deeper than this, the datum is the thing that is wrong
 
 void Vehicle::holdPendingGround(double h) {
     if(onRails || m_parent == nullptr || hull == nullptr) { return; }
@@ -5878,33 +5881,38 @@ void Vehicle::holdPendingGround(double h) {
        && surf <= b->seaLevelRadius()) { return; }
     const glm::dvec3 upOwn = b->rot_frame->GetOrientRelTo(frame) * u;
     const double inward = -glm::dot(GetVelocity(hull), upOwn);
-    if(inward < kCreepSpeed) { return; }  // resting hull: this law is not for it (#560)
+    if(inward < kCreepSpeed) { return; }  // resting hull: nothing to catch, no ray spent
     const double low = hullExtentAlong(hull, -upOwn);
-    /* Support is the HIGHER of the authored field and whatever the collision world has
-       under the belly -- a deck, a pad, another hull -- like #1688's rule for a suit. A
-       ray, not contact: a spawn frame has no manifolds, a pad grading has no Body. */
-    if(b->columnUnder(u).collider) { ground_hold_armed = false; return; }  // Bullet holds it
+    if(b->columnUnder(u).collider) { return; }   // Bullet holds it; this law is spent
     const glm::dvec3 belly = get_center_of_mass() - upOwn * low;
+    /* Support is the HIGHER of the authored field and whatever the collision world has under
+       the belly -- a deck, a pad, another hull -- like #1688's rule for a suit. A ray, not
+       contact: a spawn frame has no manifolds and a pad grading has no Body behind it. */
     double supportR = surf;
     glm::dvec3 hit, hn;
     if(groundRay(belly + upOwn * 0.05, belly - upOwn * 1.0, hit, hn, hull)) {
         const double hitR = r - glm::dot(belly - hit, upOwn);
         if(hitR > supportR) { supportR = hitR; }
     }
-    /* Ease onto the support rather than clamping the speed: the allowance is what still stops
-       IN the remaining distance, so the hull arrives at zero inward speed instead of crossing.
-       It never places or lifts -- a pad field can sit metres off its deck (#1691). */
     const double dip = supportR + low - r;   // + = the belly is under the support
-    /* Only a hull seen arriving FROM ABOVE is held. A hull first seen already under the datum
-       is standing on a pad whose grading the field does not know (north_pad: 5.7 m), and
-       arresting its settling there is what reddened #560 (#1608, #1655). */
-    if(dip < -kHoldBand) { ground_hold_armed = true; return; }
-    if(!ground_hold_armed) { return; }
+    /* Only a hull SEEN ARRIVING FROM ABOVE is held: one first seen under the datum is standing
+       on padding the field knows nothing about (#1608, #1655), and anything deeper than
+       kRiseMax got under some other way. docs/ground-contact.md finding 8 has the pad numbers. */
+    if(dip < -kHoldBand) {
+        ground_hold_armed = true;
+        if(dip > -kHoverBand) { ground_hold_now = true; ground_hold_s += h; }  // hovering
+        return;
+    }
+    if(!ground_hold_armed || dip > kRiseMax) { return; }
     ground_hold_now = true;
     ground_hold_s += h;
-    if(dip > ground_hold_dip) { ground_hold_dip = dip; }
-    const double allow = std::min(kHoldSpeed, std::sqrt(2.0 * kEaseDecel * std::max(0.0, -dip)));
-    if(inward > allow) { SetVelocity(hull, GetVelocity(hull) + upOwn * (inward - allow)); }
+    if(dip > 0.0 ? dip > ground_hold_dip : dip < ground_hold_dip) { ground_hold_dip = dip; }
+    /* Far from the support the allowance is kHoldSpeed; inside kHoldBand it is whatever still
+       stops in the distance left. Under it the curve runs the hull back out at kRiseSpeed,
+       which beats gravity's own step, so no overlap is ever parked in (the #1691 case). */
+    const double reach = std::min(kHoldSpeed, std::sqrt(2.0 * kEaseDecel * std::fabs(dip)));
+    const double want = dip >= 0.0 ? -std::min(reach, kRiseSpeed) : reach;
+    if(inward > want) { SetVelocity(hull, GetVelocity(hull) + upOwn * (inward - want)); }
 }
 
 /* The multiplier one hull's whole strut group needs to stand at the designed ride

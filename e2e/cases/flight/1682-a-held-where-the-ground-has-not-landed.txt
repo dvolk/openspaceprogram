@@ -12,7 +12,8 @@
 # worker WOULD have landed the patch in time -- 1553-a's FORBID of the same row is the control
 # that the healthy path stays quiet. A placement law (park the hull on the field) is not what
 # this pins either: at a graded pad the field sits metres off the deck a hull stands on (#1688),
-# and that version reddened 13 beds.
+# and that version reddened 13 beds. Blind to the resting-hull gate (kCreepSpeed): nothing here
+# settles slowly onto a bare column, so raising it to 2 m/s would stay green.
 NAME held-where-the-ground-has-not-landed
 CLAIM A hull arriving over a terrain column with no collider is eased onto the surface instead of plunging through it.
 KIND invariant
@@ -21,10 +22,13 @@ ARGS --startship crashy,res/ships/racer.json,Kerbin,flying-cruise,alt=5200,pitch
 EXPECT Building ship 'racer' (4 parts)
 CHECK len(groundhold) > 100
 CHECK max(g["for"] for g in groundhold if g["active"]) > 1.0
-# The belly never gets more than a substep's travel (260 m/s / 240 Hz ~ 1.1 m) under the support,
-# so the #1559 tripwire -- which speaks at 10 m -- stays silent. This is the whole point of #1691:
-# a hull must not be inside the patch when the patch finally arrives.
+# The belly stays within about one substep of the support -- h is 1/180 s (physics_hz 60, the
+# 3-substep floor in timestep.h), so 1.44 m at 260 m/s -- and the #1559 tripwire, which speaks at
+# 10 m, stays silent. That is the point of #1691: a hull must not be inside the patch when the
+# patch arrives. Both bounds are needed: a law that parks hulls in midair also keeps the tripwire
+# quiet, and depth= is signed now (the AABB low swings with attitude, so dips run -0.2..+1.1).
 CHECK max(g["depth"] for g in groundhold) < 3.0
+CHECK min(g["depth"] for g in groundhold) > -3.0
 CHECK len(ground) == 0
 CHECK len(re.findall(r"\[flash\][^\n]*kind=splash", out)) == 0
 LIMIT 90

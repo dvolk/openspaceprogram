@@ -633,9 +633,9 @@ public:
     /* Which TerrainBody attach already had this hull's column drilled for
        collision (#1570). -1 = none; out of band clears it so a descent can seed. */
     int ground_seed_attach = -1;
-    /* #1682's hold, per tick: seconds this hull has stood on the AUTHORED surface because
-       its column has no collider yet, and the deepest its belly went under that surface
-       while held. [groundhold] prints both; no rows = never held. */
+    /* #1682's hold, per tick: seconds this hull has stood on an analytic surface because its
+       column has no collider yet, and how far its belly got from that surface while held (+
+       under, - above). [groundhold] prints both; no rows = never held. */
     bool ground_hold_armed = false;  // seen arriving from above, not already under the datum
     double ground_hold_s = 0.0;
     double ground_hold_dip = 0.0;
@@ -1896,9 +1896,9 @@ public:
        contact, stamped with the substep's sim time (#1260); pass -1 for quiet. */
     void applyGroundForces(double h, double logAt);
 
-    /* #1682: stand a hull on the AUTHORED surface while its terrain column has no collider
-       yet -- colliders exist only at collider_depth -- which is how a gearless hull walked
-       through a mountain. Gear has its own analytic floor (src/wheel.h, #1535). */
+    /* #1682: hold a hull that ARRIVES over a terrain column that has no collider yet (they
+       exist only at collider_depth) -- ease it onto the surface instead of letting it plunge
+       to the sea shell. Gear out has its own analytic floor (src/wheel.h, #1535). */
     void holdPendingGround(double h);
 
     /* The contact find both ground loops share: ray from `from` along `down`
