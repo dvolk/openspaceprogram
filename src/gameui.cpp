@@ -32,6 +32,7 @@
                          // the atlas rows.
 #include "angmath.h"     // acosUnit: the one acos(clamp) spelling (#622)
 #include "version.h"     // VERSION
+#include "physics.h"    // terrain_collision_count
 #include "postfx.h"
 #include "question.h"
 #include "siminput.h"    // the --sim-press / --sim-mouse queues
@@ -2006,6 +2007,7 @@ void drawUIReadouts(Game &g) {
         /* Everything below is the flown vessel's state; with no vessel the options
            above ARE the window. ui::Window ends the window itself, so returning
            here is safe. */
+        uiText("Terrain hulls: %d", terrain_collision_count());
         if(ship == nullptr || camera == nullptr) { return; }
         ImGui::Text("Patches: %d", ship->m_parent->CountPatches());
         ImGui::Text("Cam speed: %d", cam_speed);

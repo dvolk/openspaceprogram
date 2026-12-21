@@ -269,8 +269,13 @@ void removeTerrainCollision(btRigidBody *b) {
     physics->RemoveTerrainCollision(b);
 }
 
+int terrain_collision_count() {
+    return physics != nullptr ? physics->terrainColliderCount() : 0;
+}
+
 void PhysicsEngine::RemoveTerrainCollision(btRigidBody *b) {
     dynamicsWorld->removeRigidBody(b);
+    n_terrain_colliders--;
     // Bullet frees NONE of these (~btRigidBody is a no-op): free interface ->
     // shape -> motion state. ~GeoPatch frees the mesh after this, so the
     // pointers stay valid.
@@ -318,6 +323,7 @@ btRigidBody *PhysicsEngine::AddTerrainCollision(Mesh *m,
     btRigidBody *b = new btRigidBody(rbInfo);
 
     dynamicsWorld->addRigidBody(b);
+    n_terrain_colliders++;
 
     return b;
 }

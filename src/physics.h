@@ -44,6 +44,7 @@ public:
     void BuildHull(Body *body, Mesh *collisionMesh = nullptr);
     btRigidBody *AddTerrainCollision(Mesh *mesh, const glm::dvec3 &anchor);
     void RemoveTerrainCollision(btRigidBody *b);
+    int terrainColliderCount() const { return n_terrain_colliders; }
     // Call BEFORE deleting the Body.
     void RemoveBody(Body *body);
     // Re-add a parked body's existing rigid body (inverse of RemoveBody).
@@ -80,11 +81,13 @@ private:
     btBroadphaseInterface *overlappingPairCache;
     btSequentialImpulseConstraintSolver *solver;
     btDiscreteDynamicsWorld *dynamicsWorld;
+    int n_terrain_colliders = 0;
     GLDebugDrawer *debugDrawer;
 };
 
 btRigidBody *addTerrainCollision(Mesh *m, const glm::dvec3 &anchor);
 void removeTerrainCollision(btRigidBody *b);
+int terrain_collision_count();
 
 // Default convex-hull collision margin (m): OSP_HULL_MARGIN, else 0.
 double hullMargin();

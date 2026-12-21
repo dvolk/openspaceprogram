@@ -801,6 +801,23 @@ which is what "every leaf carries one" would cost at a few hundred leaves a body
 of this: it counted only leaves, so a collider held by a patch that has kids read
 as a hull standing on nothing.
 
+**That band moved once more: the hull level is now the leaf level (#1355, measured).**
+`terrainColliderDepthLaw` used to clamp to 12; it now returns the leaf law, so what a
+hull rests on is the level the mesh caps at. At a Kerbin pad, 1920x1080, `--terrain-px
+512`, settled tree (878 patches / 660 leaves): shipped-then was 64 colliders, of which
+**20 sat on patches that have kids**; now 84 colliders and **every one on a leaf**.
+maxRSS 214.4 -> 219.6 MB, so the whole change costs ~5 MB. The reason to pay it: those
+64 were 459 m chords (9.6 m posts) while the quads under the camera are 115 m (2.4 m
+posts), and the analytic ground laws existed to reconcile a 0.11 m median / 0.46 m p99
+/ 0.75 m max disagreement between the two surfaces (#1688 #1692 #1693 #1694; docs/
+ground-contact.md finding 7). The reconciling law was itself one of the symptoms - with
+colliders at 14 it fires every substep and a standing suit oscillates at ~6 Hz (83 sign
+changes of d(alt)/dt in 18 s with it, 2 without). Going one step further than a level is
+not affordable and was tried: colliders on EVERY leaf at any depth is 660 hulls, 423 MB,
+3.6 ms/frame of attach, because the leaf set is the whole visible planet - 425 of its
+leaves are >=1.8 km across. What a level rule still cannot do is cover a tree that
+stopped above it; that half of #1355 is untouched here.
+
 **The runways set the ceiling on that band, and it is ~10x below the visible
 one (#1574 × #1496).** Earth's twenty shipped strips grade 0.00-1.00 m of ground
 today, and `--survey Earth --authored` re-grades exactly those rows:
@@ -2034,7 +2051,7 @@ Blast radius measured rather than guessed: 19 cases that quote a depth or a patc
 against the new law and, as a control, against the old. Three moved, all depth literals
 (`render/1569-a`, `render/1573-a`, `render/1576-b`); `render/1576-a` — a deeper visual mesh does
 not move the ground — stayed green at the new cap, which is the check that the collider level
-genuinely did not follow. The cap raise also left the frontier disagreement of `flight/1262-a`
+genuinely did not follow (that bed pinned the 12 clamp, and went away with it). The cap raise also left the frontier disagreement of `flight/1262-a`
 untouched, which is what "only the mesh got finer" should mean for physics.
 
 ### The latitude colour faded out before the ice it describes (#1633, 2026-12-17)

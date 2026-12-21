@@ -191,35 +191,42 @@ was the hull's own ground.
    all), where a hull under a mesh that failed to catch it reads `coll=1`. The fixture's drift
    is its own issue -- `utils/fixture_drift.py` counts 64 paths behind `res/systems`, and no
    bed has ever splashed in the sea the game ships.
-7. **The surface a hull collides with is not the surface it is drawn on, and a kerbal's hull
-   is only 0.75 m tall.** Bullet terrain hulls exist only at `collider_depth` (12 on Kerbin,
-   terrain.cpp's law) while the LOD draws leaves down to `max_depth` 14. A 2 m-step transect
-   along the KSC runway line (`--terrain-transect 'Kerbin,1,1024,at=ksc_runway,len=2000,step=2'`,
-   9000 samples) says those two surfaces disagree by median 0.11 m, p99 0.46 m, max 0.75 m;
-   signed, 39.1% of samples sit more than 5 cm BELOW the drawn surface and 35.9% more than 5 cm
-   ABOVE it. For a rover that is wheel flex; for a suit it is the whole kerbal, which is the
-   player-visible "kerbals are inside terrain" (#1688). A suit has no gear path
-   (`applyGroundForces` early-returns for a gearless hull), so its only support is Bullet's
-   hull plus `kFloorDrop`'s 0.4 m snap. `Kerbal::sitError()` (eva.cpp) now names the support:
-   the highest of the authored field and a structure's own collider (exact at any scale, and at
-   `main_space_port` / `polar_pad` it sits 1.78 m / 5.0 m above the field -- settling onto the
-   field alone would drop every kerbal off the spaceport), and `applyEva` lifts a resting suit
-   onto it at 0.05 m/substep within a 1 m reach, leaving 1 cm alone. `--eva-log` prints that
-   error as `sink=`. Measured off `polar_pad` onto bare ice with the settle two-way: before, a
-   walking suit read +0.19 to -0.44 m and a standing one -0.13 to -0.16 m, while standing on the
-   graded pad read -5.0 m (its grading misread as afloat); after, a standing suit was inside
-   0.03 m, a walking one 0.03-0.13 m boot to boot (0.05 m/substep cannot always close a field
-   moving under it at 2.5 m/s between samples), and 0.000 on the pad deck, likewise at
-   `main_space_port`. The lift is what survives #1692 below.
-   Witness: `crew/1688-a` -- never more than 0.05 m under, never more than 0.25 m over.
-   The settle is **one-way** (#1692): it lifts a suit onto its support but never pushes it down
-   through a collider that is already holding it there. Where the coarse @12 leaf stands above
-   the field the law used to force the overlap -- at `polar_pad`, rest rows sat -0.071 m unloaded
-   and -0.163 m under load, against -0.150 m with the settle inert -- and Bullet answered by
-   walking the kerbal 1.97 m across the ice in 15 s of no input, in bursts ~12 s apart. `[evalog]`
-   `vel=` read 0.01 m/s straight through it, because that travel is Bullet's penetration
-   recovery (a position correction), not velocity: only `pos=` sees it. `crew/1692-a` pins the
-   stay-put half -- 1.97 m with the downward branch re-armed, 0.00 m without.
+7. **The surface a hull collides with used to be a different surface from the one it is drawn
+   on; now they are one level (#1355).** Bullet terrain hulls existed only at `collider_depth`,
+   which #1576 clamped two rungs under the leaf cap (12 while the LOD drew leaves at 14). A 2
+   m-step transect along the KSC runway line (`--terrain-transect
+   'Kerbin,1,1024,at=ksc_runway,len=2000,step=2'`, 9000 samples) measured that pair disagreeing
+   by median 0.11 m, p99 0.46 m, max 0.75 m; signed, 39.1% of samples more than 5 cm BELOW the
+   drawn surface and 35.9% more than 5 cm ABOVE it. For a rover that is wheel flex; for a 0.75 m
+   suit it is the whole kerbal, which is the player-visible "kerbals are inside terrain"
+   (#1688). A suit has no gear path (`applyGroundForces` early-returns for a gearless hull), so
+   its support is Bullet's hull plus `kFloorDrop`'s 0.4 m snap.
+   The first answer was suit-side: `applyEva` lifted a resting suit onto `sitError()`'s support
+   at 0.05 m/substep within a 1 m reach, made **one-way** after the downward branch walked a
+   kerbal 1.97 m across ice in 15 s of no input (#1692) -- that travel is Bullet's penetration
+   recovery, a position correction, so `[evalog] vel=` read 0.01 m/s straight through it and only
+   `pos=` saw it. The law is gone. With the hull on the quads the leaves draw it does nothing
+   while walking (identical rows with and without), and at the leaf level it fired every substep
+   because mesh and analytic target sit inside its 1 cm band: 83 sign changes of d(alt)/dt in
+   18 s against 2 without it (#1694). `terrainColliderDepthLaw` now returns
+   `terrainLeafDepthLaw` unchanged -- hull counts, memory and the every-leaf contrast in
+   docs/terrain-quality.md.
+   `Kerbal::sitError()` stays as a measurement only, printed by `--eva-log` as `sink=`, but it is
+   a weak one and was mis-sold for a while: it is hull-vs-**analytic-field**, not hull-vs-picture.
+   On a graded site the field is flat by construction (and on a building deck `groundAltAt()`
+   returns the deck), and rest rows on nearly-flat ice carry a ~0.14 m constant from the suit's
+   own geometry -- measured the same at collider 12 and at 14 (-0.138 / -0.150). The instrument
+   that actually prices a split is `--terrain-transect`, whose `S` rows print asl at each depth:
+   `mesh@12 vs mesh@14` over 9000 samples at `ksc_runway` reads median 0.109, p99 0.460, max
+   0.750 m, 39.1% signed below / 35.9% above. That gap is now zero by construction rather than
+   empirically small -- `AddTerrainCollision` builds its shape from the same `GridGeom` the leaf
+   draws -- which is why the change is pinned by the law's unit check and by `[terrain]`'s
+   `collider=` field, not by a suit sitting still.
+   Its ray half still matters, because sites are graded: at `main_space_port` / `polar_pad` the
+   deck sits 1.78 m / 5.0 m above the field, so any support rule written against the field alone
+   drops every kerbal off the spaceport.
+   The witness beds `crew/1688-a` and `crew/1692-a` went with the law -- their bands were
+   calibrated to what the law delivered, not to what the surface delivers.
 8. **A hull whose column has not built its collider has nothing under it, and it falls
    through the world.** Colliders exist only at `collider_depth`; the drill (§2) needs ticks.
    Manufactured starvation (`--hold-jobs 0,30000`) driving a hull at the authored surface at

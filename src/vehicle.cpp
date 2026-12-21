@@ -5861,8 +5861,8 @@ static const double kRiseMax = 1.5;   // deeper than this, the datum is the thin
 void Vehicle::holdPendingGround(double h) {
     if(onRails || m_parent == nullptr || hull == nullptr) { return; }
     if(frame->building != nullptr) { return; }   // a bubble pose is local, not radial (#850)
-    /* A suit has its own, structure-aware support law (#1688's sitError): a kerbal hanging
-       on a ladder or standing on graded padding must not be yanked onto the field here. */
+    /* A suit is held by Bullet plus its own ladder/deck laws; giving it the ship's
+       analytic support too would only plant a second floor at a different height. */
     if(isEva()) { return; }
     /* A hull with gear out already stands on the analytic field through the strut law; a
        second support at a different height would only make it ring. Stowed or gearless is

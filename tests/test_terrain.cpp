@@ -878,10 +878,11 @@ int main() {
               "md law: the override moves the cap, never what the law says");
         terrain_depth_override = 0;
         check(terrainLeafDepth(600.0e3f) == 14, "md: and leaving it alone restores it");
-        // The mesh deepened; Bullet did not. A collider patch is a body in the world and
-        // only the hulls that need it benefit -- docs/ground-contact.md 2.
-        check(terrainColliderDepthLaw(600.0e3f) == 12,
-              "collider law: Kerbin's ground stays two rungs under its mesh (#1568)");
+        /* One surface: the hull rides the level the leaves cap at. The 12 clamp that used
+           to sit here left the ground coarser than the picture and cost the #1688 #1692
+           #1693 #1694 family -- docs/terrain-quality.md. */
+        check(terrainColliderDepthLaw(600.0e3f) == terrainLeafDepthLaw(600.0e3f),
+              "collider law: Kerbin's ground is the level its leaves cap at (#1355)");
         check(terrainColliderDepthLaw(38.0f) == 8, "collider law: the floor is shared with the mesh");
     }
 

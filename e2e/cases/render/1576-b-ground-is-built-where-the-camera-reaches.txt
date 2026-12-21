@@ -1,6 +1,6 @@
 # GROUND IS BUILT WHERE THE CAMERA REACHES, NOT ONLY AT THE CAP (#1576).
-# 20 km up over Tibet the LOD's ask stops at depth 10. Colliders used to exist only at the
-# (12 then, 14 now), so the tree drew 214 patches of ground on screen and built ZERO collision
+# 20 km up over Tibet the LOD's ask stops at depth 10. Colliders exist at ONE level (12 until
+# #1355, the leaf cap now), so the tree drew 214 patches of ground on screen and built ZERO collision
 # meshes -- the ground you see is not the ground a hull stands on. --terrain-collider-depth
 # 10 moves the collider to a level the ask actually reaches: same 214 patches, 24 meshes.
 # MUTATION, measured on this binary: the same ARGS without the dial report collision=0 with

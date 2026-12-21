@@ -2087,13 +2087,11 @@ inline int terrainLeafDepthLaw(float radius) {
     return md;
 }
 
-// Bullet's level is clamped below the mesh (#1355) -- two rungs at Kerbin's cap, none on a
-// body already under it. A collider patch costs a body in the world; it moves by its own
-// dial only.
+/* One surface: the hull rides the level the leaves cap at, so Bullet and the analytic
+   ground laws cannot disagree. The 12 clamp this replaces left the ground coarser than
+   the picture and cost #1688 #1692 #1693 #1694; counts and cost in docs/terrain-quality.md. */
 inline int terrainColliderDepthLaw(float radius) {
-    int md = terrainLeafDepthLaw(radius);
-    if (md > 12) { md = 12; }
-    return md;
+    return terrainLeafDepthLaw(radius);
 }
 
 // --terrain-depth moves the cap; the collider does not follow it (#1576).

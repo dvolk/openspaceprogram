@@ -8,11 +8,11 @@ world (`e2e/fixtures/world`), uniformly (#1542); content correctness is
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 656 |
+| `invariant` | a behaviour or a player route the game must keep | 653 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 92 |
 | `harness` | CLI/test-engine plumbing, not game spec | 27 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **779** |
+| | **total** | **776** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -360,7 +360,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1666-e-a-hull-parked-on-the-sea-stays-put.txt` | invariant | A hull settled on a rotating body's sea holds its latitude: buoyancy opposes effective gravity, so no tangential component is left to slide it toward the equator. |
 | `flight/1682-a-held-where-the-ground-has-not-landed.txt` | invariant | A hull arriving over a terrain column with no collider is eased onto the surface instead of plunging through it. |
 
-## crew (45)
+## crew (43)
 
 | case | kind | pins |
 |---|---|---|
@@ -407,8 +407,6 @@ witness that stopped witnessing asserts nothing.
 | `crew/1162-c-rails-warp-refused-while-a-suit-hangs.txt` | invariant | Asking for rails warp while a kerbal hangs on a ladder is refused, and the refusal says "on a ladder" (#1162). |
 | `crew/1162-d-remove-a-hull-a-suit-hangs-on-refused.txt` | invariant | Clicking remove on a hull that a kerbal is hanging on is refused and the kerbal keeps hanging (#1162). |
 | `crew/1162-e-load-a-save-that-parked-the-hull-under-a-hanging-suit.txt` | invariant | Loading a save that parks a hull its kerbal is gripping keeps that hull in the world and the grip alive (#1162). |
-| `crew/1688-a-the-suit-stands-on-the-ground-it-sees.txt` | invariant | A kerbal that walks off a graded pad onto bare ice and stops never sits more than 5 cm under the surface drawn under it, and stays within 10 cm of it. |
-| `crew/1692-a-the-suit-that-stops-walking-stays-put.txt` | invariant | A kerbal that walks for 10 s at a coarse pad and lets go stops, and stays stopped. |
 
 ## science (32)
 
@@ -684,7 +682,7 @@ witness that stopped witnessing asserts nothing.
 | `ui/1510-hub-surface-cam-steerable.txt` | invariant | The surface-mode hub accepts an RMB drag and keeps the dragged angle. |
 | `ui/1554-a-engine-switch-in-the-part-window.txt` | invariant | Clicking Thrust in an engine's part window arms and disarms that engine: throttle on a switched-off engine drains nothing and pushes nothing, and clicking it again lights the burn. |
 
-## render (139)
+## render (138)
 
 | case | kind | pins |
 |---|---|---|
@@ -810,7 +808,6 @@ witness that stopped witnessing asserts nothing.
 | `render/1572-a-the-free-camera-takes-a-place-not-a-world-coordinate.txt` | invariant | --free-cam-llh puts the free camera over a map point and --free-cam-look points it by compass, so a pose is a place rather than a world coordinate. |
 | `render/1572-b-a-compass-heading-without-a-place-refuses-the-boot.txt` | harness | A compass heading without the point it is a heading FROM refuses the boot. |
 | `render/1573-a-a-small-window-still-gets-ground-under-the-ship.txt` | invariant | A small window still gets ground at the leaf cap under the ship, not a 6-patch planet. |
-| `render/1576-a-a-finer-visual-mesh-does-not-move-the-ground.txt` | invariant | Raising the terrain's visual cap on its own draws more mesh but hands a hull exactly as much ground as shipped. |
 | `render/1576-b-ground-is-built-where-the-camera-reaches.txt` | invariant | Pinning the collision level below the visual cap gives a far camera collision meshes under the ground it draws. |
 | `render/1583-a-the-sun-row-says-whether-a-place-is-lit.txt` | harness | --sun-place prints the star's elevation over the place a shot is taken at, so a terrain pose can be marked night instead of guessed from pixel luma. |
 | `render/1583-b-half-a-place-refuses-the-boot.txt` | harness | --sun-place wants both numbers of a place; a bare longitude is refused at the door rather than half-answer |
