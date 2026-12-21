@@ -294,6 +294,7 @@ struct GameArgs {
     bool no_ocean = false;
     bool no_rings = false;
     bool no_skirt = false;
+    bool no_ground_hold = false;   // #1682's clamp off, for measuring it
     bool no_haze = false;
 
     // Star-field exposure (render.cpp skyGain): the gain the sky fades to with

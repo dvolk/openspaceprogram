@@ -52,6 +52,10 @@ public:
     bool groundRay(const glm::dvec3 &from, const glm::dvec3 &to,
                    glm::dvec3 &hit, glm::dvec3 &normal, const Body *skip,
                    Body **hitBody = nullptr);
+    /* How far `hull`'s collision box reaches from its COM along `dir` (physics-world
+       axes), margins included: positive down when `dir` is the local down (#1682 catches
+       a hull by its belly, not its COM). 0 for a hull Bullet is not simulating. */
+    double hullExtentAlong(const Body *hull, const glm::dvec3 &dir) const;
     void Draw(const Camera * camera);
     /* The contact points found by the LAST tick, appended to `out` and cleared.
        The queue is per step (a new step overwrites it), so drain it before the
@@ -141,6 +145,9 @@ void SetFriction(Body *b, double mu);
 bool groundRay(const glm::dvec3 &from, const glm::dvec3 &to,
                glm::dvec3 &hit, glm::dvec3 &normal, const Body *skip,
                Body **hitBody = nullptr);
+
+/* The engine's hullExtentAlong through the global engine, like groundRay above. */
+double hullExtentAlong(const Body *hull, const glm::dvec3 &dir);
 
 void debug_draw(const Camera * camera);
 

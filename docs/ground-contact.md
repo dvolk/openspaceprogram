@@ -91,7 +91,10 @@ meets on a busy frame, not a fixed grace period.
 `collider_depth` inline on the sim clock, once per hull per body attach, and bills each
 drilling tick as `[groundseed] t= hull= body= depth= levels= reached=`. The harness parses
 those rows (`groundseed`), which is what lets a bed pin the drill itself instead of "the
-tree got deep somewhere". Four things this took to get right, all measured:
+tree got deep somewhere". Its companion for the hull is `[groundhold]` (finding 8): a hull
+heading down through a column that has no collider yet, with `for=` how long it has been
+capped and `depth=` how far under the authored surface it has got; `--no-ground-hold` dials
+the cap off. Four things this took to get right, all measured:
 
 - It refused to drill a column a queued job already owned, and the caller latched
   "seeded" anyway. A hull arriving mid-run then flew 40 further sim seconds with
@@ -208,6 +211,28 @@ was the hull's own ground.
    0.03-0.13 m boot to boot (a 0.05 m glide cannot always close a field moving under it at
    2.5 m/s between samples), and 0.000 on the pad deck, likewise at `main_space_port`.
    Witness: `crew/1688-a`, band 0.05 m on standing rows.
+8. **A hull whose column has not built its collider has nothing under it, and it falls
+   through the world.** Colliders exist only at `collider_depth`; the drill (§2) needs ticks.
+   Manufactured starvation (`--hold-jobs 0,30000`) driving a hull at the authored surface at
+   260 m/s: §3's tripwire prints at 10 m under, then the hull splashes on the sea shell a
+   kilometre below the mountain it was aimed at. `Vehicle::holdPendingGround()` caps the
+   descent at 2 m/s while `columnUnder(u).collider` is false and the hull is heading in:
+   440 `[groundhold]` rows, held 7.3 s of sim, no splash -- and the tripwire still fires,
+   because a cap bounds a fall, it is not the missing ground. `flight/1682-descent-capped-...`
+   pins the capped dive; `flight/1559-a` keeps the uncapped witness on `--no-ground-hold`.
+   Two limits, both measured: a cap buys time rather than stopping a sink (2 m/s is 50 m in
+   25 s, so a column that NEVER lands still ends on the sea shell), and it is inert at a pad --
+   a hull parked at `north_pad` with every job starved prints 0 rows, because it is not moving
+   inward. That second one is what a *placement* law got wrong, and where the numbers below
+   came from.
+   What the FIRST version of this law measured, and why it was reverted: **the authored field
+   is not a surface a hull can be put on.** Holding hulls ON it reddened 13 beds in a full
+   battery -- parked decks, graded pads, four ladder hangs (9 of them re-ran green at HEAD). The mechanism: at `site=north_pad` the field sits
+   **5.8 m above** the deck a parked hull really stands on (`[groundhold] depth=5.8 col=9`
+   in the first substeps of `flight/560-parked-hull-bills-nothing`), and 1.4 m at the
+   mountain-pad bed. A hull parked on such a pad reads "in the ground" forever. So a hull's
+   support must come from the collision world, not from `GetTerrainHeight` -- which is also
+   why §3's tolerance is 10 m and why #1588's springs saturate.
 
 ## 4 · The model this suggests
 

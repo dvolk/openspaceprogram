@@ -513,6 +513,23 @@ bool PhysicsEngine::groundRay(const glm::dvec3 &from, const glm::dvec3 &to,
 
 
 
+double PhysicsEngine::hullExtentAlong(const Body *hull, const glm::dvec3 &dir) const {
+    if(hull == nullptr || hull->btBody == nullptr) { return 0.0; }
+    btVector3 lo, hi;
+    btRigidBody *rb = hull->btBody;
+    rb->getCollisionShape()->getAabb(rb->getCenterOfMassTransform(), lo, hi);
+    const btVector3 c = rb->getCenterOfMassPosition();
+    double ext = 0.0;
+    for(int i = 0; i < 8; i++) {
+        const double cx = ((i & 1) ? hi.getX() : lo.getX()) - c.getX();
+        const double cy = ((i & 2) ? hi.getY() : lo.getY()) - c.getY();
+        const double cz = ((i & 4) ? hi.getZ() : lo.getZ()) - c.getZ();
+        const double d = cx * dir.x + cy * dir.y + cz * dir.z;
+        if(d > ext) { ext = d; }
+    }
+    return ext;
+}
+
 void PhysicsEngine::RemoveBody(Body *body) {
     dynamicsWorld->removeRigidBody(body->btBody);
 }
@@ -636,6 +653,10 @@ void setPosRot(Body *b, glm::dvec3 pos, glm::dmat3 rot)
     t.setRotation(btQuaternion(gq.x, gq.y, gq.z, gq.w));
 
     getRigidBody(b)->proceedToTransform(t);
+}
+
+double hullExtentAlong(const Body *hull, const glm::dvec3 &dir) {
+    return physics != nullptr ? physics->hullExtentAlong(hull, dir) : 0.0;
 }
 
 /* UNUSED: a teleported kinematic body did NOT block the ship in this Bullet

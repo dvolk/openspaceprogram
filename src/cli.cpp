@@ -1786,6 +1786,11 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
     app.add_flag("--no-haze", args.no_haze,
                  "Skip the distance haze on terrain and ocean (debug: A/B "
                  "the aerial perspective; the sky dome and limb rim stay)");
+    app.add_flag("--no-ground-hold", args.no_ground_hold,
+                 "Let a hull whose terrain column has not built its collider "
+                 "yet keep falling through the authored surface instead of having "
+                 "its descent capped (debug: A/B what #1682's cap buys; "
+                 "[groundhold] rows stop printing)");
 
     app.add_option("--sky-dim", args.sky_dim,
                    "Star-field exposure prototype: the gain the sky fades to "

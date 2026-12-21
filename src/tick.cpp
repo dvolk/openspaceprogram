@@ -315,6 +315,37 @@ static void seedGroundUnderHulls(Game &g) {
 /* #1559: a patch's collider is a job, so a run that starves the worker drives a hull
    through a mountain and prints nothing. The tripwire is the authored surface against
    Bullet: one row per hull per excursion. Why not just sync every job: docs/terrain.md. */
+/* #1682's witness: a hull standing on the AUTHORED surface because its column had no
+   collider yet. Not a bug line -- it says the fix is working, and times the collider's
+   arrival. No rows at all = no hull was ever unsupported. */
+static void reportGroundHold(Game &g, double t) {
+    for(Vehicle *v : g.vehicles) {
+        if(!v->ground_hold_now && v->ground_hold_s <= 0.0) { continue; }
+        const bool held = v->ground_hold_now;
+        int col = -1;
+        int coll = 0;
+        TerrainBody *b = v->m_parent;
+        if(b != nullptr) {
+            glm::dvec3 p, vel;
+            v->comStateIn(b->rot_frame, p, vel);
+            const double r = glm::length(p);
+            if(r > 1.0) {
+                const TerrainBody::ColumnProbe pr = b->columnUnder(glm::normalize(p));
+                col = pr.depth;
+                coll = pr.collider ? 1 : 0;
+            }
+        }
+        printf("[groundhold] t=%.3f ship=\"%s\" active=%d for=%.2f s depth=%.1f m"
+               " col=%d coll=%d -- descent capped while the column has no collider yet\n",
+               t, v->displayName().c_str(), held ? 1 : 0,
+               v->ground_hold_s, v->ground_hold_dip, col, coll);
+        fflush(stdout);
+        v->ground_hold_dip = 0.0;
+        v->ground_hold_now = false;
+        if(!held) { v->ground_hold_s = 0.0; }    // the closing row prints exactly once
+    }
+}
+
 static void reportMissingGround(Game &g, double t) {
     for(Vehicle *v : g.vehicles) {
         if(v->onRails || v->m_parent == nullptr) { continue; }
@@ -782,6 +813,7 @@ void tick(Game &g) {
                        the frame's clock would print four identical rows a millisecond
                        apart, which is the one thing the flag exists to separate. */
                     s->applyGroundForces(h, g.args.ground_log ? tSub : -1.0);
+                    if(!g.args.no_ground_hold) { s->holdPendingGround(h); }
                     // Buoyancy + water drag; a no-op off a Mesh-mode sea.
                     s->applyWaterForces(h, g.args.water_log);
                     /* #675: last, so it reads the three forces THIS substep handed the
@@ -808,6 +840,7 @@ void tick(Game &g) {
             // #1559 too: an excursion lasts seconds, so the substep rate buys nothing
             // here and costs a frame conversion per hull per substep (docs/terrain.md).
             reportMissingGround(g, g.time);
+            reportGroundHold(g, g.time);
 
             } // end physics-warp branch (g.time_accel < kRailsWarp)
 

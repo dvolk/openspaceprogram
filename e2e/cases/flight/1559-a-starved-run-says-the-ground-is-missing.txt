@@ -23,8 +23,11 @@
 NAME starved-run-says-the-ground-is-missing
 CLAIM A hull falling through a terrain patch whose collider never arrived says so.
 KIND invariant
+# Since #1682 a hull in exactly this state is HELD on the authored surface, which would
+# leave the tripwire nothing to report -- so the witness dials the clamp off. The held case
+# is pinned by its own bed, flight/1682-a.
 ARGS --time-accel 1 --timeout 34 --sim-steps 2040 --hold-jobs 0,30000
-ARGS --startship crashy,res/ships/racer.json,Kerbin,flying-cruise,alt=5200,pitch=-85,speed=260
+ARGS --no-ground-hold --startship crashy,res/ships/racer.json,Kerbin,flying-cruise,alt=5200,pitch=-85,speed=260
 EXPECT [ground] t=24.167 ship="crashy" active=1
 CHECK re.search(r"\[ground\][^\n]*depth=(\d+)", out)
 CHECK 10 <= int(re.search(r"\[ground\][^\n]*depth=(\d+)", out).group(1)) <= 40

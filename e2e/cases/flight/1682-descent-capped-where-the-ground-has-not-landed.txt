@@ -1,0 +1,28 @@
+# A DIVE INTO A COLUMN THAT NEVER BUILDS IS CAPPED, NOT PLUNGED (#1682).
+# Manufactured starvation: --hold-jobs 0,30000 defers every build job, so the column under a
+# diving hull never reaches collider_depth and nothing in the collision world can stop it.
+# Uncapped it falls to the sea shell a kilometre below the mountain it was aimed at
+# (flight/1559-a keeps that witness, with the cap dialed off). Capped, the same dive prints
+# 440 [groundhold] rows, stays held for 7.3 s of sim, and never splashes.
+# WHY A CAP AND NOT A FLOOR: the authored field is not a trustworthy surface. At a pad cut
+# into a mountain the field sits 5.8 m ABOVE the deck the hull is really standing on
+# (measured), so a law that puts a hull ON the field moves parked craft -- the first version
+# of this law reddened 13 beds in a full battery that way -- parked decks, graded pads, four
+# ladder hangs -- and had to be reverted to something that only ever takes energy out.
+# MUTATION, measured on this tree: add --no-ground-hold to these ARGS and the old numbers
+# return -- 0 holds, 1 splash, and the tripwire row at depth 10.
+# BLIND: the cap bounds the fall, it does not replace the missing ground -- the #1559
+# tripwire still fires at depth 10, so a red [ground] row is expected here, not a bug;
+# depth= mixes the hull's descent with the field gradient along its path (max step 0.2 m
+# per row at this sample rate), so it is not a speedometer; the fixture's Earth is a Flat
+# sea, so nothing here caps a hull over the water the game ships (#1682's datum half).
+NAME descent-capped-where-the-ground-has-not-landed
+CLAIM A hull diving into a terrain column that never builds is rate-limited instead of plunging to the sea shell.
+KIND invariant
+ARGS --time-accel 1 --timeout 34 --sim-steps 2040 --hold-jobs 0,30000 --startship crashy,res/ships/racer.json,Kerbin,flying-cruise,alt=5200,pitch=-85,speed=260
+EXPECT Building ship 'racer' (4 parts)
+CHECK len(groundhold) > 100
+CHECK max(g["for"] for g in groundhold) > 3.0
+CHECK max(g["depth"] for g in groundhold) < 14.0
+CHECK len(re.findall(r"\[flash\][^\n]*kind=splash", out)) == 0
+LIMIT 90

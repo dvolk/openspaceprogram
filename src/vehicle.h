@@ -633,6 +633,12 @@ public:
     /* Which TerrainBody attach already had this hull's column drilled for
        collision (#1570). -1 = none; out of band clears it so a descent can seed. */
     int ground_seed_attach = -1;
+    /* #1682's hold, per tick: seconds this hull has stood on the AUTHORED surface because
+       its column has no collider yet, and the deepest its belly went under that surface
+       while held. [groundhold] prints both; no rows = never held. */
+    double ground_hold_s = 0.0;
+    double ground_hold_dip = 0.0;
+    bool ground_hold_now = false;
     /* Initialised, not just declared: game.cpp and save.cpp set
        onRails + railFrozen without goOnRails(), so the rail pose can be
        unwritten -- leaveRails() would then place the hull at garbage. */
@@ -1888,6 +1894,11 @@ public:
        and velocity the aero does. `logAt` >= 0 prints one --ground-log row per
        contact, stamped with the substep's sim time (#1260); pass -1 for quiet. */
     void applyGroundForces(double h, double logAt);
+
+    /* #1682: stand a hull on the AUTHORED surface while its terrain column has no collider
+       yet -- colliders exist only at collider_depth -- which is how a gearless hull walked
+       through a mountain. Gear has its own analytic floor (src/wheel.h, #1535). */
+    void holdPendingGround(double h);
 
     /* The contact find both ground loops share: ray from `from` along `down`
        to `reach`, analytic terrain fall-through outside a building bubble,

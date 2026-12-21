@@ -5847,6 +5847,62 @@ double Vehicle::analyticGroundDist(const glm::dvec3 &from) {
             + terrainMargin());
 }
 
+/* #1682: while a hull's terrain column has no collider yet, nothing in the collision world
+   can stop it, so its descent is capped at kHoldSpeed -- slow enough that #1570's drill
+   (2 levels/substep under a hull) lands before a hole opens. */
+static const double kHoldSpeed = 2.0;
+
+void Vehicle::holdPendingGround(double h) {
+    if(onRails || m_parent == nullptr || hull == nullptr) { return; }
+    if(frame->building != nullptr) { return; }   // a bubble pose is local, not radial (#850)
+    /* A suit has its own, structure-aware support law (#1688's sitError): a kerbal hanging
+       on a ladder or standing on graded padding must not be yanked onto the field here. */
+    if(isEva()) { return; }
+    /* A hull with gear out already stands on the analytic field through the strut law; a
+       second support at a different height would only make it ring. Stowed or gearless is
+       the case with NOTHING under it, and that is the one that dips (#1682). */
+    if(!gearStowed && !(gearParts.empty() && legParts.empty())) { return; }
+    TerrainBody *b = m_parent;
+    glm::dvec3 posRot, velRot;
+    comStateIn(b->rot_frame, posRot, velRot);
+    const double r = glm::length(posRot);
+    if(r < 1.0 || r >= b->seaLevelRadius() + b->reliefBound()) { return; }
+    const glm::dvec3 u = glm::normalize(posRot);
+    const double surf = (double)b->GetTerrainHeight(glm::vec3(u));
+    /* #1559's exemption, same reason: over a Flat sea the authored relief is clamped up to
+       a datum the water never puts a hull on, so clamping to it parks craft in the sky. */
+    if(b->surface.has_sea && b->surface.ocean_mode == OceanMode::Flat
+       && surf <= b->seaLevelRadius()) { return; }
+    const glm::dvec3 upOwn = b->rot_frame->GetOrientRelTo(frame) * u;
+    /* Heading INTO the ground, not merely near it. In the first substeps of every scenario
+       the tree is bare (measured: col=3-5) and a parked hull reads "nothing under me" by
+       1.4-3.1 m, which teleported it off its own pad. */
+    const double inward = -glm::dot(GetVelocity(hull), upOwn);
+    if(inward <= kHoldSpeed) { return; }   // not falling, or falling slower than the drill
+    const double low = hullExtentAlong(hull, -upOwn);
+    /* Support is the HIGHER of the authored field and whatever the collision world has
+       under the belly -- a deck, a pad, another hull -- like #1688's rule for a suit. A
+       ray, not contact: a spawn frame has no manifolds, a pad grading has no Body. */
+    if(b->columnUnder(u).collider) { return; }  // Bullet holds it; this law is spent
+    const glm::dvec3 belly = get_center_of_mass() - upOwn * low;
+    double supportR = surf;
+    glm::dvec3 hit, hn;
+    if(groundRay(belly + upOwn * 0.05, belly - upOwn * 1.0, hit, hn, hull)) {
+        const double hitR = r - glm::dot(belly - hit, upOwn);
+        if(hitR > supportR) { supportR = hitR; }
+    }
+    if(r - low >= supportR) { return; }      // the belly is clear of the support
+    /* Slow it down; do NOT park or place it -- at a pad cut into a mountain the field
+       sits 5.8 m above the deck the hull is really on (measured). A cap only takes
+       energy out, so the drill catching up is what stands the hull on something real. */
+    ground_hold_now = true;
+    ground_hold_s += h;
+    const double dip = supportR + low - r;
+    if(dip > ground_hold_dip) { ground_hold_dip = dip; }
+    const glm::dvec3 vel = GetVelocity(hull);
+    SetVelocity(hull, vel + upOwn * (inward - kHoldSpeed));
+}
+
 /* The multiplier one hull's whole strut group needs to stand at the designed ride
    (#1215, src/wheel.h::sizingFactor -- why the GROUP and not each strut is argued
    there). Weight is point-mass gravity at the hull COM as applyGravity computes it;

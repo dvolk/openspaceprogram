@@ -8,11 +8,11 @@ world (`e2e/fixtures/world`), uniformly (#1542); content correctness is
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 654 |
+| `invariant` | a behaviour or a player route the game must keep | 655 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 92 |
 | `harness` | CLI/test-engine plumbing, not game spec | 27 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **777** |
+| | **total** | **778** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -38,7 +38,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1380-a-stacking-two-shipped-hulls-diverges-at-level-flight.txt` | #1380 | --aero-sweep over res/ships/two_hulls.json -- liftbody_4m with liftbody_2m below it, 196 kg -- bills the hull-lift kernel's shape (no force to arithmetic dust at alpha 0, all of its slope there), a near-antisymmetric 2 kN m form-drag couple at +-30 deg, and a static margin of -0.183 m at level flight, which is the fix criterion and reads RED until the geometry changes. |
 | `flight/1496-a-banked-deck-edge-is-a-ramp-not-a-kerb.txt` | #1535 | Dead bed (#1535): from the #1533 tenth-along spawn the deck edge is a 1.6 m kerb, so this red witnesses the near-end bank, not the mid-deck ramp #1496 graded. |
 
-## flight (316)
+## flight (317)
 
 | case | kind | pins |
 |---|---|---|
@@ -358,6 +358,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1666-c-the-lost-row-books-the-speed-the-sea-killed-the-hull-at.txt` | invariant | A hull the sea destroys closes its flight with one [lost] row naming the vessel, the speed it died at and the crew that came home, and the crew-return line agrees with the row's own count. |
 | `flight/1666-d-each-part-clips-its-own-waterline.txt` | invariant | The per-part water rows show each part clipped where that part stands, and the hull row's displaced volume is exactly their sum. |
 | `flight/1666-e-a-hull-parked-on-the-sea-stays-put.txt` | invariant | A hull settled on a rotating body's sea holds its latitude: buoyancy opposes effective gravity, so no tangential component is left to slide it toward the equator. |
+| `flight/1682-descent-capped-where-the-ground-has-not-landed.txt` | invariant | A hull diving into a terrain column that never builds is rate-limited instead of plunging to the sea shell. |
 
 ## crew (44)
 
@@ -406,7 +407,7 @@ witness that stopped witnessing asserts nothing.
 | `crew/1162-c-rails-warp-refused-while-a-suit-hangs.txt` | invariant | Asking for rails warp while a kerbal hangs on a ladder is refused, and the refusal says "on a ladder" (#1162). |
 | `crew/1162-d-remove-a-hull-a-suit-hangs-on-refused.txt` | invariant | Clicking remove on a hull that a kerbal is hanging on is refused and the kerbal keeps hanging (#1162). |
 | `crew/1162-e-load-a-save-that-parked-the-hull-under-a-hanging-suit.txt` | invariant | Loading a save that parks a hull its kerbal is gripping keeps that hull in the world and the grip alive (#1162). |
-| `crew/1688-a-the-suit-stands-on-the-ground-it-sees.txt` | invariant | A kerbal that walks off a graded pad onto bare ice stands within 6 cm of the surface drawn under it. |
+| `crew/1688-a-the-suit-stands-on-the-ground-it-sees.txt` | invariant | A kerbal that walks off a graded pad onto bare ice and stops stands within 5 cm of the surface drawn under it. |
 
 ## science (32)
 

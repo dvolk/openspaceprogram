@@ -1019,6 +1019,13 @@ GROUND_RE = rowRE(
     r"col=(-?\d+)\s+coll=([01])\s+"
     r"-- the authored surface is here and Bullet found nothing"
 )
+# #1682: the same hull, but CAPPED while its column builds -- it may still sink, only not
+# at falling speed. depth= is how far the belly got under, for= how long the cap has held.
+GROUNDHOLD_RE = rowRE(
+    r"\[groundhold\]\s+t=([\d.]+)\s+ship=\"([^\"]*)\"\s+active=([01])\s+"
+    r"for=([\d.]+)\s+s\s+depth=([-\d.]+)\s+m\s+col=(-?\d+)\s+coll=([01])\s+"
+    r"-- descent capped while the column has no collider yet"
+)
 # --terrain-mesh (src/terrainaudit.cpp): one pose header plus one row per patch depth. Two
 # parsers, one tag, so neither's rows count as unread for the other (tag_sibling_patterns).
 TMESHPOSE_RE = rowRE(
@@ -1256,6 +1263,7 @@ ROW_PARSERS = [
     ("cam", CAM_RE, "world"), ("terrain", TERRAIN_RE, "world"),
     ("terrainauth", TERRAINAUTH_RE, "out"),
     ("groundseed", GROUNDSEED_RE, "world"), ("ground", GROUND_RE, "world"),
+    ("groundhold", GROUNDHOLD_RE, "world"),
     ("surf", SURF_RE, "world"),
     ("tmesh", TMESH_RE, "world"), ("tmeshpose", TMESHPOSE_RE, "world"),
     ("orbinfo", ORBINFO_RE, "world"), ("dockwin", DOCKWIN_RE, "world"),
@@ -2857,6 +2865,20 @@ def parse_ground(out):
     return rows
 
 
+def parse_groundhold(out):
+    rows = []
+    for m in GROUNDHOLD_RE.finditer(out):
+        (t, ship, active, for_s, depth, col, coll) = m.groups()
+        rows.append({
+            "t": float(t), "ship": ship, "active": int(active),
+            # Seconds capped so far, and how far below the authored surface the hull
+            # got this tick -- what the cap is keeping down (#1682).
+            "for": float(for_s), "depth": float(depth),
+            "col": int(col), "coll": int(coll),
+        })
+    return rows
+
+
 def parse_tmeshpose(out):
     rows = []
     for m in TMESHPOSE_RE.finditer(out):
@@ -4345,6 +4367,7 @@ def run_case(case):
     terrainauth = parse_scoped(out, parse_terrainauth)
     groundseed = parse_scoped(world, parse_groundseed)
     ground = parse_scoped(world, parse_ground)
+    groundhold = parse_scoped(world, parse_groundhold)
     tmesh = parse_scoped(world, parse_tmesh)
     tmeshpose = parse_scoped(world, parse_tmeshpose)
     surf = parse_scoped(world, parse_surf)
@@ -4407,6 +4430,7 @@ def run_case(case):
         "cam": cam,
         "terrain": terrain, "terrainauth": terrainauth,
         "groundseed": groundseed, "ground": ground,
+        "groundhold": groundhold,
         "tmesh": tmesh, "tmeshpose": tmeshpose,
         "surf": surf, "orbinfo": orbinfo, "dockwin": dockwin, "hsi": hsi,
         "gatehud": gatehud,
@@ -5945,6 +5969,11 @@ def self_test():
          'Bullet found nothing',
          [("coll=0", "coll=x"), ("col=11 ", ""), ("depth=10 ", ""),
           ("Bullet found nothing", "found nothing at all")]),
+        ("GROUNDHOLD_RE", GROUNDHOLD_RE,
+         '[groundhold] t=24.117 ship="crashy" active=1 for=0.01 s depth=5.2 m col=9 '
+         'coll=0 -- descent capped while the column has no collider yet',
+         [(" depth=5.2 m", ""), ("for=0.01 s", "for=0.01"), ("coll=0 ", ""),
+          ("capped while the column has", "capped while a column has")]),
         ("GROUNDSEED_RE", GROUNDSEED_RE,
          '[groundseed] t=21.533s hull="racer" body="Earth" depth=12 levels=2 reached=0',
          [("reached=0", "reached=x"), ("levels=2 ", ""), (" depth=12", "")]),
@@ -6528,11 +6557,11 @@ def self_test():
           "refused whole rather than parsed with a hole where that column and everything "
           "after it used to be, that refusal is named to the case rather than left as a "
           "shorter row list, and the row's own dash columns still parse -- before and "
-          "after a column is appended after them; the same refusal on the fifteen row "
+          "after a column is appended after them; the same refusal on the sixteen row "
           "shapes that now read whole or not at all (#1390's eight plus [porkchop] and "
           "[surfmap], whose unread perf column #1448 closed, plus [drainlog] and [fuel], "
           "whose catch-all tails #1459 spelled out, plus the #1682 terrain cluster's "
-          "[terrain], [ground] and [groundseed]), each with one real row "
+          "[terrain], [ground], [groundseed] and [groundhold]), each with one real row "
           "that has to keep parsing; "
           "a stale e2e/INDEX.md named by the runner that walked "
           "the cases -- case added, case gone, claim moved, totals-only, and the kind "
