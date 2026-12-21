@@ -385,7 +385,8 @@ from a body-fixed orthographic light camera centred under the viewer, half-exten
 `clamp(alt*3 + 15 km, 15 km, 0.8 R)` with reverse-Z (`orthoRH_ZO` with swapped
 near/far to match the scene's zero-to-one clip control and `GL_GEQUAL`). The
 fragment projects `bodyPos0` through the same body-frame `shadowVP` and compares
-`z + bias` against a 4-tap manual PCF lookup on the GL_NEAREST depth texture;
+`z + bias` against a 4-tap manual PCF lookup on the GL_LINEAR depth texture
+(no compare mode; sampling a compare-mode texture via sampler2D is undefined);
 lookups outside `[0, 1]` in x, y or z return lit, since past the far plane
 `z + bias` goes negative and the cleared 0 cells would read as casters (a
 camera-following shadow wedge across the far ocean on Earth);

@@ -416,7 +416,7 @@ void GeoPatch::Draw(const Camera* camera, bool skirt_pass) {
 }
 
 
-/* ---- Sun shadow map (terrain cast shadows; docs/terrain.md section 7) ---- */
+/* ---- Sun shadow map (terrain cast shadows; docs/terrain.md Ground lighting) ---- */
 static constexpr int kTerrainShadowSize = 2048;
 static GLuint s_shadow_fbo = 0;
 static GLuint s_shadow_tex = 0;
@@ -440,9 +440,6 @@ static bool terrain_shadow_target() {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE,
-                    GL_COMPARE_REF_TO_TEXTURE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_FUNC, GL_GEQUAL);
     glBindTexture(GL_TEXTURE_2D, 0);
     glGenFramebuffers(1, &s_shadow_fbo);
     glBindFramebuffer(GL_FRAMEBUFFER, s_shadow_fbo);
