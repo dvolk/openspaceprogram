@@ -863,6 +863,7 @@ struct TerrainBody {
                                 surface.sea_shelf_depth);
         shader->setUniform_vec1(TerrainU::TerraceStep,
                                 surface.terrace_step);
+        shader->setUniform_vec1(TerrainU::PlanetRadius, (float)radius);
 
         static Texture *detail_tex = get_texture("res/textures/terrain_detail.png");
         glActiveTexture(GL_TEXTURE0);

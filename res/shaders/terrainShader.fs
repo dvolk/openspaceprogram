@@ -44,6 +44,7 @@ uniform vec4 colourParams3;  // band_count, bands, flat_sea, has_sea
 uniform vec3 seaColour;
 uniform float seaShelfDepth; // [m] Flat-sea bathymetry fade; 0 = no shelf tint
 uniform float terraceStep;   // [m] authored terrace step; 0 = strata from max_height
+uniform float planetRadius;  // [m] base solid-body radius
 
 #include "common/daylight.glsl"
 #include "common/haze.glsl"
@@ -385,11 +386,13 @@ void main()
     float NdotL = dot(sunDir, Nd);
     float sunAlt = dot(up, sunDir);
     // Planet blocks the sun below the local horizon (shadow map is local only);
-    // altitude lowers it to -dip so peaks still catch a low sun.
-    float dip = acos(clamp(colourParams.y
-                           / (colourParams.y + max(alt, 0.0)), 0.0, 1.0));
-    float horizonVis = smoothstep(-sin(dip) - 0.005, -sin(dip) + 0.005,
-                                  sunAlt);
+    // altitude lowers it to -sinDip so peaks still catch a low sun. Occluder is
+    // the solid body, or the sea sphere when a sea covers the limb.
+    float occluder = colourParams3.w > 0.5
+                   ? max(planetRadius, colourParams.y) : planetRadius;
+    float obsH = max(length(bodyPos0) - occluder, 0.0);
+    float sinDip = sqrt(obsH * (2.0 * occluder + obsH)) / (occluder + obsH);
+    float horizonVis = smoothstep(-sinDip - 0.005, -sinDip + 0.005, sunAlt);
     float directVis = sunVis * cloudVis * horizonVis;
     float diffuse = max(NdotL, 0.0) * directVis;
 
