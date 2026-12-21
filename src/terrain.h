@@ -53,6 +53,11 @@ struct Body;
 class StaticBuilding;
 struct Part;
 
+/* patchCulled's sphere sits on the patch's MEAN radius with r = 2 x width, so a drop
+   is provable only while the patch's own height span stays under this fraction of its
+   width -- the bound #120's comment calls UNPROVEN. --terrain-log measures it (#1687). */
+static constexpr double kCullReliefWidth = 0.65;
+
 // Patch-tree snapshot (--terrain-log). Read deep_off only when deepest > 0.
 struct TerrainLodStats {
     int patches = 0;        // alive patches, every level
@@ -64,6 +69,8 @@ struct TerrainLodStats {
     int inflight = 0;       // patches whose subdivision job has not landed yet
     int camcol = -1;        // depth of the leaf UNDER cam_bf; below collider_depth
                             // means that point has no Bullet hull yet (#1682)
+    int relief_over = 0;    // live patches spanning more than kCullReliefWidth x width
+    double relief_ratio = 0;// worst such span/width over live patches (#1687)
 };
 
 struct GeoPatch {
@@ -86,6 +93,7 @@ struct GeoPatch {
     // Per-patch constants, cached in the ctor and read every frame.
     double centroid_height;   // [m] terrain radius at centroid
     double width_m;           // [m] mean edge chord
+    double relief_m;          // [m] height span of this patch's own grid (#1687)
 
     /* What this patch painted, as a mean vertex rgb (#1638). The colours live on the
        GPU after the upload, so this 12-byte digest is the CPU-side witness that a bake
@@ -954,6 +962,11 @@ struct TerrainBody {
             // collider on a patch that HAS kids, and skipping it reports a hull
             // standing on nothing (#1576).
             if(p->collision != NULL) { s.collision++; }
+            if(p->width_m > 1.0) {
+                const double ratio = p->relief_m / p->width_m;
+                if(ratio > kCullReliefWidth) { s.relief_over++; }
+                if(ratio > s.relief_ratio) { s.relief_ratio = ratio; }
+            }
             if(p->kids[0] != NULL) { continue; }   // leaves carry the detail
             const double off = glm::length(
                 cam_bf - p->centroid_height * (glm::dvec3)p->centroid);

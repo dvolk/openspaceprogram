@@ -9,34 +9,34 @@ static bool g_gl_error_checks = false;
 void set_gl_error_checks(bool on) { g_gl_error_checks = on; }
 bool gl_error_checks_on() { return g_gl_error_checks; }
 
+static const char *glErrorName(GLenum err) {
+    switch(err) {
+    case GL_INVALID_OPERATION:              return "INVALID_OPERATION";
+    case GL_INVALID_ENUM:                   return "INVALID_ENUM";
+    case GL_INVALID_VALUE:                  return "INVALID_VALUE";
+    case GL_OUT_OF_MEMORY:                  return "OUT_OF_MEMORY";
+    case GL_INVALID_FRAMEBUFFER_OPERATION:  return "INVALID_FRAMEBUFFER_OPERATION";
+    default:                                return "UNKNOWN_ERROR";
+    }
+}
+
 void _check_gl_error(const char *file, int line) {
+    _check_gl_error_ctx(file, line, NULL, 0);
+}
+
+void _check_gl_error_ctx(const char *file, int line, const char *ctx, size_t bytes) {
     GLenum err;
     int drained = 0;
 
     // Bounded drain: some stacks return the same error from EVERY glGetError
     // call with no usable context; unbounded would spin at 100% CPU.
     while((err = glGetError()) != GL_NO_ERROR) {
-        const char *error = "UNKNOWN_ERROR";
-
-        switch(err) {
-        case GL_INVALID_OPERATION:
-            error = "INVALID_OPERATION";
-            break;
-        case GL_INVALID_ENUM:
-            error = "INVALID_ENUM";
-            break;
-        case GL_INVALID_VALUE:
-            error = "INVALID_VALUE";
-            break;
-        case GL_OUT_OF_MEMORY:
-            error = "OUT_OF_MEMORY";
-            break;
-        case GL_INVALID_FRAMEBUFFER_OPERATION:
-            error = "INVALID_FRAMEBUFFER_OPERATION";
-            break;
+        if(ctx != NULL) {
+            fprintf(stdout, "GL_%s - %s:%d after %s %zu B\n",
+                    glErrorName(err), file, line, ctx, bytes);
+        } else {
+            fprintf(stdout, "GL_%s - %s:%d\n", glErrorName(err), file, line);
         }
-
-        fprintf(stdout, "GL_%s - %s:%d\n", error, file, line);
         fflush(stdout);
         if(++drained >= 16) {
             fprintf(stdout,

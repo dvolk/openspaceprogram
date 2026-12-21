@@ -319,6 +319,7 @@ GeoPatch::GeoPatch(TerrainBody *body, Shader *shader, int depth, glm::vec3 v0, g
     // Mean of the four edge chords, NOT one edge: midpoint subdivision leaves
     // siblings unequal-edged and a single edge biases the LOD threshold.
     width_m = (double)body->radius * patchWidthUnit(v0, v1, v2, v3);
+    relief_m = geom.relief_m;
     baked_mean = gridColourMean(geom);   // what a probe re-bakes against (#1638)
     // Exactly one depth carries the collision mesh, so parent and child never
     // both hold a hull. The level is the body's law depth capped by the visual
@@ -367,18 +368,16 @@ GeoPatch *GeoPatch::childHolding(const glm::dvec3 &u) const {
     return near;
 }
 
-/* Conservative bounding-sphere frustum test (#120): sphere at the centroid,
-   radius 2x the mean edge chord, side + near planes only (reverse-Z infinite
-   far). True = provably no pixel. UNPROVEN: dropping a whole subtree needs
-   relief <= ~0.65w, which grid band-limiting (terragen.h) supplies. */
+/* Conservative bounding-sphere frustum test (#120): sphere at the centroid, radius `rad`
+   from the caller (2x mean edge chord), side + near planes only (reverse-Z infinite far).
+   True = provably no pixel. Its premise (span <= 0.65w) is measured by [terrain] (#1687). */
 static bool patchCulled(const GeoPatch *p, const TerrainBody *body,
-                        const Camera *camera) {
+                        const Camera *camera, double rad) {
     const glm::dvec3 wc = body->transform
         * glm::dvec4(p->centroid_height * (glm::dvec3)p->centroid, 1.0);
     const glm::dvec4 vs = camera->GetView()
                         * glm::dvec4(wc - camera->GetRenderOrigin(), 1.0);
     const double zv = -vs.z;                       // depth in front of camera
-    const double rad = p->width_m * 2.0;
     const double mNear = zv - (double)camera->zNear + rad;
     const double mX = zv * camera->frustumSinX - std::fabs(vs.x) * camera->frustumCosX + rad;
     const double mY = zv * camera->frustumSinY - std::fabs(vs.y) * camera->frustumCosY + rad;
@@ -389,7 +388,7 @@ static bool patchCulled(const GeoPatch *p, const TerrainBody *body,
 }
 
 void GeoPatch::Draw(const Camera* camera, bool skirt_pass) {
-    if(patchCulled(this, body, camera)) {
+    if(patchCulled(this, body, camera, width_m * 2.0)) {
         return;   // the whole subtree is off-frustum
     }
     if(kids[0] == NULL) {

@@ -1,0 +1,31 @@
+# THE CULL SPHERE ONLY HIDES GROUND THAT BARELY MOVES (#1687).
+# patchCulled (#120) bills a patch as provably off-frustum from a sphere sitting on the
+# patch's MEAN radius with r = 2 x its width. That proves nothing about a patch whose own
+# grid rises and falls by a large share of that width, so the drop is sound only while
+# span <= ~0.65 x width -- the bound the code itself labels UNPROVEN. [terrain]
+# relief_over=/relief_ratio= measure it across live patches instead of trusting it.
+# MUTATION, measured on this binary: the same ARGS plus --terrain-micro 1500 (a mapped
+# body's near-field relief; 400 m as shipped) read relief_over=1 relief_ratio=0.67 at
+# t=6.6 -- the first authored short-wavelength relief that makes a drop unprovable.
+# As shipped the worst live patch spans 0.31 x its width, over the Himalayas from 1.5 km
+# AGL with the tree at depth 13; the geometry only needs span <= 1.87w to cover a patch's
+# verts (half-diagonal 0.71w), so 0.65 is the tighter of the two bounds.
+# Blind spots: relief_over > 0 is a failed premise, not an observed hole -- no hole has
+# ever shown on these poses. It says nothing about what the frustum test decides, and
+# --terrain-sync pins which patches exist when the sample is taken, so the async case
+# (patches mid-hand-back) is not what this walk sees.
+NAME the-cull-sphere-only-hides-ground-that-barely-moves
+CLAIM No live patch spans enough of its own width to make the cull sphere's drop unprovable.
+KIND invariant
+ARGS --system res/systems/solar_system.json
+ARGS --startship probe,res/ships/racer.json,Earth,flying-cruise,lat=28,lon=85,alt=6500
+ARGS --terrain-sync --terrain-log --orbit-interval 0.2 --time-accel 1 --sim-steps 400
+EXPECT [terrain]
+CHECK len(terrain) > 20
+# The pose really is relief: a vacuous 0 would satisfy the bound by not looking at ground.
+CHECK max(r["relief_ratio"] for r in terrain) > 0.05
+CHECK max(r["relief_over"] for r in terrain) == 0
+CHECK max(r["relief_ratio"] for r in terrain) < 0.65
+# Deep enough that collider-level patches are among those measured.
+CHECK last(terrain)["deepest"] >= 12
+LIMIT 90

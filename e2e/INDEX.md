@@ -8,11 +8,11 @@ world (`e2e/fixtures/world`), uniformly (#1542); content correctness is
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 652 |
+| `invariant` | a behaviour or a player route the game must keep | 653 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 92 |
 | `harness` | CLI/test-engine plumbing, not game spec | 27 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **775** |
+| | **total** | **776** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -681,7 +681,7 @@ witness that stopped witnessing asserts nothing.
 | `ui/1510-hub-surface-cam-steerable.txt` | invariant | The surface-mode hub accepts an RMB drag and keeps the dragged angle. |
 | `ui/1554-a-engine-switch-in-the-part-window.txt` | invariant | Clicking Thrust in an engine's part window arms and disarms that engine: throttle on a switched-off engine drains nothing and pushes nothing, and clicking it again lights the burn. |
 
-## render (138)
+## render (139)
 
 | case | kind | pins |
 |---|---|---|
@@ -823,6 +823,7 @@ witness that stopped witnessing asserts nothing.
 | `render/1641-a-the-colour-sheet-says-it-predates-the-terrain-measurements.txt` | invariant | A colour sheet baked before a world is measured labels itself, and the label clears when the measurements land. |
 | `render/1641-b-a-ramp-field-sheet-does-not-re-take-when-the-terrain-lands.txt` | invariant | A temperature sheet is baked once and left alone, even when that world's terrain lands later. |
 | `render/1641-c-a-banded-world-s-sheet-does-not-wait-for-its-terrain.txt` | invariant | A gas giant's colour sheet is not re-taken when its terrain lands, and is never called a guess. |
+| `render/1687-a-the-cull-sphere-only-hides-ground-that-barely-moves.txt` | invariant | No live patch spans enough of its own width to make the cull sphere's drop unprovable. |
 
 ## harness (24)
 

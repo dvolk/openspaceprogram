@@ -2142,6 +2142,9 @@ struct GridGeom {
     std::vector<unsigned int> indices;
     unsigned int num_inner = 0;
     glm::dvec3 anchor = glm::dvec3(0.0);   // body-frame [m]; verts are relative
+    /* [m] max-min band-limited height across the INNER grid. A cull sphere centred on the
+       patch's mean radius has to carry this or relief pokes out of it (#1687). */
+    double relief_m = 0.0;
 };
 
 // The colour digest #1638 pairs: a patch stores this as it bakes and a probe
@@ -2214,6 +2217,7 @@ inline GridGeom buildGridGeom(const TerrainParams& t, bool has_skirt,
        slope and concavity come from these cells, so same-depth neighbours agree. */
     std::vector<glm::vec3> dirs((size_t)size * size);
     std::vector<double> cell_h((size_t)size * size);
+    double h_lo = 0.0, h_hi = 0.0;
     for (int i = 0; i < size; i++) {
         for (int j = 0; j < size; j++) {
             const glm::dvec3 dd = terrainSpherePointD(p1, p2, p3, p4,
@@ -2223,10 +2227,16 @@ inline GridGeom buildGridGeom(const TerrainParams& t, bool has_skirt,
             const double height = height_at(d);
             dirs[(size_t)i * size + j] = d;
             cell_h[(size_t)i * size + j] = height;
+            if(i == 0 && j == 0) { h_lo = height; h_hi = height; }
+            else {
+                h_lo = std::min(h_lo, height);
+                h_hi = std::max(h_hi, height);
+            }
             geom.verts[(size_t)(j + off) + (size_t)edge * (i + off)] =
                 TerrVert(anchored(dd, lifted(height)), d, glm::vec3(0.0f));
         }
     }
+    geom.relief_m = h_hi - h_lo;
 
     /* Normals + material: central differences. Stencils past the patch sample the
        band-limited heightfield one cell outside -- same-depth neighbours use the

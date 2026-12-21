@@ -993,7 +993,8 @@ CAM_RE = rowRE(
 TERRAIN_RE = rowRE(
     r"\[terrain\]\s+t=([\d.]+)s\s+body=\"([^\"]*)\"\s+patches=(\d+)\s+"
     r"deepest=(\d+)\s+max_depth=(\d+)\s+collider=(\d+)\s+collision=(\d+)\s+"
-    r"deep_off=([-\d.e+]+) m\s+cam_r=([-\d.e+]+) m\s+camcol=(-?\d+)\s+inflight=(\d+)"
+    r"deep_off=([-\d.e+]+) m\s+cam_r=([-\d.e+]+) m\s+camcol=(-?\d+)\s+inflight=(\d+)\s+"
+    r"relief_over=(\d+)\s+relief_ratio=([-\d.]+)"
 )
 # The same [terrain] tag also carries the boot's authored-relief bill from src/system.cpp
 # (craters, volcanoes, valleys, shelf, dunes, terraces, latitude ramps): no t=, prose tail.
@@ -2798,7 +2799,7 @@ def parse_terrain(out):
     rows = []
     for m in TERRAIN_RE.finditer(out):
         (t, body, patches, deepest, max_depth, collider, collision,
-         deep_off, cam_r, camcol, inflight) = m.groups()
+         deep_off, cam_r, camcol, inflight, relief_over, relief_ratio) = m.groups()
         rows.append({
             "t": float(t), "body": body, "patches": int(patches),
             "deepest": int(deepest), "max_depth": int(max_depth),
@@ -2811,6 +2812,9 @@ def parse_terrain(out):
             # patches still owe a hand-back. camcol < collider means that point has no
             # Bullet hull under it (#1682).
             "camcol": int(camcol), "inflight": int(inflight),
+            # The cull sphere's unproven premise, measured: how many live patches span
+            # more than 0.65x their own width, and the worst such span/width (#1687).
+            "relief_over": int(relief_over), "relief_ratio": float(relief_ratio),
         })
     return rows
 
@@ -5279,10 +5283,12 @@ def self_test():
     # deterministic rig -- and the world's rows must never be skipped.
     # Re-seeded from a 1570-a boot at #1682: the old pair predated deep_off=/cam_r=.
     real1 = ('[terrain] t=1.0s body="Kerbin" patches=30 deepest=4 max_depth=14 '
-             'collider=12 collision=0 deep_off=412 m cam_r=6.012e+06 m camcol=11 inflight=3\n'
+             'collider=12 collision=0 deep_off=412 m cam_r=6.012e+06 m camcol=11 inflight=3 '
+             'relief_over=0 relief_ratio=0.12\n'
              '[drag] t=1.0s |F|=130.70 N')
     real2 = ('[terrain] t=1.0s body="Kerbin" patches=34 deepest=4 max_depth=14 '
-             'collider=12 collision=0 deep_off=412 m cam_r=6.012e+06 m camcol=11 inflight=3\n'
+             'collider=12 collision=0 deep_off=412 m cam_r=6.012e+06 m camcol=11 inflight=3 '
+             'relief_over=0 relief_ratio=0.12\n'
              '[drag] t=1.0s |F|=130.73 N')
     timing = ("Clouds (Kerbin): 2048x1024 bake_ms=172.6\n"
               "Main loop starting: startup took 0.197 s\n"
@@ -5924,8 +5930,10 @@ def self_test():
         # column on the floor would otherwise hand a CHECK an empty list.
         ("TERRAIN_RE", TERRAIN_RE, '[terrain] t=1.0s body="Kerbin" patches=30 deepest=4 '
          'max_depth=14 collider=12 collision=0 deep_off=1234 m cam_r=6.371e+06 m '
-         'camcol=11 inflight=27',
-         [("inflight=27", "inflight=x"), (" camcol=11", ""), ("deep_off=1234 m ", "")]),
+         'camcol=11 inflight=27 relief_over=3 relief_ratio=1.20',
+         [("inflight=27", "inflight=x"), (" camcol=11", ""), ("deep_off=1234 m ", ""),
+          (" relief_over=3", ""), ("relief_ratio=1.20", "relief_ratio=x"),
+          ("relief_over=3 ", "")]),
         ("GROUND_RE", GROUND_RE, '[ground] t=62.433 ship="racer" active=1 r=6370990 '
          'surface=6371000 depth=10 col=11 coll=0 -- the authored surface is here and '
          'Bullet found nothing',

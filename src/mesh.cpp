@@ -231,6 +231,14 @@ void Mesh::InitMesh(const PosNorIndColInterface& model, bool copyData)
     glEnableVertexAttribArray(3);
     glVertexAttribPointer(3, 4, GL_FLOAT, GL_FALSE, 0, 0);
 
+    /* #1687: this overload is how terrain patches reach the GPU and it drained nothing, so a
+       failed upload left an empty VBO -- a hole you still collide with, printed by nobody. The
+       drain is shared: an older undrained error can also surface at this line, not just ours. */
+    check_gl_upload("posnorcol grid",
+                    (model.positions.size() + model.normals.size()) * sizeof(model.positions[0])
+                    + model.colors.size() * sizeof(model.colors[0])
+                    + model.auxs.size() * sizeof(model.auxs[0])
+                    + model.indices.size() * sizeof(model.indices[0]));
     glBindVertexArray(0);
 }
 
@@ -290,6 +298,11 @@ void Mesh::InitMesh(const PosTexNorIndColInterface& model, bool copyData)
     glEnableVertexAttribArray(3);
     glVertexAttribPointer(3, 3, GL_FLOAT, GL_FALSE, 0, 0);
 
+    check_gl_upload("postexnorcol grid",
+                    (model.positions.size() + model.normals.size()) * sizeof(model.positions[0])
+                    + model.texcoords.size() * sizeof(model.texcoords[0])
+                    + model.colors.size() * sizeof(model.colors[0])
+                    + model.indices.size() * sizeof(model.indices[0]));
     glBindVertexArray(0);
 }
 

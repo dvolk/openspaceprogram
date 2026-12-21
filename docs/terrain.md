@@ -464,19 +464,36 @@ and banded giants answer `None`. Classify only a `ready` body (#54).
 - **Culling** (#120): conservative bounding-sphere test (centroid + 2x mean edge
   chord, side/near planes only); "true" means provably no pixel. Dropping a
   whole subtree wants relief <= ~0.65*width — the band-limiting is meant to
-  supply that, but the code itself labels the argument UNPROVEN.
+  supply that, but the code itself labels the argument UNPROVEN. #1687 measured it
+  instead of trusting it (`[terrain] relief_over=/relief_ratio=`, worst span/width
+  over live patches, any body): **0.16 at a Kerbin pad where the tree is at
+  max_depth=14**, **0.31 over the Himalayas from 8 km (deepest=13)**, 0 patches over
+  the bound in every sampled frame of all three poses. Bounding a patch's own verts
+  (half-diagonal 0.71w) only needs span <= 1.87w, so the cull sphere has 2x+ headroom
+  and is not what makes holes.
+- **Upload** (mesh.cpp): a patch's grid reaches the GPU through
+  `Mesh::InitMesh(PosNorIndColInterface)` — which drained no GL error at all until #1687, while
+  its `PosInterface` sibling checks every call. A failed upload leaves an empty VBO: the patch
+  draws nothing, the game carries on, and the Bullet hull underneath still holds. It now drains
+  UNGATED (`check_gl_upload`, one `glGetError` per patch build, not per frame) and names the
+  size. Proven by poisoning one call: `GL_INVALID_ENUM - src/mesh.cpp:239 after posnorcol grid
+  195252 B` printed 94 times in a 6 s Kerbin-pad run and reddened every case
+  (`GL_` is in DEFAULT_FORBID). An ungated drain is shared, so an older undrained error can
+  surface on this line too — it names where the error was found, not what caused it.
 - **Draw** is two walks per body: terrain pass, then skirt pass (skirt
   depth-tests against terrain already written). `--no-skirt` prices the second.
 
 Telemetry: `--terrain-log` prints `[terrain] t=... body="..." patches= deepest=
-max_depth= collision= deep_off= cam_r= camcol= inflight=` for the local body; e2e reads
+max_depth= collider= collision= deep_off= cam_r= camcol= inflight= relief_over=
+relief_ratio=` for the local body; e2e reads
 these lines. `deepest=` only says the tree got deep *somewhere*; `camcol=` is the depth of
 the leaf the drill would follow for the CAMERA's own direction, so `camcol < collider=`
 means that point rides the analytic field with no Bullet hull under it. It is a render-side
 probe: what physics needs is the column under the hull, and `[ground] col=/coll=` answers
 that (#1682, docs/ground-contact.md finding 3.6). `inflight=` counts patches whose subdivision
-job has not landed; it climbs when the worker cannot keep up with a fast-forwarded run. Under
-`--sim-steps` the tree REQUESTS the same patches but hand-back timing is machine-dependent, so
+job has not landed; it climbs when the worker cannot keep up with a fast-forwarded run.
+`relief_over`/`relief_ratio` are the cull bullet's bound measured rather than assumed (#1687).
+Under `--sim-steps` the tree REQUESTS the same patches but hand-back timing is machine-dependent, so
 counts are only pinnable with `--terrain-sync`.
 
 ## 5 · Collision — and why ships fall through it
