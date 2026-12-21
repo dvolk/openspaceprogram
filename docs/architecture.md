@@ -17,9 +17,11 @@ goal an agent can verify.
 
 ---
 
-## 1 · What the code does today (measured 2026-12-20)
+## 1 · What the code does today (measured @ `97f36019`)
 
-~154 files in `src/`, ~83k lines, two regimes:
+Every figure here moves with the next commit, so it carries the commit it came from
+rather than a date. Re-derive before quoting (recipe in §6). 154 files in `src/`,
+83,567 lines, two regimes:
 
 **The good regime — pure laws.** `orbit.h`, `drag.h`, `atmo.h`, `water.h`,
 `groundtemp.h`, `equirect.h`, `rcs.h`, `calendar.h`, `solar.h`, `insolation.h`,
@@ -32,14 +34,14 @@ The whole measurement is in `wc -l src/*` and `python3 utils/incgraph.py blast`:
 
 | File / symbol | Size | What's wrong with it |
 | --- | --- | --- |
-| `vehicle.cpp` / `vehicle.h` | 9,928 / 3,071 lines, 197 methods | Own header comment names three unrelated jobs: Vehicle methods + ship building + spawn beds. Spawn-bed math alone is ~1,000 lines of pure geometry (`vehicle.cpp` from line ~37). |
+| `vehicle.cpp` / `vehicle.h` | 9,933 / 3,081 lines | Own header comment names three unrelated jobs: Vehicle methods + ship building + spawn beds. The spawn half already has a boundary — `vehicle.cpp:257-1329`, with `spawn_vehicle` alone at 637-1329 (P4 cuts it). |
 | `gameui.cpp` / `drawUIReadouts` | 4,275 / 2,599 lines (`gameui.cpp:355-2953`) | One function, every HUD window. First 50 lines alias ~50 `Game` members just to keep names short. |
 | `main.cpp` / `main()` | 2,508 / 1,874 lines (`main.cpp:635-2508`) | Boot, CLI validation, fixture setup, loop, teardown. Sections already have banner comments; the seams are drawn, just not cut. |
 | `cli.cpp` / `parse_cli` | 2,456 / ~2,400 lines (`cli.cpp:46`) | One function, every flag. |
 | `game.h` / `struct Game` | 1,392 / 779-line struct | ~dozens of members plus nested structs: sim state, GL handles, UI drafts, input gesture state, recorder, clock hacks for scripted runs. 37 includes. `game.h` is included by 18 `.cpp`. |
 | `vehicle.h`/`vehicle.cpp` coupling | 199 `Game &` parameters across `src/*.cpp` | Free functions reach into the whole aggregate. Blast radius of a field is the program. |
 | `physics.cpp` | global `PhysicsEngine *physics` (line 22) | The engine is a class, but the process owns exactly one via free functions. |
-| `tick.cpp` | 1,976 lines, 129 `printf`/`fprintf` calls, `SDL_GetTicks` | Sim tick reads the wall clock and writes stdout mid-step; `Game` carries `sim_steps_left >= 0` branches (`schedClockMs`, `logClockMs`, `smoothingDt`) to make scripted runs reproducible. |
+| `tick.cpp` | 1,982 lines, 129 `printf`/`fprintf` calls, `SDL_GetTicks` | Sim tick reads the wall clock and writes stdout mid-step; `Game` carries `sim_steps_left >= 0` branches (`schedClockMs`, `logClockMs`, `smoothingDt`) to make scripted runs reproducible. |
 
 Other mass: `system.cpp` 3,274, `game.cpp` 2,999, `shipdef.cpp` 2,845,
 `terragen.h` 2,431, `save.cpp` 1,921, `render.cpp` 1,861, `staging.cpp` 1,710,
@@ -49,9 +51,9 @@ Other mass: `system.cpp` 3,274, `game.cpp` 2,999, `shipdef.cpp` 2,845,
 - `docs/include-budget.json` + `make incbudget` already ratchet header blast radius (#1467).
 - `docs/*.md` already carry design history and "the one spelling of X" laws
   (`dragAtm` #552, `formatAlphaDeg` #1058, `acosUnit` #622, `groundTemperature`).
-- Issue refs in code are abundant (669 distinct `#NNNN` in `src/`), so intent is findable.
+- Issue refs in code are abundant (670 distinct `#NNNN` in `src/`), so intent is findable.
 - `utils/ci_lint.py`, `utils/incgraph.py`, `utils/headercost.py`, 70 unit tests,
-  772 e2e cases: the beach has lifeguards.
+  775 e2e cases: the beach has lifeguards.
 
 ---
 
@@ -112,15 +114,37 @@ first concrete step and a "done when" that leaves evidence — point an agent at
 prize, not at "beautify".
 
 Suggested spine: **P1 + P2** unlock P3 and make P8 cheap; **P4** runs in parallel with
-its own staff; **P6/P7** are continuous and ride extract-on-touch; **P5** is content
+its own staff; **P6/P7/P9** are continuous and ride extract-on-touch; **P5** is content
 work with a clear boundary. Let's pick at most one or two "active" prizes at a time.
+
+### The shape behind five of this week's tickets
+
+Five tickets from the 2026-12-20 pass are one shape wearing five faces: **a value or a
+piece of state describes the world, and nothing records which world.** The consumer keeps
+the value; the world moves under it; the disagreement surfaces far from its cause.
+
+| ticket | what describes the world | how it drifts |
+| --- | --- | --- |
+| #1683 | a site's authored `lat_deg/lon_deg/height_m` | authored against one generator, flown on the next: `main_space_port`'s old row sits ~295 m below the datum, so the VAB pad was 287 m under the sea and the same 150 km ask silently billed 5.13 -> 6.21 km/s (#1681, two days to trace) |
+| #1658 | the e2e fixture's site table | nothing loads those 15 rows, so a pad there can be underwater indefinitely |
+| #1680 | the frozen fixture world | 64 paths (4 system files x 16) disagree with `res/`; 47 Earth beds fly an Earth the game no longer ships |
+| #1678 | a deferred body's surfmap | the re-take lands ~9.5 s after the terrain build posts, and the log cannot tell post-build from attach |
+| #1682 | the collider column under an arriving hull | `[groundseed]` takes over a built-enough column at t=21.6 s; 41 s later the hull is 10 m under the authored surface with no Bullet contact |
+
+Not five unrelated tickets: the fix is one class. Stamp
+world-derived values with the generation they came from (body seed/epoch + a `built`
+flag), assert the stamp on read inside the body that owns it, and print the pair
+(value, stamp) in the row that reports it, so a bed can assert the **stamps agree**
+instead of pinning a value that a generator change will move. P1 is what makes build
+order enforceable; the stamp makes the disagreement loud in the meantime, which is the
+part that would have turned #1681 from a two-day hunt into one line of the boot log.
 
 ### P1 · `step(World, Inputs, dt)` — a headless sim kernel
 - **What:** tick math runs over plain world state with no window, no imgui, no
   renderer, no global physics singleton; the main loop becomes an adapter that
   collects input, calls `step`, renders, drains output.
 - **Unlocks:** sim tests running thousands of ticks in milliseconds (instead of
-  772 e2e cases doing integration work); bots/AI iterations; replay/branching;
+  775 e2e cases doing integration work); bots/AI iterations; replay/branching;
   faster debugging ("print the state at tick 4213" without booting GL).
 - **First step (S):** make the physics world an owned object instead of
   `PhysicsEngine *physics` (`physics.cpp:22`) and have `tick()` stop calling
@@ -163,9 +187,13 @@ work with a clear boundary. Let's pick at most one or two "active" prizes at a t
 - **Unlocks:** new resources/systems (batteries, monoprop, heat, life support) without
   editing a 10k-line file; many-vessel simulation at scale; balance via data;
   headless simulation of fleets (performance is a stated project priority).
-- **First step (S/M):** lift spawn-bed math out of `vehicle.cpp` (~lines 37–1000 of
-  pure geometry) into `spawn_bed.h` + tests — the safest slice, and immediately
-  testable. Then move the fuel/solar/power fields behind one subsystem struct.
+- **First step (S/M):** lift the spawn half out of `vehicle.cpp:257-1329` (scenario
+  tables, named-point floors, deck placement, `spawn_vehicle` at 637-1329) into
+  `spawn_bed.h` + tests — pure motion, and immediately testable, because a spawn bed is
+  geometry over (site, ground sample, deck) and nothing else. Do **not** start at line 37:
+  `build_ship_structure`/`build_ship` (44-238) own the Bullet compound shape and are a
+  different slice with a different test. Then move the fuel/solar/power fields behind one
+  subsystem struct.
 - **Done when:** adding a new consumable (or changing a drain law) touches
   `res/data/` + one subsystem file + one test, not `vehicle.cpp`/`vehicle.h`.
 
@@ -208,12 +236,34 @@ work with a clear boundary. Let's pick at most one or two "active" prizes at a t
   each bed asserts its own delta/invariant/tolerance. Logic assertions migrate to
   fast unit tests once P1 makes that possible.
 - **Unlocks:** a deliberate terrain/law change reddens a bounded set of beds whose
-  failure names the invariant; less re-pin churn (recent history is dominated by
-  re-pins: 9 of the last 15 commits); faster review.
+  failure names the invariant; less re-pin churn. Measured, not vibes: one world change
+  cost a full day of bed repair — 641/770 green at the batch tip, 757/772 after the
+  pass (`reports/terrainfallout2026_12_20/`); faster review.
 - **First step (M):** classify a sample of recently re-pinned beds into "absolute
   fact" vs "behavior" and add a derivation hook (or survey fixture) for one site.
 - **Done when:** one deliberate constant change reddens only the beds that assert
   that invariant, and their messages say which.
+
+### P9 · A printed row is an API, and it needs a named reader
+- **What:** the tagged rows are this project's observability layer — `[ascent] [water]
+  [waterpart] [lost] [bedpad] [ground] [groundseed] [dockhud] [crew] [terrain]` … 125
+  distinct tags are printed from `src/`. 58 of them have a regex in `e2e/run.py`;
+  **67 have no reader at all.** A row without a parser is a number nobody can assert on,
+  and a row whose *meaning* is only in the C++ is a number people misread.
+- **Unlocks:** the failure mode we actually hit becomes a one-line read. #1681's
+  1.1 km/s swing took two days and a `--water-log` re-run to land on one site row:
+  `[bedpad]` prints `deck_m` but never `ground_asl`, so the pad's own ground height
+  appeared nowhere in any log. And `[mapfit]` — unparsed — printed `fit 600000` for two
+  days while I read it as a heightmap measure; it is `max(body radius, apoapsis_r)`
+  (`fitMapView()`), i.e. a spawn-altitude symptom. Only the source knew.
+- **First step (S):** make the pattern that closed #1666 the rule — the commit that
+  lands a debug answer also lands its `ROW_PARSERS` entry, a `--self-test` plant, and a
+  bed that reads it (that is `dce085a3` + `a23f0634`: `[waterpart]` rows, `WATERPART_RE`,
+  a plant, two beds, same commit). Concretely for #1683: `[bedpad]` gains `ground_asl=`
+  and `wet=`, parsed, so a pad that moves under the sea reddens at boot.
+- **Done when:** every tag printed during boot or a sim tick has a regex in the runner
+  and a plant in `--self-test`, and a new law's number without a row is refused in
+  review instead of being discovered by the next person to debug it.
 
 ---
 
@@ -236,6 +286,9 @@ work with a clear boundary. Let's pick at most one or two "active" prizes at a t
 - **Re-derive the snapshot:** `wc -l src/* | sort -n | tail`, `python3
   utils/incgraph.py blast`, `grep -c 'Game &' src/*.cpp`, `ls tests/*.cpp | wc -l`,
   `find e2e/cases -name '*.txt' | wc -l`.
+- **Row census (P9's figures):** `grep -ohE '"\[[a-z]+\]' src/*.cpp src/*.h | sed 's/"//'
+  | sort -u` for what the game prints (125 tags at `97f36019`); the `rowRE(...)` sites in
+  `e2e/run.py` for what anything can assert on (58). The diff is the blind spot.
 - **A map that lies is worse than no map** (docs tradition): if you move a file or
   kill a symbol named here, update the sentence in the same commit.
 - **What this doc would have saved:** surveying the tree for the first time took
@@ -248,3 +301,10 @@ work with a clear boundary. Let's pick at most one or two "active" prizes at a t
 2. Keep laws flat in `src/` or gather under `src/laws/`? (incgraph paths churn if moved.)
 3. Soft size targets: state them in QWEN.md, or leave in this doc only?
 4. Which prize first — P1 (`step()`) or P7 (`drawUIReadouts` split, low-risk proof)?
+5. P9's gap by habit or by gate: the runner already reddens a *named* tag whose shape
+   it cannot read (#408). Do we also want a battery-wide census — "printed in this run,
+   read by nothing" as a `#note` line, non-reddening — so the 67 unread tags shrink on
+   their own, or is that noise worth paying for?
+6. Does the world-generation stamp (§4, before P1) live on `TerrainBody` only, or on
+   every world-derived struct (`AirFacts`, site decks, surfmap)? The narrow version pins
+   the tickets we have; the broad one is the one that stays useful.
