@@ -203,13 +203,14 @@ was the hull's own ground.
    hull plus `kFloorDrop`'s 0.4 m snap. `Kerbal::sitError()` (eva.cpp) now names the support:
    the highest of the authored field and a structure's own collider (exact at any scale, and at
    `main_space_port` / `polar_pad` it sits 1.78 m / 5.0 m above the field -- settling onto the
-   field alone would drop every kerbal off the spaceport), and `applyEva` glides a resting suit
+   field alone would drop every kerbal off the spaceport), and `applyEva` lifts a resting suit
    onto it at 0.05 m/substep within a 1 m reach, leaving 1 cm alone. `--eva-log` prints that
-   error as `sink=`. Measured off `polar_pad` onto bare ice: before, a walking suit read +0.19
-   to -0.44 m and a standing one -0.13 to -0.16 m, while standing on the graded pad read -5.0 m
-   (its grading misread as afloat); after, a standing suit is inside 0.03 m, a walking one
-   0.03-0.13 m boot to boot (a 0.05 m glide cannot always close a field moving under it at
-   2.5 m/s between samples), and 0.000 on the pad deck, likewise at `main_space_port`.
+   error as `sink=`. Measured off `polar_pad` onto bare ice with the settle two-way: before, a
+   walking suit read +0.19 to -0.44 m and a standing one -0.13 to -0.16 m, while standing on the
+   graded pad read -5.0 m (its grading misread as afloat); after, a standing suit was inside
+   0.03 m, a walking one 0.03-0.13 m boot to boot (0.05 m/substep cannot always close a field
+   moving under it at 2.5 m/s between samples), and 0.000 on the pad deck, likewise at
+   `main_space_port`. The lift is what survives #1692 below.
    Witness: `crew/1688-a` -- never more than 0.05 m under, never more than 0.25 m over.
    The settle is **one-way** (#1692): it lifts a suit onto its support but never pushes it down
    through a collider that is already holding it there. Where the coarse @12 leaf stands above

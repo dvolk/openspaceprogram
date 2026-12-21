@@ -33,10 +33,11 @@ static const double kGroundBand  = 0.25;    // m above restAlt still "grounded"
 static const double kFloorDrop   = 0.4;     // m below restAlt -> snap back up
 /* #1688: Bullet's terrain hulls live at collider_depth (12) while leaves draw to 14, and
    the two surfaces disagree by +-0.75 m at a Kerbin runway. A 0.75 m suit parked on the
-   coarse one is visibly buried or floating, so a resting suit settles onto sitError(). */
+   coarse one is visibly buried or floating, so a resting suit is lifted onto the support
+   sitError() names. */
 static const double kSitBand = 0.01;   // m of error left alone (gravity's own step)
 static const double kSitReach = 1.0;   // m of ray down to find a structure to stand on
-static const double kSitStep = 0.05;   // m per substep: a glide off a pad edge, no teleport
+static const double kSitStep = 0.05;   // m per substep, UP only: a glide onto a step
 // Ladder (#1073): the hang is a force servo, so imperfectly placed segments
 // compose -- the kerbal is PULLED to the line; transfers are smooth slides.
 static const double kClimbSpeed    = 1.5;   // m/s the hold point travels along the segment
@@ -542,8 +543,8 @@ void Kerbal::applyEva(double h) {
             jumpRequested = false;
             SetVelocity(b, partVel(controller) + radial * kJumpSpeed);
         }
-        /* #1688: stand on the surface the eye is shown. Bullet parks the suit on a
-           collider_depth hull, which is up to 0.75 m off what the leaves draw. */
+        /* #1688: lift the suit off the collider_depth hull Bullet parked it on, which is
+           up to 0.75 m off what the leaves draw -- only ever up, see below (#1692). */
         const double err = sitError();
         /* One-way on purpose: where the coarser collider is already HOLDING the suit above
            its support, pulling it down every substep only makes Bullet's penetration
