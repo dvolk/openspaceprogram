@@ -1,7 +1,7 @@
 #pragma once
 
 #include <glm/glm.hpp>
-#include <unordered_map>
+#include <utility>
 #include <vector>
 
 class Mesh;
@@ -59,15 +59,16 @@ public:
     void take_contact_impacts(std::vector<ContactImpact> &out);
 
 private:
-    /* Pre-step point-velocity state, so a contact's closing speed is the one
-       the step began with -- after the solve Bullet has already erased it.
-       Keyed by object: the per-manifold lookup must not scan every body. */
+    /* Pre-step point-velocity state, so a contact's closing speed is the one the
+       step began with -- after the solve Bullet has already erased it. Sorted by
+       object and refilled in place: a manifold only asks "is this body here". */
     struct PrevVel {
         glm::dvec3 lin = glm::dvec3(0.0);
         glm::dvec3 ang = glm::dvec3(0.0);
         glm::dvec3 com = glm::dvec3(0.0);
     };
-    std::unordered_map<const btCollisionObject *, PrevVel> prevVel;
+    using PrevEntry = std::pair<const btCollisionObject *, PrevVel>;
+    std::vector<PrevEntry> prevVel;
     std::vector<ContactImpact> contactImpacts;
 
     btDefaultCollisionConfiguration *collisionConfiguration;

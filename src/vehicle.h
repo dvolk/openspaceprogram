@@ -1668,13 +1668,15 @@ public:
     uint64_t stagedRebuilds_ = 0;
 
     /* droppedPartsAtStage()'s bookkeeping arrays (#1131). The walk stopped being a
-       press-time ask when #928 made stageIsDue() run it every logic tick an ascent
-       law is armed, and the arrays persist and only grow -- heaptrack counted 7,746
-       allocations from this one walk per 25 s of flight before they persisted. What
-       they hold is ~33 bytes per part, retained after the last walk. */
+       press-time ask when #928 made stageIsDue() run it every logic tick an ascent law
+       is armed, so these persist and only grow: ~41 bytes per part, retained after the
+       last walk. The heaptrack numbers that justified it are in docs/perf.md. */
     std::vector<std::pair<Part *, Part *>> dropKids_;
     std::vector<Part *> dropByAddr_, dropStack_;
     std::vector<char> dropFlags_;
+    /* The result too, so the per-tick caller does not allocate for it (#1684): handed
+       back by reference, good until the next droppedPartsAtStage on this ship. */
+    std::vector<Part *> dropOut_;
     /* stageIsDue()'s "which groups can the lit engines drink" list, same reason:
        rebuilt per tick, and its sortedness is rebuilt too, so clear() is enough. */
     std::vector<int> dueReach_;
@@ -2246,8 +2248,9 @@ public:
     void releaseControl();
 
     /* Parts WOULD be dropped if `stage` fires: each decoupler there plus the
-       subtree it anchors. The decoupler itself IS dropped. */
-    std::vector<Part *> droppedPartsAtStage(int stage);
+       subtree it anchors. The decoupler itself IS dropped. Address order.
+       Returned by reference into dropOut_: good until the next call on this ship. */
+    const std::vector<Part *> &droppedPartsAtStage(int stage);
 
     /* The decouplers a stage press separates, in the order their split ships get
        made: shallowest first, and ties in build order (index in `parts`). Not a

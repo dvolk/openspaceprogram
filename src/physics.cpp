@@ -185,10 +185,13 @@ void PhysicsEngine::tick(float timeStep) {
         const btVector3 &v = rb->getLinearVelocity();
         const btVector3 &w = rb->getAngularVelocity();
         const btVector3 &c = rb->getCenterOfMassPosition();
-        prevVel.emplace(rb, PrevVel{glm::dvec3(v.x(), v.y(), v.z()),
-                                    glm::dvec3(w.x(), w.y(), w.z()),
-                                    glm::dvec3(c.x(), c.y(), c.z())});
+        prevVel.emplace_back(rb, PrevVel{glm::dvec3(v.x(), v.y(), v.z()),
+                                         glm::dvec3(w.x(), w.y(), w.z()),
+                                         glm::dvec3(c.x(), c.y(), c.z())});
     }
+    auto byObj = [](const PrevEntry &a, const PrevEntry &b) { return a.first < b.first; };
+    std::sort(prevVel.begin(), prevVel.end(), byObj);
+    assert(std::is_sorted(prevVel.begin(), prevVel.end(), byObj));   // prevVelOf needs it
 
     dynamicsWorld->stepSimulation(timeStep, 1, timeStep);
 
@@ -196,17 +199,22 @@ void PhysicsEngine::tick(float timeStep) {
        parts at once, and the damage model will need each. Speed reads the pre-step
        snapshot at the current point (substep travel is under threshold resolution). */
     contactImpacts.clear();
+    auto prevVelOf = [this](const btCollisionObject *o) -> const PrevVel * {
+        auto it = std::lower_bound(prevVel.begin(), prevVel.end(), o,
+            [](const PrevEntry &e, const btCollisionObject *k) { return e.first < k; });
+        return (it != prevVel.end() && it->first == o) ? &it->second : nullptr;
+    };
     for(int mi = 0; mi < dispatcher->getNumManifolds(); mi++) {
         const btPersistentManifold *man = dispatcher->getManifoldByIndexInternal(mi);
         const btCollisionObject *o0 = man->getBody0();
         const btCollisionObject *o1 = man->getBody1();
         glm::dvec3 v0(0.0), w0(0.0), c0(0.0), v1(0.0), w1(0.0), c1(0.0);
         /* Absent from the snapshot = static = zero velocity. */
-        if(auto it = prevVel.find(o0); it != prevVel.end()) {
-            v0 = it->second.lin; w0 = it->second.ang; c0 = it->second.com;
+        if(const PrevVel *p = prevVelOf(o0)) {
+            v0 = p->lin; w0 = p->ang; c0 = p->com;
         }
-        if(auto it = prevVel.find(o1); it != prevVel.end()) {
-            v1 = it->second.lin; w1 = it->second.ang; c1 = it->second.com;
+        if(const PrevVel *p = prevVelOf(o1)) {
+            v1 = p->lin; w1 = p->ang; c1 = p->com;
         }
         for(int pi = 0; pi < man->getNumContacts(); pi++) {
             const btManifoldPoint &pt = man->getContactPoint(pi);

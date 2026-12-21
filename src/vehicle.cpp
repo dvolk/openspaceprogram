@@ -7127,7 +7127,7 @@ void Vehicle::releaseControl() {
    sequence (stageIsDue() binary_searches it; stagedDecouplers below re-sorts by
    depth). Iterative DFS like staging's; the `dropped` test is what keeps a
    malformed parent edge from looping. */
-std::vector<Part *> Vehicle::droppedPartsAtStage(int stage) {
+const std::vector<Part *> &Vehicle::droppedPartsAtStage(int stage) {
     /* Same graph, fewer allocations. The shape of this used to be a
        std::map<Part*, std::vector<Part*>> plus a std::set<Part*>: a red-black node
        (and a child vector) per parent, and a node per dropped part, on EVERY call.
@@ -7182,15 +7182,15 @@ std::vector<Part *> Vehicle::droppedPartsAtStage(int stage) {
         }
     }
     /* Emit in address order by reading the index, rather than sorting what the walk
-       pushed: same list, same order as the std::set used to hand back, one pass
-       instead of one sort, and the sortedness that stageIsDue()'s binary_search
-       needs stops being a fact someone has to remember to preserve. */
-    std::vector<Part *> out;
-    out.reserve(nDropped);
+       pushed: same list and order as the std::set used to hand back, one pass instead
+       of one sort, and the sortedness stageIsDue()'s binary_search needs stops being a
+       fact to remember. Into dropOut_, a member: the per-tick caller pays no copy. */
+    dropOut_.clear();
+    dropOut_.reserve(nDropped);
     for(size_t i = 0; i < n; i++) {
-        if(dropFlags_[i]) { out.push_back(dropByAddr_[i]); }
+        if(dropFlags_[i]) { dropOut_.push_back(dropByAddr_[i]); }
     }
-    return out;
+    return dropOut_;
 }
 
 /* The decouplers of one stage, in the order their split ships get made (#540).
@@ -7203,7 +7203,10 @@ std::vector<Part *> Vehicle::droppedPartsAtStage(int stage) {
    stay aboard the ship that split off, and separate on their own label. */
 std::vector<Part *> Vehicle::stagedDecouplers(int stage) {
     std::vector<Part *> decs;
-    for(Part *p : droppedPartsAtStage(stage)) {
+    /* Bound, not ranged over: this is the walk's own buffer, so a second
+       droppedPartsAtStage added inside the loop would rewrite it mid-iteration. */
+    const std::vector<Part *> &drop = droppedPartsAtStage(stage);
+    for(Part *p : drop) {
         if(p->isDecoupler() && p->stage == stage) { decs.push_back(p); }
     }
     auto depth = [this](Part *p) {
@@ -8388,7 +8391,7 @@ bool Vehicle::stageIsDue() {
     dueReach_.erase(std::unique(dueReach_.begin(), dueReach_.end()), dueReach_.end());
     if(dueReach_.empty()) { return false; }   // nothing ignited that can drink
 
-    const std::vector<Part *> drop = droppedPartsAtStage(as);
+    const std::vector<Part *> &drop = droppedPartsAtStage(as);   // member buffer, no copy
     // droppedPartsAtStage returns address order (see its note), which is what a
     // binary search needs -- no second copy into a set.
     double dropFuel = 0.0, allFuel = 0.0;
