@@ -20,7 +20,10 @@
 # FORBID [ground] is the player-facing half: Bullet finding nothing under a hull the
 # authored surface says is underground.
 # Blind spots: Earth, one hull, and max(deepest) >= 12 leans on the collider level, not the
-# mesh cap (14 since #1568), so a deeper mesh alone will not redden it.
+# mesh cap (14 since #1568), so a deeper mesh alone will not redden it. The e2e fixture's
+# Earth is a FLAT sea, so this hull crosses the datum in AIR at 170 m/s and keeps going under
+# it -- that is what used to fire the FORBID, not a starved column: the wire now stays silent
+# below a Flat datum (#1682), and a hull that actually splashes needs a Mesh sea (1666-a).
 # It pins that the column exists, not that a hull bounces off it -- 1535/1260 stay the
 # ground-force beds.
 NAME a-hull-arriving-mid-run-gets-ground-too

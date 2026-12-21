@@ -328,12 +328,23 @@ static void reportMissingGround(Game &g, double t) {
             v->underGroundReported = false;
             continue;
         }
-        const double surf = (double)b->GetTerrainHeight(glm::normalize(posRot));
+        const glm::dvec3 u = glm::normalize(posRot);
+        const double surf = (double)b->GetTerrainHeight(u);
+        /* A Flat sea clamps relief UP to the datum (terrainHeightFade), so below it
+           `surf` IS that clamp: the air is sea-level air and nothing is meant to hold
+           the hull (flight/245). Calling the clamp missing ground is #1682's red. */
+        if(b->surface.has_sea && b->surface.ocean_mode == OceanMode::Flat
+           && surf <= b->seaLevelRadius()) {
+            v->underGroundReported = false;
+            continue;
+        }
         if(v->underGroundReported || surf - r < kUnderGroundReport) { continue; }
         v->underGroundReported = true;
+        const TerrainBody::ColumnProbe col = b->columnUnder(u);
         printf("[ground] t=%.3f ship=\"%s\" active=%d r=%.0f surface=%.0f depth=%.0f"
-               " -- the authored surface is here and Bullet found nothing\n",
-               t, v->displayName().c_str(), v == g.ship ? 1 : 0, r, surf, surf - r);
+               " col=%d coll=%d -- the authored surface is here and Bullet found nothing\n",
+               t, v->displayName().c_str(), v == g.ship ? 1 : 0, r, surf, surf - r,
+               col.depth, col.collider ? 1 : 0);
         fflush(stdout);
     }
 }

@@ -18,7 +18,8 @@
 # What the fall ENDS in changed with the mesh sea: the hull is caught by the sea SHELL at
 # r = 599999.78 m, 122 m under the authored ground here, and #1650's policy flashes
 # kind=splash at 175 m/s. The collider is still missing -- the [ground] row is the point -- but
-# the drop is no longer open-ended, so #1559's "~1 km inside Kerbin" save needs a flat-sea body.
+# the drop is no longer open-ended, so #1559's "~1 km inside Kerbin" save needs a flat-sea
+# body -- and since #1682 the tripwire keeps silent there: a Flat sea's datum is a clamp.
 NAME starved-run-says-the-ground-is-missing
 CLAIM A hull falling through a terrain patch whose collider never arrived says so.
 KIND invariant
@@ -27,6 +28,12 @@ ARGS --startship crashy,res/ships/racer.json,Kerbin,flying-cruise,alt=5200,pitch
 EXPECT [ground] t=24.167 ship="crashy" active=1
 CHECK re.search(r"\[ground\][^\n]*depth=(\d+)", out)
 CHECK 10 <= int(re.search(r"\[ground\][^\n]*depth=(\d+)", out).group(1)) <= 40
+# The row names WHICH failure it is now (col=/coll=, #1682): this column stops at depth 9 and
+# carries no collider anywhere on its path, so the hull really was riding the analytic field.
+# 12 is Kerbin's collider level (#1568's law), the depth seedColumnTo drills to: col >= 12
+# here means the bed stopped testing a starved tree.
+CHECK ground[0]["coll"] == 0
+CHECK ground[0]["col"] < 12
 # Not FORBID [flash] any more -- the hull does get caught, by the sea shell. What must stay
 # true is that the catch is the SEA (measured 599999.78 m off Kerbin's centre, against the
 # 600 km sphere) and that it happens once, not that a late patch finally landed the mountain.

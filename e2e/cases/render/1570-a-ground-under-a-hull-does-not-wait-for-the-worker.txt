@@ -35,4 +35,10 @@ CHECK first([r for r in terrain if r["collision"] > 0])["t"] <= 0.5
 CHECK first([r for r in groundseed if r["reached"]])["t"] <= 0.5
 CHECK max(r["levels"] for r in groundseed) <= 2
 CHECK any(r["body"] == "Earth" and r["reached"] for r in groundseed)
+# camcol= is the sharper reading of the same fact: not that the tree went deep SOMEWHERE
+# (collision= above) but that the column under the camera holds the collider from the first
+# sample. inflight= says the worker never drained in this run, so that column is the drill's
+# doing rather than the job queue's (#1682).
+CHECK min(r["camcol"] for r in terrain) >= min(r["collider"] for r in terrain)
+CHECK any(r["inflight"] > 0 for r in terrain)
 LIMIT 90

@@ -61,6 +61,9 @@ struct TerrainLodStats {
                             // complete run counts 4x its leaf count (#1576)
     double deep_off = 0;    // [m] camera -> nearest deepest leaf
     double cam_r = 0;       // [m] camera -> body centre
+    int inflight = 0;       // patches whose subdivision job has not landed yet
+    int camcol = -1;        // depth of the leaf UNDER cam_bf; below collider_depth
+                            // means that point has no Bullet hull yet (#1682)
 };
 
 struct GeoPatch {
@@ -946,6 +949,7 @@ struct TerrainBody {
         s.cam_r = glm::length(cam_bf);
         for(const GeoPatch *p : alive) {
             s.patches++;
+            if(p->subdivide_in_flight) { s.inflight++; }
             // Counted before the leaf skip: --terrain-collider-depth puts the
             // collider on a patch that HAS kids, and skipping it reports a hull
             // standing on nothing (#1576).
@@ -956,7 +960,32 @@ struct TerrainBody {
             if(p->depth > s.deepest) { s.deepest = p->depth; s.deep_off = off; }
             else if(p->depth == s.deepest and off < s.deep_off) { s.deep_off = off; }
         }
+        s.camcol = s.cam_r > 1.0 ? columnUnder(cam_bf / s.cam_r).depth : -1;
         return s;
+    }
+
+    /* The column the drill would follow for `u` (unit, tree axes). `deepest` says the tree
+       got deep SOMEWHERE; this says HERE, and `collider=false` means that point rides the
+       analytic field with no Bullet hull anywhere on its path (#1682). */
+    struct ColumnProbe {
+        int depth = -1;          // leaf depth under u; -1 outside the six roots
+        bool collider = false;   // some patch on that path carries a collision hull
+    };
+    ColumnProbe columnUnder(const glm::dvec3 &u) const {
+        ColumnProbe probe;
+        for(const GeoPatch *root : patches) {
+            if(root == nullptr || !root->holdsDir(u)) { continue; }
+            const GeoPatch *p = root;
+            for(;;) {
+                if(p->collision != nullptr) { probe.collider = true; }
+                const GeoPatch *n = p->kids[0] != nullptr ? p->childHolding(u) : nullptr;
+                if(n == nullptr) { break; }
+                p = n;
+            }
+            probe.depth = p->depth;
+            return probe;
+        }
+        return probe;   // outside the six roots: no column to walk
     }
 
     int CountPatches() {

@@ -96,7 +96,9 @@ tree got deep somewhere". Four things this took to get right, all measured:
 - It refused to drill a column a queued job already owned, and the caller latched
   "seeded" anyway. A hull arriving mid-run then flew 40 further sim seconds with
   `collision=0` while the starved worker got around to it, and the #1559 tripwire printed
-  `[ground]` at t=62.4. `seedColumnTo` now takes the column over: build inline, and
+  `[ground]` at t=62.4. (#1682 later showed that row is a hull under a flat sea's datum, not
+  a starved column -- finding 3.6. The latch was still real: `SeedColumnUnder`'s assert fires
+  if the takeover bails.) `seedColumnTo` now takes the column over: build inline, and
   `buildKidsNow` clears the flag, so the queued continuation lands, finds it clear and
   discards its grids -- what the collapse path already did. This does burn the worker's
   work: 4 `GridGeom`s built and dropped in the 1570-b run, under gdb. Small, but not
@@ -167,10 +169,25 @@ was the hull's own ground.
 5. **Nothing repairs a collider lost mid-visit.** #1570 drills one column per hull per
    attach, which is why arrival stopped being a race, but a hull that *rolls* across the
    tree after that leaves its column behind: nothing re-drills, and the LOD only catches up
-   when the camera follows. And `reportMissingGround` (tick.cpp:301) still only prints one
+   when the camera follows. And `reportMissingGround` (tick.cpp) still only prints one
    `[ground]` row and latches `underGroundReported`: it does not re-drill the column,
    re-seat the hull, or park it. #1561 covers its other blind spot: it samples the column
    straight down, so a hull inside a cliff's side stays quiet.
+6. **The wire can read a sea its own body says isn't there.** It compares the hull against
+   `GetTerrainHeight`, and over a Flat sea that height is clamped UP to the datum
+   (`terrainHeightFade`): below it the authored "surface" is the clamp, not ground, and the
+   air there is sea-level air (`flight/245` is that law). Measured in 1570-b on the e2e
+   fixture Earth, which authors `"ocean": "flat"` where shipped authors `"mesh"`: `alt_asl`
+   88.6 m at t=61.8, -245.8 at 63.8, -576.6 at 65.8, with `rho=1.225 kg/m3` the whole way and
+   `--force-log other=0` -- no buoyancy, no water drag, no splash, because `applyWaterForces`
+   (vehicle.cpp) is Mesh-mode only. The wire spoke at its 10 m threshold in 4 boots of 5, and
+   the `[terrain] camcol=11 vs 12` correlation that looked like a starved column turned out to
+   be a bystander. It now skips a point whose authored surface sits at or below the datum on
+   a Flat-sea body, and `[ground]` carries `col=`/`coll=` so what is left names itself:
+   `flight/1559-a`'s manufactured starvation reads `col=9 coll=0` (nothing on the path at
+   all), where a hull under a mesh that failed to catch it reads `coll=1`. The fixture's drift
+   is its own issue -- `utils/fixture_drift.py` counts 64 paths behind `res/systems`, and no
+   bed has ever splashed in the sea the game ships.
 
 ## 4 · The model this suggests
 

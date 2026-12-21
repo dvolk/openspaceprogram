@@ -708,10 +708,10 @@ void refreshWorld(Game &g) {
                 if(g.args.terrain_log) {
                     printf("[terrain] t=%.1fs body=\"%s\" patches=%d deepest=%d "
                            "max_depth=%d collider=%d collision=%d deep_off=%.6g m "
-                           "cam_r=%.6g m\n",
+                           "cam_r=%.6g m camcol=%d inflight=%d\n",
                            g.time, planet->name.c_str(), s.patches, s.deepest,
                            planet->max_depth, planet->collider_depth, s.collision,
-                           s.deep_off, s.cam_r);
+                           s.deep_off, s.cam_r, s.camcol, s.inflight);
                 }
                 if(g.args.terrain_mesh) { logTerrainMesh(planet, g.time, s.cam_r, s.deep_off); }
                 /* elev is the GEOMETRIC horizon, so a hill can still shadow a frame

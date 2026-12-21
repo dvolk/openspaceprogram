@@ -993,7 +993,7 @@ CAM_RE = rowRE(
 TERRAIN_RE = rowRE(
     r"\[terrain\]\s+t=([\d.]+)s\s+body=\"([^\"]*)\"\s+patches=(\d+)\s+"
     r"deepest=(\d+)\s+max_depth=(\d+)\s+collider=(\d+)\s+collision=(\d+)\s+"
-    r"deep_off=([-\d.e+]+) m\s+cam_r=([-\d.e+]+) m"
+    r"deep_off=([-\d.e+]+) m\s+cam_r=([-\d.e+]+) m\s+camcol=(-?\d+)\s+inflight=(\d+)"
 )
 # The same [terrain] tag also carries the boot's authored-relief bill from src/system.cpp
 # (craters, volcanoes, valleys, shelf, dunes, terraces, latitude ramps): no t=, prose tail.
@@ -1005,6 +1005,15 @@ TERRAINAUTH_RE = rowRE(r"\[terrain\]\s+([A-Za-z]+):\s+(.+)$")
 GROUNDSEED_RE = rowRE(
     r"\[groundseed\]\s+t=([\d.]+)s\s+hull=\"([^\"]*)\"\s+body=\"([^\"]*)\"\s+"
     r"depth=(\d+)\s+levels=(\d+)\s+reached=([01])"
+)
+# tick.cpp's missing-ground tripwire (#1559). col=/coll= name WHICH failure it is (#1682):
+# coll=0 means the hull rides the analytic field, coll=1 a hull exists and the ship is under
+# it. The prose tail is IN the pattern so rowRE's guard refuses a row cut mid-sentence.
+GROUND_RE = rowRE(
+    r"\[ground\]\s+t=([\d.]+)\s+ship=\"([^\"]*)\"\s+active=([01])\s+"
+    r"r=([-\d.e+]+)\s+surface=([-\d.e+]+)\s+depth=([-\d.]+)\s+"
+    r"col=(-?\d+)\s+coll=([01])\s+"
+    r"-- the authored surface is here and Bullet found nothing"
 )
 # --terrain-mesh (src/terrainaudit.cpp): one pose header plus one row per patch depth. Two
 # parsers, one tag, so neither's rows count as unread for the other (tag_sibling_patterns).
@@ -1242,7 +1251,8 @@ ROW_PARSERS = [
     ("forcelogsilent", SILENT_RE, "world"),
     ("cam", CAM_RE, "world"), ("terrain", TERRAIN_RE, "world"),
     ("terrainauth", TERRAINAUTH_RE, "out"),
-    ("groundseed", GROUNDSEED_RE, "world"), ("surf", SURF_RE, "world"),
+    ("groundseed", GROUNDSEED_RE, "world"), ("ground", GROUND_RE, "world"),
+    ("surf", SURF_RE, "world"),
     ("tmesh", TMESH_RE, "world"), ("tmeshpose", TMESHPOSE_RE, "world"),
     ("orbinfo", ORBINFO_RE, "world"), ("dockwin", DOCKWIN_RE, "world"),
     ("hsi", HSI_RE, "world"), ("gatehud", GATEHUD_RE, "world"),
@@ -2788,7 +2798,7 @@ def parse_terrain(out):
     rows = []
     for m in TERRAIN_RE.finditer(out):
         (t, body, patches, deepest, max_depth, collider, collision,
-         deep_off, cam_r) = m.groups()
+         deep_off, cam_r, camcol, inflight) = m.groups()
         rows.append({
             "t": float(t), "body": body, "patches": int(patches),
             "deepest": int(deepest), "max_depth": int(max_depth),
@@ -2797,6 +2807,10 @@ def parse_terrain(out):
             "collider": int(collider),
             "collision": int(collision), "deep_off": float(deep_off),
             "cam_r": float(cam_r),
+            # HERE, not somewhere: the depth of the column under the camera and how many
+            # patches still owe a hand-back. camcol < collider means that point has no
+            # Bullet hull under it (#1682).
+            "camcol": int(camcol), "inflight": int(inflight),
         })
     return rows
 
@@ -2816,6 +2830,20 @@ def parse_groundseed(out):
         rows.append({
             "t": float(t), "hull": hull, "body": body, "depth": int(depth),
             "levels": int(levels), "reached": int(reached),
+        })
+    return rows
+
+
+def parse_ground(out):
+    rows = []
+    for m in GROUND_RE.finditer(out):
+        (t, ship, active, r, surface, depth, col, coll) = m.groups()
+        rows.append({
+            "t": float(t), "ship": ship, "active": int(active),
+            "r": float(r), "surface": float(surface), "depth": float(depth),
+            # The #1682 pair: how deep this hull's column goes, and whether it carries
+            # a collider at all. coll=0 says the hull is on the analytic field.
+            "col": int(col), "coll": int(coll),
         })
     return rows
 
@@ -4307,6 +4335,7 @@ def run_case(case):
     terrain = parse_scoped(world, parse_terrain)
     terrainauth = parse_scoped(out, parse_terrainauth)
     groundseed = parse_scoped(world, parse_groundseed)
+    ground = parse_scoped(world, parse_ground)
     tmesh = parse_scoped(world, parse_tmesh)
     tmeshpose = parse_scoped(world, parse_tmeshpose)
     surf = parse_scoped(world, parse_surf)
@@ -4368,7 +4397,7 @@ def run_case(case):
         "uilist": uilist,
         "cam": cam,
         "terrain": terrain, "terrainauth": terrainauth,
-        "groundseed": groundseed,
+        "groundseed": groundseed, "ground": ground,
         "tmesh": tmesh, "tmeshpose": tmeshpose,
         "surf": surf, "orbinfo": orbinfo, "dockwin": dockwin, "hsi": hsi,
         "gatehud": gatehud,
@@ -5248,9 +5277,12 @@ def self_test():
     # What compare_runs() calls a disagreement. The skipped shapes are the process's own
     # timing -- measured as the ONLY lines that differ between two honest boots of a
     # deterministic rig -- and the world's rows must never be skipped.
-    real1 = ('[terrain] t=1.0s body="Kerbin" patches=30 deepest=4 collision=0\n'
+    # Re-seeded from a 1570-a boot at #1682: the old pair predated deep_off=/cam_r=.
+    real1 = ('[terrain] t=1.0s body="Kerbin" patches=30 deepest=4 max_depth=14 '
+             'collider=12 collision=0 deep_off=412 m cam_r=6.012e+06 m camcol=11 inflight=3\n'
              '[drag] t=1.0s |F|=130.70 N')
-    real2 = ('[terrain] t=1.0s body="Kerbin" patches=34 deepest=4 collision=0\n'
+    real2 = ('[terrain] t=1.0s body="Kerbin" patches=34 deepest=4 max_depth=14 '
+             'collider=12 collision=0 deep_off=412 m cam_r=6.012e+06 m camcol=11 inflight=3\n'
              '[drag] t=1.0s |F|=130.73 N')
     timing = ("Clouds (Kerbin): 2048x1024 bake_ms=172.6\n"
               "Main loop starting: startup took 0.197 s\n"
@@ -5887,6 +5919,21 @@ def self_test():
          'N2H4:78.0/78.0[78.0] links=g1->g0',
          [("N2H4:78.0/78.0[78.0]", "N2H4:78.0/78.0"), (" links=g1->g0", " links="),
           (" g0=EC:4000.0/4000.0[4000.0]", "")]),
+        # The terrain cluster's three row shapes, planted at once: #1682 added camcol=/
+        # inflight= to [terrain] and col=/coll= to [ground], and a printer that drops a
+        # column on the floor would otherwise hand a CHECK an empty list.
+        ("TERRAIN_RE", TERRAIN_RE, '[terrain] t=1.0s body="Kerbin" patches=30 deepest=4 '
+         'max_depth=14 collider=12 collision=0 deep_off=1234 m cam_r=6.371e+06 m '
+         'camcol=11 inflight=27',
+         [("inflight=27", "inflight=x"), (" camcol=11", ""), ("deep_off=1234 m ", "")]),
+        ("GROUND_RE", GROUND_RE, '[ground] t=62.433 ship="racer" active=1 r=6370990 '
+         'surface=6371000 depth=10 col=11 coll=0 -- the authored surface is here and '
+         'Bullet found nothing',
+         [("coll=0", "coll=x"), ("col=11 ", ""), ("depth=10 ", ""),
+          ("Bullet found nothing", "found nothing at all")]),
+        ("GROUNDSEED_RE", GROUNDSEED_RE,
+         '[groundseed] t=21.533s hull="racer" body="Earth" depth=12 levels=2 reached=0',
+         [("reached=0", "reached=x"), ("levels=2 ", ""), (" depth=12", "")]),
     ):
         if rx.match(clean) is None:
             fails.append("%s refused its own clean row -- the tail guard or a regex edit "
@@ -6467,10 +6514,11 @@ def self_test():
           "refused whole rather than parsed with a hole where that column and everything "
           "after it used to be, that refusal is named to the case rather than left as a "
           "shorter row list, and the row's own dash columns still parse -- before and "
-          "after a column is appended after them; the same refusal on the twelve row "
+          "after a column is appended after them; the same refusal on the fifteen row "
           "shapes that now read whole or not at all (#1390's eight plus [porkchop] and "
           "[surfmap], whose unread perf column #1448 closed, plus [drainlog] and [fuel], "
-          "whose catch-all tails #1459 spelled out), each with one real row "
+          "whose catch-all tails #1459 spelled out, plus the #1682 terrain cluster's "
+          "[terrain], [ground] and [groundseed]), each with one real row "
           "that has to keep parsing; "
           "a stale e2e/INDEX.md named by the runner that walked "
           "the cases -- case added, case gone, claim moved, totals-only, and the kind "

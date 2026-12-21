@@ -469,9 +469,15 @@ and banded giants answer `None`. Classify only a `ready` body (#54).
   depth-tests against terrain already written). `--no-skirt` prices the second.
 
 Telemetry: `--terrain-log` prints `[terrain] t=... body="..." patches= deepest=
-max_depth= collision= deep_off= cam_r=` for the local body; e2e reads these lines. Under
-`--sim-steps` the tree REQUESTS the same patches but hand-back timing is
-machine-dependent, so counts are only pinnable with `--terrain-sync`.
+max_depth= collision= deep_off= cam_r= camcol= inflight=` for the local body; e2e reads
+these lines. `deepest=` only says the tree got deep *somewhere*; `camcol=` is the depth of
+the leaf the drill would follow for the CAMERA's own direction, so `camcol < collider=`
+means that point rides the analytic field with no Bullet hull under it. It is a render-side
+probe: what physics needs is the column under the hull, and `[ground] col=/coll=` answers
+that (#1682, docs/ground-contact.md finding 3.6). `inflight=` counts patches whose subdivision
+job has not landed; it climbs when the worker cannot keep up with a fast-forwarded run. Under
+`--sim-steps` the tree REQUESTS the same patches but hand-back timing is machine-dependent, so
+counts are only pinnable with `--terrain-sync`.
 
 ## 5 · Collision — and why ships fall through it
 
