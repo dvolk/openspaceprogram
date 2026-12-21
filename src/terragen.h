@@ -1865,9 +1865,16 @@ inline glm::vec3 terrainSurfaceColorH(const glm::vec3& p, const TerrainParams& t
     /* A Flat-sea body paints its own sea. Decided at FULL height detail while the
        height clamp runs at the grid's band-limited detail, so with a non-zero
        sea_level a coarse patch gets a sea-level plain in its inland palette (#193). */
-    if (s.ocean_mode == OceanMode::Flat && s.has_sea
-        && height <= (float)t.seaLevelRadius()) {
-        color = seaColorAt(s, p);
+    if (s.has_sea && height <= (float)t.seaLevelRadius()) {
+        if (s.ocean_mode == OceanMode::Flat) {
+            color = seaColorAt(s, p);
+        } else {
+            // Mesh sea: the shell blends over the floor, so paint it sea-toned.
+            const float depth = std::clamp(
+                ((float)t.seaLevelRadius() - (float)height)
+                / std::max(s.max_height, 1.0f), 0.0f, 1.0f);
+            color = glm::mix(s.sea_color, s.sea_color * 0.25f, depth);
+        }
         if (trace) { trace->sea = true; }
     }
     return color;
@@ -2239,7 +2246,10 @@ inline GridGeom buildGridGeom(const TerrainParams& t, bool has_skirt,
     const bool lift_sea = t.surface.has_sea
                        && t.surface.ocean_mode == OceanMode::Mesh;
     auto lifted = [&](double h) {
-        return (lift_sea && h > sea_r_d) ? h + sag_lift : h;
+        if(!lift_sea || h <= sea_r_d || sag_lift <= 0.0) { return h; }
+        const double t = std::clamp((h - sea_r_d) / (2.0 * sag_lift), 0.0,
+                                    1.0);
+        return h + sag_lift * t * t * (3.0 - 2.0 * t);
     };
 
     // The patch anchor (see GridGeom): quad centroid at the band-limited height.

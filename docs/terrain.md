@@ -333,7 +333,9 @@ the old band put rock on 1.8% of the planet and full rock on 0.1%). The shader
 uses the same ramp.
 
 **Per-pixel colour** (`terrainShader.fs`): the palette, latitude ramp, wash,
-Flat-sea override and slope/curvature material above are evaluated per fragment,
+Flat-sea override and slope/curvature material above are evaluated per fragment
+(Mesh-sea floors below the datum are painted sea-toned too, so the shell's
+0.82+ alpha does not leak the land palette through),
 not interpolated from baked vertex colours — the vertex `aux` attribute carries
 `(tt, full height ASL, concavity, sea shelf factor)` and the ramps ride uniform
 arrays (`kMaxPaletteStops` = 16, enforced by the loader). Only a body with no
@@ -445,11 +447,12 @@ and banded giants answer `None`. Classify only a `ready` body (#54).
   `R(1 - cos(diag/2))`; on Earth at depth 2-3 that is 170-700 m, larger than
   lowland elevation, so the exact sea sphere won the depth test and left blue
   holes inside continents from orbit (FOV-dependent because it changes LOD
-  depth, view-angle stable). `buildGridGeom` adds that sag to LAND vertices
-  (`h > seaLevelRadius()`) on Mesh-sea bodies only; sea vertices stay truthful
-  and the sea floor keeps true relief. Invisible near the ground (depth 8+ is
-  cm-scale) and sub-pixel where it applies; the collider at depth 12 moves by
-  <1 mm.
+  depth, view-angle stable). `buildGridGeom` adds that sag to LAND vertices on
+  Mesh-sea bodies only, ramped in over `2 * sag` above the waterline so the
+  coast zero-crossing does not step seaward by a cell; sea vertices stay
+  truthful and the sea floor keeps true relief. Invisible near the ground
+  (cm-scale at depth 9+ on Earth; depth 8 is 18 cm there) and sub-pixel where it
+  applies; collider depth moves far less than a millimetre.
 - **LOD measure** (pure math, pinned by tests): `px_per_rad = 0.5*viewport_h /
   tan(fov/2)` (vertical fov; aspect cancels and must not appear), and a patch
   subdivides while its projected width `lodPxWidth(width_m, dist, px_per_rad)`
