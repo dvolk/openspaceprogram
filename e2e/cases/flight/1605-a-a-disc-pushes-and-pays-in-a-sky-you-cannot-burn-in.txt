@@ -20,7 +20,10 @@
 NAME a-disc-pushes-and-pays-in-a-sky-you-cannot-burn-in
 CLAIM On Eve, a propeller pushes the hull and pays for that push in watts: [powerlog]'s net= balances with its new prop= term, the disc spends near its rating while the burn is held, and push and bill stop together when it is not.
 KIND invariant
-ARGS --timeout 6 --no-paint --power-log --dv-log --startship prop,res/ships/prop_skiff.json,Eve,flying-cruise
+# [dv] rows land on a ~1 s grid whose phase moves with boot cost: at --timeout 6 the last one
+# landed at 4.867 s, so the "thrust=0 after the release" CHECK below had no row to read and
+# asserted nothing -- #1643 reddens that instead. Seven seconds leaves a [dv] row past 5.0.
+ARGS --timeout 7 --no-paint --power-log --dv-log --startship prop,res/ships/prop_skiff.json,Eve,flying-cruise
 ARGS --sim-press 500,4000,T
 ARGS --ui-click 2500,"Windows/Systems"
 ARGS --ui-list 3500

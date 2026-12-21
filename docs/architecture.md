@@ -315,6 +315,12 @@ part that would have turned #1681 from a two-day hunt into one line of the boot 
   `97f36019`). Add `--list` for the tag names, `--strict` to turn the gap into an exit
   code. Grepping `run.py` for `\[tag` instead gives 58, and slicing the registry by hand
   gives 30 — wrong in opposite directions, which is why the util walks the AST.
+- **Window census (#1643's figures):** `python3 utils/windowcensus.py` — which CHECKs
+  sample a time window (`3870 CHECKs, 214 window aggregates in 82 files; 29 bounded, 185
+  open-ended; 15 of the 29 sit on beds that name no `--sim-steps`) and how narrow each
+  one is. It imports the runner's own detector, so the census cannot drift from the rule
+  that reddens. `--narrow S` is the gate form and fails today by design: the tightest
+  window in the tree is 0.20 s.
 - **A map that lies is worse than no map** (docs tradition): if you move a file or
   kill a symbol named here, update the sentence in the same commit.
 - **What this doc would have saved:** surveying the tree for the first time took

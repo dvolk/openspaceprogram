@@ -24,8 +24,15 @@ time -- as is a CHECK that does not parse -- rather than passing quietly, which
 is how an assertion goes silently dead (#650). An `all()`/`any()` whose input was
 EMPTY prints a `#note` line beside the case -- `all([])` is true, so a filtered
 aggregate that matched no rows asserts nothing -- and does not redden it, because
-an empty filter can be exactly what the case means (#653). `KNOWN-RED #NNN` marks a
-case that fails ON PURPOSE -- the end of a curve the fix has not reached, the way
+an empty filter can be exactly what the case means (#653). A TIME window is not a
+filter: `all(... if 4.2 < r["t"] < 4.4)` over a window that caught no row reddens,
+because the case's own scripted gesture scheduled rows into that span, so the
+sampler missed rather than the world being empty (#1643). That holds only for an
+`all()`/`any()` whose filter is nothing but `row["t"]` between two numbers: a filter that
+pairs two logs (`r["t"] == f["t"]`) or qualifies the span with a meaning can legitimately
+come up empty and keeps #653's note. The mirror failure -- an exact `len(...) == N` row
+count shifting by one -- flakes instead of passing silently, and is #1689. `KNOWN-RED #NNN`
+marks a case that fails ON PURPOSE -- the end of a curve the fix has not reached, the way
 1216-b is the 20 m/s end of the strut curve (#1216) -- so the battery says which reds
 are news: its CHECKs run normally, and when they fail the case prints
 `KNOWN-RED #NNN (n/m checks)` in its own column instead of counting as `failed`, which
@@ -3668,6 +3675,131 @@ def vacuous_note(what, expr):
             "nothing (#653): %s" % (NOTE_PREFIX, what, verdict, expr))
 
 
+# Two kinds of empty selection: a semantic filter can mean the world was quiet, a TIME
+# window cannot -- the bed's own gesture scheduled rows into that span (#1643). Only a
+# filter that is nothing but `row["t"]` between numbers counts; see window_conjunct.
+TW_NAMES = {"all": "__tw_all", "any": "__tw_any"}
+WINDOW_FAIL_MARK = " (#1643)"
+_tw_cache = {}
+
+
+def loop_vars(comp):
+    """Names a comprehension binds, so a `t` read can be told as sitting on a row of its
+    own sequence rather than on some other list's row."""
+    out = set()
+    for g in comp.generators:
+        elts = ([g.target] if isinstance(g.target, ast.Name)
+                else list(g.target.elts)
+                if isinstance(g.target, (ast.Tuple, ast.List)) else [])
+        out.update(n.id for n in elts if isinstance(n, ast.Name))
+    return out
+
+
+def row_t_read(node, bound):
+    """`r["t"]` where r is one of this comprehension's own loop variables."""
+    return (isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant)
+            and node.slice.value == "t" and isinstance(node.value, ast.Name)
+            and node.value.id in bound)
+
+
+def number_literal(node):
+    return isinstance(node, ast.Constant) and isinstance(node.value, (int, float))
+
+
+def window_conjunct(node, bound):
+    """A filter conjunct that says only "this row's t sits between numbers".
+
+    `r["t"] == f["t"]` and `abs(g["t"] - l["t"]) < 0.006` pair two lists, so an empty
+    selection there can be a fact about the other list; `t < 25.0 and abs(beta) < 4.0` can
+    go empty on its meaning half. Those keep #653's note, whose line about them is already
+    the honest one. A relative window (`e["t"] > gt`, gt computed from another row) is not
+    a span the harness can name either.
+    """
+    if isinstance(node, ast.BoolOp) and isinstance(node.op, ast.And):
+        return all(window_conjunct(v, bound) for v in node.values)
+    if not isinstance(node, ast.Compare):
+        return False
+    sides = [node.left] + list(node.comparators)
+    return (any(row_t_read(s, bound) for s in sides)
+            and all(row_t_read(s, bound) or number_literal(s) for s in sides))
+
+
+def mark_window_aggregates(tree):
+    """Rewrite all()/any() whose filter is purely a time window to the window-aware names,
+    handing them the filter text so the failure can name the window that came up empty."""
+    hit = False
+    for node in ast.walk(tree):
+        if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                and node.func.id in TW_NAMES and len(node.args) == 1
+                and not node.keywords
+                and isinstance(node.args[0], (ast.GeneratorExp, ast.ListComp))):
+            continue
+        ifs = [c for g in node.args[0].generators for c in g.ifs]
+        bound = loop_vars(node.args[0])
+        if not ifs or not all(window_conjunct(c, bound) for c in ifs):
+            continue
+        node.func = ast.Name(id=TW_NAMES[node.func.id], ctx=ast.Load())
+        node.args.append(ast.Constant(" and ".join(ast.unparse(c) for c in ifs)))
+        hit = True
+    return hit
+
+
+def window_code(expr):
+    """The eval-able form of a CHECK: the string itself when it has no time window."""
+    code = _tw_cache.get(expr)
+    if code is None:
+        try:
+            tree = ast.parse(expr, mode="eval")
+        except SyntaxError:
+            code = expr          # check_check_shapes refused this one already
+        else:
+            code = (compile(ast.fix_missing_locations(tree), "<check>", "eval")
+                    if mark_window_aggregates(tree) else expr)
+        _tw_cache[expr] = code
+    return code
+
+
+def window_aggregates(empty):
+    """all/any for a CHECK whose filter is a time window. Same one-element peek as
+    recording_aggregates, so the builtin's short-circuit survives; an empty input is
+    recorded for the caller to redden rather than noted."""
+    def missed(window):
+        if window not in empty:    # one CHECK can ask the same window fifteen times
+            empty.append(window)
+
+    def tw_all(ip, window):
+        it = iter(ip)
+        try:
+            head = next(it)
+        except StopIteration:
+            missed(window)
+            return True
+        if not head:
+            return False
+        return _builtin_all(it)
+
+    def tw_any(ip, window):
+        it = iter(ip)
+        try:
+            head = next(it)
+        except StopIteration:
+            missed(window)
+            return False
+        if head:
+            return True
+        return _builtin_any(it)
+    return tw_all, tw_any
+
+
+def empty_window_fail(expr, windows):
+    """The failure line for a CHECK whose time window caught no row. Prefixed like a
+    CHECK failure so the runner reports it as one; carries WINDOW_FAIL_MARK so a KNOWN-RED
+    bed (#1330) cannot read a sampling miss as the bug it witnesses."""
+    return ("%s%s -- no row landed in its window (%s), so the aggregate walked nothing "
+            "and pinned nothing%s" % (CHECK_FAIL_PREFIXES[0], expr, "; ".join(windows),
+                                      WINDOW_FAIL_MARK))
+
+
 def notes_only(diag):
     """Is every diagnostic line a note? One expression, so nothing that counts
     diagnostics gets to re-decide what a failure is."""
@@ -3695,10 +3827,13 @@ def known_red_verdict(known, diag, n_checks):
 
     A red with no CHECK verdict in it is NOT the witnessed bug -- a crash, a
     missing EXPECT, a log tag renamed out from under the parser (the #408 shape)
-    -- so it stays a failure. The keyword witnesses its own assertions.
+    -- so it stays a failure. The keyword witnesses its own assertions. #1643's
+    empty-window line is the same kind of not: the bed stopped sampling, so it
+    stays red and does not count as a witness.
     """
     fails = [ln for ln in diag if not ln.startswith(NOTE_PREFIX)]
-    nchk = sum(1 for ln in fails if ln.startswith(CHECK_FAIL_PREFIXES))
+    witnessed = [ln for ln in fails if WINDOW_FAIL_MARK not in ln]
+    nchk = sum(1 for ln in witnessed if ln.startswith(CHECK_FAIL_PREFIXES))
     if not nchk:
         if not fails:
             return False, diag + [
@@ -3708,7 +3843,7 @@ def known_red_verdict(known, diag, n_checks):
             "%s%s: the case is red, but not one CHECK among its %d failed, so "
             "the keyword is not what this red answers for (#1330)"
             % (KNOWN_RED_PREFIX, known, n_checks)]
-    marked = [ln if ln.startswith(NOTE_PREFIX)
+    marked = [ln if (ln.startswith(NOTE_PREFIX) or WINDOW_FAIL_MARK in ln)
               else KNOWN_RED_PREFIX + known + " expected while it is open | " + ln
               for ln in diag]
     return True, (["%s%s (%d/%d checks): the case fails while %s is open, which "
@@ -3767,7 +3902,7 @@ def verdict_counts(results):
     return len(results) - failed - designed - broken, designed, failed, broken
 
 
-def check_verdict(expr, check_globals):
+def check_verdict(expr, check_globals, empty_windows=None):
     """One CHECK: None when it passes, else the failure line to report. The
     tuple test is the #650 backstop for a tuple the case file does not spell
     out -- a helper that hands back a row, `CHECK first(pairs)`: a non-empty
@@ -3776,9 +3911,18 @@ def check_verdict(expr, check_globals):
     is the honest line for it. Everything else keeps today's truthiness,
     because `re.search(...)` -- a Match, not a bool -- is the shipped idiom in
     58 CHECK lines. The truthiness test stays inside the try: a value whose
-    __bool__ raises was reported as `CHECK raised` before, and still is."""
+    __bool__ raises was reported as `CHECK raised` before, and still is.
+
+    `empty_windows` is the sink the window-aware aggregates (#1643) fill: a CHECK whose
+    time window caught no row reports that as its failure, whether the aggregate's own
+    value said true (all) or false (any) -- the honest line is "you sampled nothing"."""
+    if "__tw_all" not in check_globals:
+        # A caller without the sink (the self-test, mostly) still gets a CHECK that runs;
+        # only the window diagnosis is missing, not the verdict.
+        check_globals["__tw_all"] = lambda ip, w: _builtin_all(ip)
+        check_globals["__tw_any"] = lambda ip, w: _builtin_any(ip)
     try:
-        val = eval(expr, check_globals)  # noqa: S307 - trusted case files
+        val = eval(window_code(expr), check_globals)  # noqa: S307 - trusted case files
         if isinstance(val, tuple) and val:
             return ("CHECK evaluated to a tuple, which is always true -- a "
                     "trailing comma, or a helper that returns one (#650): %s"
@@ -3786,6 +3930,8 @@ def check_verdict(expr, check_globals):
         if callable(val):
             return ("CHECK evaluated to a callable, which is always true -- "
                     "the lambda was written but never passed anything: %s" % expr)
+        if empty_windows:
+            return empty_window_fail(expr, empty_windows)
         if not val:
             return CHECK_FAIL_PREFIXES[0] + expr
     except Exception as e:
@@ -4196,6 +4342,9 @@ def run_case(case):
     # #653: the CHECK namespace's all/any count the times they saw no rows.
     vacuous = []
     rec_all, rec_any = recording_aggregates(vacuous)
+    # #1643: and which of those empties came from a time window, which reddens.
+    empty_win = []
+    tw_all, tw_any = window_aggregates(empty_win)
     ns = {
         "out": out, "orbit": orbit, "dbg": dbg, "bldg": bldg, "xfer": xfer,
         "pad": padshadow,
@@ -4245,6 +4394,7 @@ def run_case(case):
         "run_lines": compared,
         "run_diffs": diff_lines,
         "first": first, "last": last, "any": rec_any, "all": rec_all,
+        "__tw_all": tw_all, "__tw_any": tw_any,
         **CHECK_BUILTINS,
     }
     # 3b) A row list that came back EMPTY while the game clearly printed its tag is a
@@ -4324,7 +4474,8 @@ def run_case(case):
     check_globals["__builtins__"] = {}
     for expr in case["check"]:
         del vacuous[:]
-        line = check_verdict(expr, check_globals)
+        del empty_win[:]
+        line = check_verdict(expr, check_globals, empty_win)
         if line is not None:
             diag.append(line)
         # A vacuous aggregate is not a failure -- an empty filter may be exactly what the
@@ -5012,6 +5163,48 @@ def self_test():
         fails.append("notes_only() let a real failure through")
     if notes_only([]) is not True:
         fails.append("notes_only([]) must pass -- a case with nothing to say is green")
+    # #1643: an empty TIME window is a different animal. The case's own scripted gesture put
+    # rows in that span, so a window that caught none means the CHECK sampled nothing --
+    # red, naming the window, for both all() and any().
+    win = []
+    tw_all, tw_any = window_aggregates(win)
+    ns_win = {"all": rec_all, "any": rec_any, "__tw_all": tw_all, "__tw_any": tw_any,
+              "cam": [{"t": 1.0, "q": 7}, {"t": 5.0, "q": 7}], "__builtins__": {}}
+    got = check_verdict('all(r["q"] == 0 for r in cam if 2.0 < r["t"] < 3.0)',
+                        dict(ns_win), win)
+    if got is None or "no row landed" not in got or "r['t']" not in got:
+        fails.append("an empty time window did not redden with its window named: %r" % got)
+    del win[:]
+    if check_verdict('all(r["q"] == 7 for r in cam if 0.5 < r["t"] < 1.5)',
+                     dict(ns_win), win) is not None:
+        fails.append("a time window that caught a row reddened")
+    del win[:]
+    got = check_verdict('any(r["q"] == 7 for r in cam if 2.0 < r["t"] < 3.0)',
+                        dict(ns_win), win)
+    if got is None or "no row landed" not in got:
+        fails.append("an empty time-window any() reported %r, wanted the window line" % got)
+    del win[:]
+    if check_verdict('all(r["q"] == 0 for r in cam if r["q"] < 0)', dict(ns_win), win) is not None:
+        fails.append("a non-window empty filter reddened instead of staying a #653 note")
+    if win:
+        fails.append("a non-window filter was recorded as a time window: %r" % (win,))
+    # The boundary of "is a window": pairing two lists, or qualifying a span with a
+    # meaning, leaves the empty selection able to be a fact about the world. Those keep
+    # #653's note, and the sink must stay empty so the CHECK cannot get the window line.
+    pairns = dict(ns_win, o={"t": 1.0, "q": 3})
+    for pairing in ('all(r["q"] == 7 for r in cam if r["t"] == o["t"])',
+                    'all(r["q"] == 7 for r in cam if abs(r["t"] - 3.0) < 0.05)',
+                    'all(r["q"] == 7 for r in cam if r["t"] > 9.0 and r["q"] < 0)',
+                    'all(r["q"] == 7 for r in cam if r["t"] > o["q"])'):
+        del win[:]
+        got = check_verdict(pairing, dict(pairns), win)
+        if win or (got and "no row landed" in got):
+            fails.append("a pairing or qualifying filter was treated as a time window: "
+                         "%s -> %r / sink %r" % (pairing, got, win))
+    # A KNOWN-RED bed must not read a sampling miss as the bug it witnesses (#1330, #1643).
+    if known_red_verdict("#1216", [empty_window_fail('CHECK all(...)', ["r['t'] > 5.0"])],
+                         3)[0]:
+        fails.append("an empty-window line counted as a KNOWN-RED witness")
     # #1330: KNOWN-RED, the keyword for a case that asserts by FAILING. Pinned here rather
     # than in a case because the only witness that would exercise it is a red run, which is
     # the thing the keyword exists to keep out of a battery.
@@ -6244,7 +6437,10 @@ def self_test():
         return 1
     print("e2e runner self-test ok: dead-shape CHECKs (a trailing comma, a container, "
           "an uncalled lambda) refused at parse and eval; a CHECK whose all()/any() "
-          "walked an empty input recorded as a note that cannot redden the case; a "
+          "walked an empty input recorded as a note that cannot redden the case, while "
+          "an empty TIME window reddens and names the window it missed while a filter "
+          "that pairs logs or qualifies the span keeps its note, and a KNOWN-RED bed "
+          "cannot read that miss as its witness (#1643); a "
           "printed row dropped because its number reads inf/nan named, and "
           "[ascent]'s dashed fields parsed as None while its nan row is named too; "
           "[surface]'s dashed angle parsed as an absence that keeps its row and the "
