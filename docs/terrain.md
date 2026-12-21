@@ -792,6 +792,9 @@ the palette ramp reads it.
   `[8,14]` cap; 0 = the law. Colliders stay at `terrainColliderDepthLaw` (12)
   unless `--terrain-collider-depth` says otherwise. The dial for measuring a deeper leaf (#1568), and the
   reason `collision=0` poses are now visible (docs/ground-contact.md §2).
+- `--terrain-transect 'NAME,CIRCLES,SAMPLES[,at=SITE][,len=][,step=]'` — asl along a line at
+  each depth, so the collider level and the drawn level can be compared directly. How far
+  apart they actually sit is measured once, in docs/ground-contact.md finding 7 (#1688).
 - `--terrain-sync` — build LOD inline; deterministic tree + collision. Use it
   for anything reproducibility-pinned.
 - `--terrain-log` — periodic `[terrain]` LOD stats for the local body.

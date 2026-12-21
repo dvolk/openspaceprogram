@@ -569,6 +569,9 @@ EVA_RE = rowRE(
     r"pos=\[([-\d.]+) ([-\d.]+) ([-\d.]+)\]\s+"
     r"vel=\[([-\d.]+) ([-\d.]+) ([-\d.]+)\]\s+"
     r"face=\[([-\d.]+) ([-\d.]+) ([-\d.]+)\]\s+alt=([-\d.]+) m"
+    # #1688: how far the suit sits under (+) or over (-) the ground it is DRAWN on --
+    # Bullet hulls live at collider_depth, the leaves that get drawn live deeper.
+    r"\s+sink=([-\d.]+) m"
     # Mandatory from viewyaw= through ladder=: tick.cpp's single printf emits all four on
     # every row, so a row missing one is the printer losing a column, not an older log.
     r"\s+viewyaw=([-\d.]+)\s+rcs=(\d+)\s+mass=([-\d.]+)kg\s+ladder=(\d+)"
@@ -2353,13 +2356,15 @@ def parse_eva(out):
     rows = []
     for m in EVA_RE.finditer(out):
         (t, mode, grounded, px, py, pz, vx, vy, vz,
-         fx, fy, fz, alt, viewyaw, rcs, mass, ladder, hangoff) = m.groups()
+         fx, fy, fz, alt, sink, viewyaw, rcs, mass, ladder, hangoff) = m.groups()
         rows.append({
             "t": float(t), "mode": mode, "grounded": int(grounded),
             "pos": (float(px), float(py), float(pz)),
             "vel": (float(vx), float(vy), float(vz)),
             "face": (float(fx), float(fy), float(fz)),
             "alt": float(alt),
+            # + sunk into the drawn ground, - floating off it (#1688).
+            "sink": float(sink),
             # viewyaw, not yaw: cam["yaw"] is the camera azimuth (and the other
             # input to the same attitude law, #241).
             "viewyaw": float(viewyaw) if viewyaw is not None else None,
@@ -5850,9 +5855,10 @@ def self_test():
          'w=[+0.0000 +0.0000 -0.0000] |w|=0.0000 rad/s railed=0',
          [("railed=0", "railed=-nan"), ("railed=0", "railed=abc"), ("railed=0", "")]),
         ("EVA_RE", EVA_RE, '[evalog] t=0.0s mode=space grounded=0 pos=[3001.2 3001.2 600245.5] '
-         'vel=[0.00 -0.00 -0.16] face=[-1.000 -0.005 0.005] alt=5.41 m viewyaw=0.000 '
+         'vel=[0.00 -0.00 -0.16] face=[-1.000 -0.005 0.005] alt=5.41 m sink=-0.062 m viewyaw=0.000 '
          'rcs=0 mass=97.050kg ladder=0',
          [("ladder=0", "ladder=-nan"), ("ladder=0", "ladder=abc"),
+          (" sink=-0.062 m", ""), ("sink=-0.062", "sink=abc"),
           (" ladder=0", "")]),
         ("WATER_RE", WATER_RE, '[water] t=1.5s depth=-1.40 m vol=2.380 m3 frac=0.872 '
          'Fb=23229.9 N Fd=125284.3 N vrel=9.30 m/s wet=1',

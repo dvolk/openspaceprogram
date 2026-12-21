@@ -1,0 +1,28 @@
+# THE SUIT STANDS ON THE GROUND IT IS DRAWN ON (#1688).
+# Bullet's terrain hulls are built at ONE level, collider_depth (12 on Kerbin), while the
+# LOD draws leaves down to max_depth (14). A 2 m-step transect along the KSC runway line,
+# 9000 samples: those two surfaces disagree by median 0.11 m, p99 0.46 m, max 0.75 m, with
+# 39% of samples below the drawn surface and 36% above. The suit's hull is 0.75 m tall, so
+# the error is a whole kerbal -- the reporter's "kerbals are inside terrain".
+# applyEva now settles a grounded suit onto sitError(): support is the HIGHER of the
+# authored field (what a deepest leaf draws) and a structure's own collider (exact at any
+# scale), which is why a kerbal standing on the polar pad's 5 m of grading reads sink=0.000
+# instead of 5 m afloat. [evalog] sink= IS that error: law and witness read one number.
+# MUTATION, measured on this tree: with the settle made inert (kSitBand 0.5, bigger than any
+# error here, so the law never acts and the row still prints), standing-row sink reads
+# -0.126..-0.158 m and the bed reddens 2/2. Walking without the law swung +0.192 to -0.442 m.
+# BLIND: the band sits on REST rows (|vel| < 0.3) on purpose -- a walking suit's error is
+# route noise, six boots of a wall-clock walk measured 0.033..0.126 m, so no walking band is
+# honest; [evalog] prints on --orbit-interval, so a glide between samples is missed; nothing
+# here checks how the suit LOOKS against the drawn surface, only where its hull sits.
+NAME the-suit-stands-on-the-ground-it-sees
+CLAIM A kerbal that walks off a graded pad onto bare ice and stops stands within 5 cm of the surface drawn under it.
+KIND invariant
+ARGS --time-accel 1 --timeout 26 --eva-log --orbit-interval 0.5 --sim-press 1500,10000,W --frame-cap 30 --startship kerbal,res/ships/kerbal.json,Kerbin,pad,polar_pad
+EXPECT Building ship 'kerbal' (1 parts)
+CHECK len(eva) > 30
+CHECK any(e["alt"] > 4.0 for e in eva if e["mode"] == "ground")
+CHECK sum(1 for e in eva if e["mode"] == "ground" and e["alt"] < 1.0) > 20
+CHECK sum(1 for e in eva if e["mode"] == "ground" and e["alt"] < 1.0 and max(abs(v) for v in e["vel"]) < 0.3) > 10
+CHECK max(abs(e["sink"]) for e in eva if e["mode"] == "ground" and e["alt"] < 1.0 and max(abs(v) for v in e["vel"]) < 0.3) < 0.05
+LIMIT 90

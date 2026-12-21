@@ -172,6 +172,11 @@ public:
     glm::dvec3 groundUp() const;
     double groundAltAt(const glm::dvec3 &pos) const;
 
+    /* #1688: metres the suit sits off the surface it should be standing ON (+ = sunk):
+       the higher of the authored field (what a deepest leaf draws) and a structure's own
+       collider, which is why a kerbal on a graded pad is not "in the ground". */
+    double sitError();
+
     /* Derive mode/grounded from the loaded pose: a load starts paused, so no
        tick runs and the constructor's "standing" default would otherwise make
        the first read claim an orbital kerbal is standing. A restored ladder

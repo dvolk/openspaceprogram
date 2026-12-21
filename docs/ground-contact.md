@@ -188,6 +188,26 @@ was the hull's own ground.
    all), where a hull under a mesh that failed to catch it reads `coll=1`. The fixture's drift
    is its own issue -- `utils/fixture_drift.py` counts 64 paths behind `res/systems`, and no
    bed has ever splashed in the sea the game ships.
+7. **The surface a hull collides with is not the surface it is drawn on, and a kerbal's hull
+   is only 0.75 m tall.** Bullet terrain hulls exist only at `collider_depth` (12 on Kerbin,
+   terrain.cpp's law) while the LOD draws leaves down to `max_depth` 14. A 2 m-step transect
+   along the KSC runway line (`--terrain-transect 'Kerbin,1,1024,at=ksc_runway,len=2000,step=2'`,
+   9000 samples) says those two surfaces disagree by median 0.11 m, p99 0.46 m, max 0.75 m;
+   signed, 39.1% of samples sit more than 5 cm BELOW the drawn surface and 35.9% more than 5 cm
+   ABOVE it. For a rover that is wheel flex; for a suit it is the whole kerbal, which is the
+   player-visible "kerbals are inside terrain" (#1688). A suit has no gear path
+   (`applyGroundForces` early-returns for a gearless hull), so its only support is Bullet's
+   hull plus `kFloorDrop`'s 0.4 m snap. `Kerbal::sitError()` (eva.cpp) now names the support:
+   the highest of the authored field and a structure's own collider (exact at any scale, and at
+   `main_space_port` / `polar_pad` it sits 1.78 m / 5.0 m above the field -- settling onto the
+   field alone would drop every kerbal off the spaceport), and `applyEva` glides a resting suit
+   onto it at 0.05 m/substep within a 1 m reach, leaving 1 cm alone. `--eva-log` prints that
+   error as `sink=`. Measured off `polar_pad` onto bare ice: before, a walking suit read +0.19
+   to -0.44 m and a standing one -0.13 to -0.16 m, while standing on the graded pad read -5.0 m
+   (its grading misread as afloat); after, a standing suit is inside 0.03 m, a walking one
+   0.03-0.13 m boot to boot (a 0.05 m glide cannot always close a field moving under it at
+   2.5 m/s between samples), and 0.000 on the pad deck, likewise at `main_space_port`.
+   Witness: `crew/1688-a`, band 0.05 m on standing rows.
 
 ## 4 · The model this suggests
 

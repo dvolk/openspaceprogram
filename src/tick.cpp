@@ -1924,13 +1924,14 @@ void tick(Game &g) {
                 }
                 printf("[evalog] t=%.1fs mode=%s grounded=%d "
                        "pos=[%.1f %.1f %.1f] vel=[%.2f %.2f %.2f] "
-                       "face=[%.3f %.3f %.3f] alt=%.2f m viewyaw=%.3f "
+                       "face=[%.3f %.3f %.3f] alt=%.2f m sink=%.3f m viewyaw=%.3f "
                        "rcs=%d mass=%.3fkg ladder=%llu%s\n",
                        g.time, modeName,
                        (int)k->evaGrounded(), p.x, p.y, p.z, v.x, v.y, v.z,
                        face.x, face.y, face.z,
                        glm::length(p_rot) - (double)k->m_parent->GetTerrainHeight(
                            glm::vec3(glm::normalize(p_rot))),
+                       k->sitError(),
                        k->viewYawOffset(), (int)k->rcsBurned(),
                        k->getMass(), (unsigned long long)k->ladderGrip(), hangoff);
                 fflush(stdout);

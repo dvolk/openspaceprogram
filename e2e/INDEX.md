@@ -8,11 +8,11 @@ world (`e2e/fixtures/world`), uniformly (#1542); content correctness is
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 653 |
+| `invariant` | a behaviour or a player route the game must keep | 654 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 92 |
 | `harness` | CLI/test-engine plumbing, not game spec | 27 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **776** |
+| | **total** | **777** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -359,7 +359,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1666-d-each-part-clips-its-own-waterline.txt` | invariant | The per-part water rows show each part clipped where that part stands, and the hull row's displaced volume is exactly their sum. |
 | `flight/1666-e-a-hull-parked-on-the-sea-stays-put.txt` | invariant | A hull settled on a rotating body's sea holds its latitude: buoyancy opposes effective gravity, so no tangential component is left to slide it toward the equator. |
 
-## crew (43)
+## crew (44)
 
 | case | kind | pins |
 |---|---|---|
@@ -406,6 +406,7 @@ witness that stopped witnessing asserts nothing.
 | `crew/1162-c-rails-warp-refused-while-a-suit-hangs.txt` | invariant | Asking for rails warp while a kerbal hangs on a ladder is refused, and the refusal says "on a ladder" (#1162). |
 | `crew/1162-d-remove-a-hull-a-suit-hangs-on-refused.txt` | invariant | Clicking remove on a hull that a kerbal is hanging on is refused and the kerbal keeps hanging (#1162). |
 | `crew/1162-e-load-a-save-that-parked-the-hull-under-a-hanging-suit.txt` | invariant | Loading a save that parks a hull its kerbal is gripping keeps that hull in the world and the grip alive (#1162). |
+| `crew/1688-a-the-suit-stands-on-the-ground-it-sees.txt` | invariant | A kerbal that walks off a graded pad onto bare ice stands within 6 cm of the surface drawn under it. |
 
 ## science (32)
 

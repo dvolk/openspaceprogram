@@ -2,7 +2,9 @@
 
 #include "eva.h"
 
+#include <algorithm>
 #include <cassert>
+#include <cmath>
 #include <cstdio>
 
 #define GLM_ENABLE_EXPERIMENTAL
@@ -29,6 +31,12 @@ static const double kMaxRate     = 6.0;     // rad/s attitude slew cap
 static const double kYawRate     = 1.5;     // rad/s QE yaw about the view axis
 static const double kGroundBand  = 0.25;    // m above restAlt still "grounded"
 static const double kFloorDrop   = 0.4;     // m below restAlt -> snap back up
+/* #1688: Bullet's terrain hulls live at collider_depth (12) while leaves draw to 14, and
+   the two surfaces disagree by +-0.75 m at a Kerbin runway. A 0.75 m suit parked on the
+   coarse one is visibly buried or floating, so a resting suit settles onto sitError(). */
+static const double kSitBand = 0.01;   // m of error left alone (gravity's own step)
+static const double kSitReach = 1.0;   // m of ray down to find a structure to stand on
+static const double kSitStep = 0.05;   // m per substep: a glide off a pad edge, no teleport
 // Ladder (#1073): the hang is a force servo, so imperfectly placed segments
 // compose -- the kerbal is PULLED to the line; transfers are smooth slides.
 static const double kClimbSpeed    = 1.5;   // m/s the hold point travels along the segment
@@ -88,6 +96,22 @@ double Kerbal::groundAltAt(const glm::dvec3 &pos) const {
     if(onDeck()) { return pos.z; }   // deck top authored at local z=0
     return glm::length(pos)
         - (double)m_parent->GetTerrainHeight(glm::vec3(glm::normalize(pos)));
+}
+
+double Kerbal::sitError() {
+    const glm::dvec3 pos = partPos(controller);
+    const double rest = restAlt();
+    double err = rest - groundAltAt(pos);   // + = under the field a leaf would draw
+    glm::dvec3 hit, n;
+    Body *gb = nullptr;
+    /* A structure's collider is exact at any scale, so it competes: a pad deck is not
+       the ground under it. Terrain hits are ignorable because AddTerrainCollision sets
+       no Body back-pointer, which is also how they are told apart here. */
+    if(groundRay(pos, pos - groundUp() * (rest + kSitReach), hit, n, hull, &gb)
+       && gb != nullptr) {
+        err = std::max(err, rest - glm::length(pos - hit));
+    }
+    return err;
 }
 
 bool Kerbal::overDeck() const {
@@ -517,6 +541,17 @@ void Kerbal::applyEva(double h) {
         if(jumpRequested) {
             jumpRequested = false;
             SetVelocity(b, partVel(controller) + radial * kJumpSpeed);
+        }
+        /* #1688: stand on the surface the eye is shown. Bullet parks the suit on a
+           collider_depth hull, which is up to 0.75 m off what the leaves draw; the
+           glide ends when sitError() is inside kSitBand, so nothing oscillates. */
+        const double err = sitError();
+        if(!jumping && std::fabs(err) > kSitBand) {
+            const double step = std::min(std::fabs(err), kSitStep);
+            placeShipAtCom(pos + radial * (err > 0.0 ? step : -step),
+                           partRot(controller));
+            const glm::dvec3 vr0 = partVel(controller);
+            SetVelocity(b, vr0 - radial * glm::dot(vr0, radial));
         }
         const glm::dvec3 v = partVel(controller);
         /* The ground is stationary in the kerbal's frame: terrain in the rot
