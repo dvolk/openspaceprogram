@@ -224,7 +224,11 @@ was the hull's own ground.
    25 s, so a column that NEVER lands still ends on the sea shell), and it is inert at a pad --
    a hull parked at `north_pad` with every job starved prints 0 rows, because it is not moving
    inward. That second one is what a *placement* law got wrong, and where the numbers below
-   came from. What the cap does NOT buy: a hull it holds 10 m under the field is still under
+   came from. What it does NOT buy: a hull it holds 10 m under the field is still under it when
+   the collider lands, and Bullet reports no contact for a hull already inside a patch -- the
+   tripwire then prints with `col=14 coll=1` (#1691). Cost is nothing until a column is
+   missing: `[groundhold]` fires 0 times in the same dive without `--hold-jobs`, and the ray
+   sits behind the cheap gates. What the cap does NOT buy: a hull it holds 10 m under the field is still under
    it when the collider lands, and Bullet reports no contact for a hull already inside a
    patch -- the tripwire then prints with `col=14 coll=1` (#1691). Cost: 0 rows fire in a
    healthy run, so the gates (and one ray behind them) are free until a column is missing.
