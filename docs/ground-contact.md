@@ -224,7 +224,10 @@ was the hull's own ground.
    25 s, so a column that NEVER lands still ends on the sea shell), and it is inert at a pad --
    a hull parked at `north_pad` with every job starved prints 0 rows, because it is not moving
    inward. That second one is what a *placement* law got wrong, and where the numbers below
-   came from.
+   came from. What the cap does NOT buy: a hull it holds 10 m under the field is still under
+   it when the collider lands, and Bullet reports no contact for a hull already inside a
+   patch -- the tripwire then prints with `col=14 coll=1` (#1691). Cost: 0 rows fire in a
+   healthy run, so the gates (and one ray behind them) are free until a column is missing.
    What the FIRST version of this law measured, and why it was reverted: **the authored field
    is not a surface a hull can be put on.** Holding hulls ON it reddened 13 beds in a full
    battery -- parked decks, graded pads, four ladder hangs (9 of them re-ran green at HEAD). The mechanism: at `site=north_pad` the field sits
