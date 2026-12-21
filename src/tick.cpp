@@ -336,7 +336,7 @@ static void reportGroundHold(Game &g, double t) {
             }
         }
         printf("[groundhold] t=%.3f ship=\"%s\" active=%d for=%.2f s depth=%.1f m"
-               " col=%d coll=%d -- descent capped while the column has no collider yet\n",
+               " col=%d coll=%d -- eased onto the surface while its column has no collider\n",
                t, v->displayName().c_str(), held ? 1 : 0,
                v->ground_hold_s, v->ground_hold_dip, col, coll);
         fflush(stdout);

@@ -636,6 +636,7 @@ public:
     /* #1682's hold, per tick: seconds this hull has stood on the AUTHORED surface because
        its column has no collider yet, and the deepest its belly went under that surface
        while held. [groundhold] prints both; no rows = never held. */
+    bool ground_hold_armed = false;  // seen arriving from above, not already under the datum
     double ground_hold_s = 0.0;
     double ground_hold_dip = 0.0;
     bool ground_hold_now = false;

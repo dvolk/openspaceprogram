@@ -1024,7 +1024,7 @@ GROUND_RE = rowRE(
 GROUNDHOLD_RE = rowRE(
     r"\[groundhold\]\s+t=([\d.]+)\s+ship=\"([^\"]*)\"\s+active=([01])\s+"
     r"for=([\d.]+)\s+s\s+depth=([-\d.]+)\s+m\s+col=(-?\d+)\s+coll=([01])\s+"
-    r"-- descent capped while the column has no collider yet"
+    r"-- eased onto the surface while its column has no collider"
 )
 # --terrain-mesh (src/terrainaudit.cpp): one pose header plus one row per patch depth. Two
 # parsers, one tag, so neither's rows count as unread for the other (tag_sibling_patterns).
@@ -5971,9 +5971,9 @@ def self_test():
           ("Bullet found nothing", "found nothing at all")]),
         ("GROUNDHOLD_RE", GROUNDHOLD_RE,
          '[groundhold] t=24.117 ship="crashy" active=1 for=0.01 s depth=5.2 m col=9 '
-         'coll=0 -- descent capped while the column has no collider yet',
+         'coll=0 -- eased onto the surface while its column has no collider',
          [(" depth=5.2 m", ""), ("for=0.01 s", "for=0.01"), ("coll=0 ", ""),
-          ("capped while the column has", "capped while a column has")]),
+          ("while its column has no", "while the column has no")]),
         ("GROUNDSEED_RE", GROUNDSEED_RE,
          '[groundseed] t=21.533s hull="racer" body="Earth" depth=12 levels=2 reached=0',
          [("reached=0", "reached=x"), ("levels=2 ", ""), (" depth=12", "")]),

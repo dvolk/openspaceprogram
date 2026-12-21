@@ -214,32 +214,30 @@ was the hull's own ground.
 8. **A hull whose column has not built its collider has nothing under it, and it falls
    through the world.** Colliders exist only at `collider_depth`; the drill (§2) needs ticks.
    Manufactured starvation (`--hold-jobs 0,30000`) driving a hull at the authored surface at
-   260 m/s: §3's tripwire prints at 10 m under, then the hull splashes on the sea shell a
-   kilometre below the mountain it was aimed at. `Vehicle::holdPendingGround()` caps the
-   descent at 2 m/s while `columnUnder(u).collider` is false and the hull is heading in:
-   440 `[groundhold]` rows, held 7.3 s of sim, no splash -- and the tripwire still fires,
-   because a cap bounds a fall, it is not the missing ground. `flight/1682-descent-capped-...`
-   pins the capped dive; `flight/1559-a` keeps the uncapped witness on `--no-ground-hold`.
-   Two limits, both measured: a cap buys time rather than stopping a sink (2 m/s is 50 m in
-   25 s, so a column that NEVER lands still ends on the sea shell), and it is inert at a pad --
-   a hull parked at `north_pad` with every job starved prints 0 rows, because it is not moving
-   inward. That second one is what a *placement* law got wrong, and where the numbers below
-   came from. What it does NOT buy: a hull it holds 10 m under the field is still under it when
-   the collider lands, and Bullet reports no contact for a hull already inside a patch -- the
-   tripwire then prints with `col=14 coll=1` (#1691). Cost is nothing until a column is
-   missing: `[groundhold]` fires 0 times in the same dive without `--hold-jobs`, and the ray
-   sits behind the cheap gates. What the cap does NOT buy: a hull it holds 10 m under the field is still under
-   it when the collider lands, and Bullet reports no contact for a hull already inside a
-   patch -- the tripwire then prints with `col=14 coll=1` (#1691). Cost: 0 rows fire in a
-   healthy run, so the gates (and one ray behind them) are free until a column is missing.
-   What the FIRST version of this law measured, and why it was reverted: **the authored field
-   is not a surface a hull can be put on.** Holding hulls ON it reddened 13 beds in a full
-   battery -- parked decks, graded pads, four ladder hangs (9 of them re-ran green at HEAD). The mechanism: at `site=north_pad` the field sits
-   **5.8 m above** the deck a parked hull really stands on (`[groundhold] depth=5.8 col=9`
-   in the first substeps of `flight/560-parked-hull-bills-nothing`), and 1.4 m at the
-   mountain-pad bed. A hull parked on such a pad reads "in the ground" forever. So a hull's
-   support must come from the collision world, not from `GetTerrainHeight` -- which is also
-   why §3's tolerance is 10 m and why #1588's springs saturate.
+   260 m/s: §3's tripwire printed at 10 m under, then the hull splashed on the sea shell a
+   kilometre below the mountain it was aimed at. `Vehicle::holdPendingGround()` catches a hull
+   that is ARRIVING — seen above the support, moving inward, over a column whose `collider` is
+   false — and eases it onto the support: allowed inward speed `min(2, sqrt(2 a d))` in the
+   metres of remaining fall, so it reaches the surface at zero speed instead of crossing it.
+   Same dive: 397 `[groundhold]` rows, deepest belly 1.3 m under (one substep of travel at
+   260 m/s), tripwire silent, no splash. `flight/1682-a-held-where-the-ground-has-not-landed`
+   pins it; `flight/1559-a` keeps the uncapped witness with `--no-ground-hold`. A healthy dive
+   prints 0 rows, so the gates — and the one ray behind them — cost nothing until a column is
+   actually missing.
+   The arm latch is what keeps parked craft out. A hull FIRST seen already under the datum is
+   not arriving, it is standing on a graded pad: at `site=north_pad` the field sits 5.7 m ABOVE
+   the deck the hull really rests on (`[groundhold] depth=5.7 col=3` in the spawn substeps of
+   `flight/560-parked-hull-bills-nothing`), and arresting its settling there reddened that bed.
+   #1688 met the same disagreement from the suit side — 1.78 m at `main_space_port`, 5.0 m at
+   the polar pad. So `GetTerrainHeight` is a stand-in, never the authority (#1608, #1655), and
+   a law that PLACES a body on the field is the extreme version of the mistake: it reddened 13
+   beds in a full battery — parked decks, graded pads, four ladder hangs — before it was
+   reverted.
+   What the hold is still not: a floor with friction or an impact. If the drill never lands the
+   column, the hull stays parked on an analytic surface — no damage, no grounding sound, and the
+   #1559 tripwire is the only thing that says so. And a hull that gets under a patch by some
+   other route has no way back out: Bullet reports no contact for a body already inside one
+   (`col=14 coll=1` while the tripwire printed), which is #1691.
 
 ## 4 · The model this suggests
 

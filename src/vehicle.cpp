@@ -5850,7 +5850,10 @@ double Vehicle::analyticGroundDist(const glm::dvec3 &from) {
 /* #1682: while a hull's terrain column has no collider yet, nothing in the collision world
    can stop it, so its descent is capped at kHoldSpeed -- slow enough that #1570's drill
    (2 levels/substep under a hull) lands before a hole opens. */
-static const double kHoldSpeed = 2.0;
+static const double kCreepSpeed = 0.05;  // below this a hull is resting, not arriving
+static const double kHoldSpeed = 2.0;   // m/s, far from the support
+static const double kEaseDecel = 8.0;   // m/s^2 of stopping
+static const double kHoldBand = (kHoldSpeed * kHoldSpeed) / (2.0 * kEaseDecel);  // 0.25 m
 
 void Vehicle::holdPendingGround(double h) {
     if(onRails || m_parent == nullptr || hull == nullptr) { return; }
@@ -5874,16 +5877,13 @@ void Vehicle::holdPendingGround(double h) {
     if(b->surface.has_sea && b->surface.ocean_mode == OceanMode::Flat
        && surf <= b->seaLevelRadius()) { return; }
     const glm::dvec3 upOwn = b->rot_frame->GetOrientRelTo(frame) * u;
-    /* Heading INTO the ground, not merely near it. In the first substeps of every scenario
-       the tree is bare (measured: col=3-5) and a parked hull reads "nothing under me" by
-       1.4-3.1 m, which teleported it off its own pad. */
     const double inward = -glm::dot(GetVelocity(hull), upOwn);
-    if(inward <= kHoldSpeed) { return; }   // not falling, or falling slower than the drill
+    if(inward < kCreepSpeed) { return; }  // resting hull: this law is not for it (#560)
     const double low = hullExtentAlong(hull, -upOwn);
     /* Support is the HIGHER of the authored field and whatever the collision world has
        under the belly -- a deck, a pad, another hull -- like #1688's rule for a suit. A
        ray, not contact: a spawn frame has no manifolds, a pad grading has no Body. */
-    if(b->columnUnder(u).collider) { return; }  // Bullet holds it; this law is spent
+    if(b->columnUnder(u).collider) { ground_hold_armed = false; return; }  // Bullet holds it
     const glm::dvec3 belly = get_center_of_mass() - upOwn * low;
     double supportR = surf;
     glm::dvec3 hit, hn;
@@ -5891,16 +5891,20 @@ void Vehicle::holdPendingGround(double h) {
         const double hitR = r - glm::dot(belly - hit, upOwn);
         if(hitR > supportR) { supportR = hitR; }
     }
-    if(r - low >= supportR) { return; }      // the belly is clear of the support
-    /* Slow it down; do NOT park or place it -- at a pad cut into a mountain the field
-       sits 5.8 m above the deck the hull is really on (measured). A cap only takes
-       energy out, so the drill catching up is what stands the hull on something real. */
+    /* Ease onto the support rather than clamping the speed: the allowance is what still stops
+       IN the remaining distance, so the hull arrives at zero inward speed instead of crossing.
+       It never places or lifts -- a pad field can sit metres off its deck (#1691). */
+    const double dip = supportR + low - r;   // + = the belly is under the support
+    /* Only a hull seen arriving FROM ABOVE is held. A hull first seen already under the datum
+       is standing on a pad whose grading the field does not know (north_pad: 5.7 m), and
+       arresting its settling there is what reddened #560 (#1608, #1655). */
+    if(dip < -kHoldBand) { ground_hold_armed = true; return; }
+    if(!ground_hold_armed) { return; }
     ground_hold_now = true;
     ground_hold_s += h;
-    const double dip = supportR + low - r;
     if(dip > ground_hold_dip) { ground_hold_dip = dip; }
-    const glm::dvec3 vel = GetVelocity(hull);
-    SetVelocity(hull, vel + upOwn * (inward - kHoldSpeed));
+    const double allow = std::min(kHoldSpeed, std::sqrt(2.0 * kEaseDecel * std::max(0.0, -dip)));
+    if(inward > allow) { SetVelocity(hull, GetVelocity(hull) + upOwn * (inward - allow)); }
 }
 
 /* The multiplier one hull's whole strut group needs to stand at the designed ride

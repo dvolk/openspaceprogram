@@ -1,0 +1,30 @@
+# #1682: a terrain patch carries a collider only at collider_depth, and the drill that gets a
+# column there (#1570) needs ticks. A hull arriving before its column has NOTHING under it in
+# Bullet, and it used to fall to the sea shell ~1 km below the mountain. --hold-jobs defers
+# every job's main-thread continuation across the whole fall, which is the missing collider,
+# manufactured and deterministic.
+# Redden it by deleting holdPendingGround() or its call (vehicle.cpp / tick.cpp): 0 [groundhold]
+# rows, the [ground] tripwire back at depth 10, and a splash (the same ARGS with
+# --no-ground-hold show the same picture without rebuilding). It also reddens if the hold goes
+# back to a flat speed cap: that keeps the hull moving inward at 2 m/s, so it is ~10 m under the
+# field when the column lands, and the [ground] row returns (that is what #1682's first cap did,
+# and what #1691 is about). Blind to: where the hull goes after the run ends, and whether the
+# worker WOULD have landed the patch in time -- 1553-a's FORBID of the same row is the control
+# that the healthy path stays quiet. A placement law (park the hull on the field) is not what
+# this pins either: at a graded pad the field sits metres off the deck a hull stands on (#1688),
+# and that version reddened 13 beds.
+NAME held-where-the-ground-has-not-landed
+CLAIM A hull arriving over a terrain column with no collider is eased onto the surface instead of plunging through it.
+KIND invariant
+ARGS --time-accel 1 --timeout 34 --sim-steps 2040 --hold-jobs 0,30000
+ARGS --startship crashy,res/ships/racer.json,Kerbin,flying-cruise,alt=5200,pitch=-85,speed=260
+EXPECT Building ship 'racer' (4 parts)
+CHECK len(groundhold) > 100
+CHECK max(g["for"] for g in groundhold if g["active"]) > 1.0
+# The belly never gets more than a substep's travel (260 m/s / 240 Hz ~ 1.1 m) under the support,
+# so the #1559 tripwire -- which speaks at 10 m -- stays silent. This is the whole point of #1691:
+# a hull must not be inside the patch when the patch finally arrives.
+CHECK max(g["depth"] for g in groundhold) < 3.0
+CHECK len(ground) == 0
+CHECK len(re.findall(r"\[flash\][^\n]*kind=splash", out)) == 0
+LIMIT 90
