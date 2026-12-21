@@ -1,18 +1,24 @@
 #!/usr/bin/env python3
 """Generate the terrain detail texture: seamless tiling 3-channel ground map.
 
-  R = height/mottle carrier: albedo darkening and the fragment normal gradient
+  R = hand-made grain (GIMP map from git 4b101b07^): albedo darkening and the
+      fragment normal gradient
   G = soil/vegetation clumps (mid frequency, neutral 0.5)
   B = rock grain (higher-frequency ridged noise, neutral 0.5)
 
-Value noise on a torus (tiles both axes), domain-warped per channel.
+G/B are value noise on a torus (tiles both axes), domain-warped; R is the
+owner's GIMP map read from git history, copied through untouched.
 """
 
 import argparse
+import io
+import os
 import struct
+import subprocess
 import zlib
 
 import numpy as np
+from PIL import Image
 
 
 def png_chunk(tag, data):
@@ -86,6 +92,9 @@ def main():
                     help="lattice RNG seed (default 1337)")
     ap.add_argument("--warp", type=float, default=0.35,
                     help="domain-warp displacement in lattice cells (default 0.35)")
+    ap.add_argument("--r-from", default=None,
+                    help="grayscale R source (default: the GIMP map from git "
+                         "4b101b07^:res/textures/terrain_detail.png)")
     a = ap.parse_args()
     if a.size < 128 or a.size % 128 != 0:
         ap.error("--size must be a multiple of 128 (>= 128)")
@@ -101,13 +110,19 @@ def main():
         warps.append((wx, wy))
     _ = wrng
 
-    # Grain only: no broad blobs (>~20 m at the 512 m tile) that read as the
-    # repeat motif on small bodies or from altitude.
-    # R: mottle/grain, ~16 m down to ~1 m at the 512 m landed tile.
-    r_acc = fbm(np.random.default_rng(a.seed + 1), n, [
-        (32, 0.22), (64, 0.30), (128, 0.30),
-        (256, 0.24), (512, 0.14)], warps[0][0], warps[0][1], a.warp)
-    r = shape(r_acc, 0.71, 0.088, 0.46, 0.96)
+    # R is the owner's GIMP grain, not generated; never replace it with fBm.
+    if a.r_from is None:
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        blob = subprocess.check_output(
+            ["git", "-C", root, "show",
+             "4b101b07^:res/textures/terrain_detail.png"])
+        r_img = Image.open(io.BytesIO(blob))
+    else:
+        r_img = Image.open(a.r_from)
+    r_img = r_img.convert("L")
+    if r_img.size != (n, n):
+        ap.error("--r-from is %dx%d, need %dx%d" % (r_img.width, r_img.height, n, n))
+    r = np.asarray(r_img, dtype=np.float32) / 255.0
 
     # G: soil/vegetation grain, ~32 m down to ~4 m.
     g_acc = fbm(np.random.default_rng(a.seed + 2), n, [

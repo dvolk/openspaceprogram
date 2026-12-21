@@ -336,10 +336,13 @@ arrays (`kMaxPaletteStops` = 16, enforced by the loader). Only a body with no
 palette and no bands falls back to the vertex-baked colour. The shader's slope
 comes from the interpolated normal (`1 - dot(N, up)`), so the material follows
 geometry rather than 2–49 m cells, and the 3-channel `terrain_detail.png`
-(R = mottle/normal gradient, G = soil clumps, B = rock grain) rides on top;
-`--terrain-texture 0` still removes all carriers. The tangent-space detail normal
-is stronger on rock faces, and the bake's `.color` is kept as the probe/fallback
-witness.
+rides on top: R is the hand-made grain (GIMP map in git `4b101b07^`, which
+`utils/gen_terrain_detail.py` reads from history) sampled at 512 m landed for
+the albedo darken and normal gradient and multiplied
+by a 65536 m flying sample for the altitude read; G = soil clumps, B = rock grain
+(both stayed on the 512 m tile). `--terrain-texture 0` still removes all carriers.
+The tangent-space detail normal is stronger on rock faces, and the bake's `.color`
+is kept as the probe/fallback witness.
 
 **Climate and geology** (`terrainShader.fs`, `common/noise.glsl`): per-fragment
 material layers between the base colour and lighting; the C++ twins do not

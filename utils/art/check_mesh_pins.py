@@ -193,8 +193,9 @@ PINS = [
 # new claim without a pin here fails the coverage check below.
 UNPINNED = {
     "textures/terrain_detail.png":
-        "gen_terrain_detail.py --size 2048 writes the 3-channel 12 MB map (numpy); "
-        "left unpinned: the noise is a look carrier, not a load-bearing dimension",
+        "gen_terrain_detail.py --size 2048 writes the 3-channel map (numpy), "
+        "reading R from the hand-made GIMP map in git 4b101b07^; left unpinned: "
+        "the grain is a look carrier, not a load-bearing dimension",
 }
 
 # Shelved on 2026-11-25: the owner edits these by hand, so they are not regenerated and not
