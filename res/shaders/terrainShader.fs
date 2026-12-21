@@ -134,9 +134,10 @@ float paletteLatWeight(float latk, float asl) {
 
 // Triplanar projection: sample the detail map on the three body-space planes and
 // blend by the normal's dominant axis; the torus-wrapped map tiles seamlessly.
-// One 512 m landed tile. The old 65536 m flying layer turned the map's value-noise
-// lattice into visible 128 m dots from altitude, so it is gone.
+// Landed 512 m tile carries the grain and soil/rock channels; the 65536 m flying
+// tile multiplies the hand-made R grain back in at the altitude read.
 const float texScaleLanded = 1.0 / 512.0;
+const float texScaleFlying = 1.0 / 65536.0;
 
 vec3 triplanar(vec3 pos, vec3 norm, float scale) {
     vec3 blend = abs(norm);
@@ -279,6 +280,7 @@ void main()
     }
 
     vec3 dl = triplanar(bodyPos0, bNorm, texScaleLanded);
+    float df = triplanar(bodyPos0, bNorm, texScaleFlying).r;
     float water = waterMask();
 
     // Slope/curvature material, the shader twin of terrainMaterialColor().
@@ -405,9 +407,9 @@ void main()
     twi = mix(twi, 1.0, duskGate * skyParams.z);
     vec3 ambient = bounce + skyParams.x * twi * skyTint * sky;
 
-    // Detail map: R mottle/grain (darken-only, two scales), G soil clumps, B rock
-    // grain. Snow/ice (bright, neutral base) skips soil variation.
-    albedo *= mix(1.0, dl.r, 0.4 * detailMix);
+    // Detail map: R hand-made grain (darken-only, landed * flying scales), G soil
+    // clumps, B rock grain. Snow/ice (bright, neutral base) skips soil variation.
+    albedo *= mix(1.0, dl.r * df, 0.4 * detailMix);
     float soilGain = 0.55 * detailMix * (1.0 - rock) * (1.0 - 0.75 * snowish);
     albedo *= mix(1.0, 0.78 + 0.44 * dl.g, soilGain);
     float rockGain = 0.85 * detailMix * rock;
