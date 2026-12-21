@@ -230,7 +230,8 @@ was the hull's own ground.
    the deck the hull really rests on (`[groundhold] depth=5.7 col=3` in the spawn substeps of
    `flight/560-parked-hull-bills-nothing`), and arresting its settling there reddened that bed.
    #1688 met the same disagreement from the suit side — 1.78 m at `main_space_port`, 5.0 m at
-   the polar pad. So `GetTerrainHeight` is a stand-in, never the authority (#1608, #1655), and
+   the polar pad, which is where the sites' authored `height_m` (`res/data/ksp_launch_sites.json`
+   — 1.75 and 5.0) shows up as a deck rather than as terrain. So `GetTerrainHeight` is a stand-in, never the authority (#1608, #1655), and
    a law that PLACES a body on the field is the extreme version of the mistake: it reddened 13
    beds in a full battery — parked decks, graded pads, four ladder hangs — before it was
    reverted.
