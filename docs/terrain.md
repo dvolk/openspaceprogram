@@ -189,13 +189,14 @@ refuses unknown keys like every other surface block.
 block carves a converging valley network with no storage. `levels` independent
 simplex octaves at effective octave `2 + log2(scale) + k` (amplitude
 `persistence^k`) define channel creases `r = clamp(1 - |n|/width, 0, 1)^2`;
-the summed field `v = sum(w*fade * am * r) / sum(am)` is divided by the fixed
+the summed field `v = sum(w * am * r) / sum(am)` is divided by the fixed
 amp geometric sum so `v` stays continuous as LOD fade changes. Carve is
 `depth * smoothstep(-0.05, 0.20, continents) * v` in relief units
 (denominator 2.28, so depth 0.20 tops out ~440 m on Kerbin). On a `has_sea`
 body the carve is multiplied by `smoothstep(0, 80 m, relief - (sea_level +
-0.5 m))` and clamped to that room, so valley floors taper to the coast and
-never dip under the sea surface.
+shelf_floor_m))` and clamped to that room, so valley floors taper to the coast
+and never dip under the sea surface: when a shelf is present `shelf_floor_m`
+is the raw margin that the 0.5 m dry floor maps to after shelf easing.
 The block takes `depth` [0..2], `levels` [1..8], `scale` [0.05..16], `width`
 [0.05..1]. No weight feedback between levels: with feedback higher octaves
 only wiggle the lowest crease and read as one broad swale, without it they
@@ -213,8 +214,9 @@ rings. The blend fades to zero by the patch's own cell size: `res = step_m /
 cell_m` with `cell_m = radius / (2*frequency*2^(fade+1))`, full at `res >= 4`,
 zero at `res <= 1.5`, so coarse LOD patches stay smooth and never alias. On a
 `has_sea` body the terrace is masked to ground at least a step above the sea
-and its floor is clamped there. `authoredPeak()` adds `0.35*step` for the
-maximum lift. The block takes `step` (0..20000 m; 0 = off), `strength`
+and its floor is clamped there (through `shelf_floor_m`, like valleys).
+`authoredPeak()` adds `0.404 * step * strength` for the maximum lift. The block
+takes `step` (0..20000 m, <= 4 x amplitude; 0 = off), `strength`
 (0..1), `warp` (0..2 steps). Authored on Duna with `step 350, strength 0.7,
 warp 0.35`. The terrain shader reads `terraceStep` as a uniform and, when
 nonzero, uses `period = max(6, terraceStep*0.12)` m for the cliff strata
@@ -229,7 +231,9 @@ shelf rather than random noise flats. For `r = relief - sea_level`, a =
 zero quadratically (gentle beach/shelf), while terrain a few `shelf_height`s
 up is nearly unchanged; the same easing raises the shallow seabed toward the
 surface. `shelf_height` [1..5000 m, 0 = off via absent block], `strength`
-[0..1]; requires a sea. Authored on Kerbin, Laythe and Shay with height 80 m,
+[0..1]; requires a sea. Valley/terrace floors are inverse-eased through the
+shelf (`shelf_floor_m`) so the final floor still clears 0.5 m above the sea.
+Authored on Kerbin, Laythe and Shay with height 80 m,
 strength 1.0. Cost is one exp per height call.
 
 **Dune fields** (`surface.dunes`, dry worlds): an optional authored block adds

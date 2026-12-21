@@ -779,6 +779,10 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
             expectKnownKeys(sv, kSurfaceLevel, body->name);
             s.amplitude   = numLeaf(sv, "amplitude", body->name, "surface",
                                     s.amplitude);
+            if(!std::isfinite(s.amplitude) || s.amplitude <= 0.0) {
+                throw std::runtime_error("system: '" + body->name
+                    + "': surface.amplitude must be a finite number > 0");
+            }
             /* A COUNT with a hard ceiling, checked rather than defaulted: the mesh
                fade reaches ~16 octaves, past ~18 the float direction loses the
                octave coordinate, and octave ~90's scale overflows into NaN. */
@@ -801,6 +805,15 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                                     s.persistence);
             s.frequency   = numLeaf(sv, "frequency", body->name, "surface",
                                     s.frequency);
+            if(!std::isfinite(s.persistence) || s.persistence <= 0.0
+               || s.persistence > 1.0) {
+                throw std::runtime_error("system: '" + body->name
+                    + "': surface.persistence must be finite and in (0, 1]");
+            }
+            if(!std::isfinite(s.frequency) || s.frequency <= 0.0) {
+                throw std::runtime_error("system: '" + body->name
+                    + "': surface.frequency must be a finite number > 0");
+            }
             /* #687: the surface's thermal numbers, authored only where a source states
                them. PRESENT-but-silly is a data bug, not a fallback: a negative
                temperature is a typo a T^4 would hide, and an albedo outside 0..1 asks
@@ -2404,6 +2417,11 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
             }
             if(sv.contains("valleys")) {
                 expectObjectBlock(sv["valleys"], body->name, "surface.valleys");
+                if(s.heightmap || s.bands) {
+                    throw std::runtime_error("system: '" + body->name
+                        + "': surface.valleys needs a procedural surface"
+                          " (heightmap/bands ignore it)");
+                }
                 const nlohmann::json &vv = sv["valleys"];
                 expectKnownKeys(vv, kValleyLevel, body->name);
                 auto vnum = [&](const char *key, double dflt, double lo,
@@ -2431,6 +2449,11 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
             }
             if(sv.contains("terrace")) {
                 expectObjectBlock(sv["terrace"], body->name, "surface.terrace");
+                if(s.heightmap || s.bands) {
+                    throw std::runtime_error("system: '" + body->name
+                        + "': surface.terrace needs a procedural surface"
+                          " (heightmap/bands ignore it)");
+                }
                 const nlohmann::json &tv = sv["terrace"];
                 expectKnownKeys(tv, kTerraceLevel, body->name);
                 auto tnum = [&](const char *key, double dflt, double lo,
@@ -2448,15 +2471,24 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                     }
                     return v;
                 };
-                s.terrace_step = (float)tnum("step", 0.0, 1.0, 20000.0);
+                s.terrace_step = (float)tnum("step", 0.0, 0.0, 20000.0);
                 s.terrace_strength = (float)tnum("strength", s.terrace_strength, 0.0, 1.0);
                 s.terrace_warp = (float)tnum("warp", s.terrace_warp, 0.0, 2.0);
+                if(s.terrace_step > 4.0f * s.amplitude) {
+                    throw std::runtime_error("system: '" + body->name
+                        + "': surface.terrace step must be <= 4 x surface.amplitude");
+                }
                 printf("[terrain] %s: terrace step %.0f m strength %.2f warp %.2f\n",
                        body->name.c_str(), s.terrace_step, s.terrace_strength,
                        s.terrace_warp);
             }
             if(sv.contains("shelf")) {
                 expectObjectBlock(sv["shelf"], body->name, "surface.shelf");
+                if(s.heightmap || s.bands) {
+                    throw std::runtime_error("system: '" + body->name
+                        + "': surface.shelf needs a procedural surface"
+                          " (heightmap/bands ignore it)");
+                }
                 const nlohmann::json &sh = sv["shelf"];
                 expectKnownKeys(sh, kShelfLevel, body->name);
                 auto snum = [&](const char *key, double dflt, double lo,
@@ -2479,6 +2511,10 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                 if(s.shelf_height > 0.0f && !s.has_sea) {
                     throw std::runtime_error("system: '" + body->name
                         + "': surface.shelf needs a sea (has_sea)");
+                }
+                if(s.shelf_height > 0.0f) {
+                    s.shelf_floor_m = shelfRawMargin(0.5f, s.shelf_height,
+                                                     s.shelf_strength);
                 }
                 printf("[terrain] %s: shelf height %.0f m strength %.2f\n",
                        body->name.c_str(), s.shelf_height, s.shelf_strength);

@@ -762,6 +762,7 @@ struct Surface {
        eased toward the sea line, and blend strength [0..1]; 0 = off. */
     float shelf_height = 0.0f;
     float shelf_strength = 1.0f;
+    float shelf_floor_m = 0.5f;   // pre-shelf floor ASL that lands 0.5 m dry after easing
     /* Wind-aligned dune field ("surface.dunes"): amplitude [m], crest spacing
        [m], and the body-fixed wind axis whose meridians dunes run across. */
     float dune_height = 0.0f;
@@ -864,7 +865,8 @@ struct Surface {
         }
         return amplitude + (craters ? craters->max_lift : 0.0f)
              + (volcanoes ? volcanoes->max_height : 0.0f)
-             + 0.35f * std::max(0.0f, terrace_step);
+             + 0.404f * std::max(0.0f, terrace_step)
+             * std::clamp(terrace_strength, 0.0f, 1.0f);
     }
     /* [m ASL] Where the biome buckets sit, measured from a walk of this body's own
        ground (TerrainBody::BuildRootGeoms). 0 = never measured, which is all lowland. */
@@ -1377,6 +1379,27 @@ inline float terrainSiteMask(const glm::vec3& p, const Surface &s, double radius
     return m;
 }
 
+/* Shelf easing of one offset r [m] from sea level, and the inverse for a dry
+   floor margin so valley/terrace clamps are not pushed under the sea again. */
+inline float shelfOffset(float r, float height, float strength) {
+    if (height <= 0.0f || strength <= 0.0f) { return r; }
+    const float a = std::fabs(r);
+    const float target = a * (1.0f - std::exp(-a / height));
+    return r + (std::copysign(target, r) - r) * strength;
+}
+
+inline float shelfRawMargin(float target, float height, float strength) {
+    if (height <= 0.0f || strength <= 0.0f) { return target; }
+    float lo = target, hi = target;
+    while(shelfOffset(hi, height, strength) < target) { hi *= 2.0f; }
+    for (int i = 0; i < 32; i++) {
+        const float mid = 0.5f * (lo + hi);
+        if (shelfOffset(mid, height, strength) < target) { lo = mid; }
+        else { hi = mid; }
+    }
+    return 0.5f * (lo + hi);
+}
+
 // Signed relief [m] relative to the base radius at unit direction p (before the
 // sea-floor clamp). Heightmap body: authored metres + a fine residual, no fold.
 inline float terrainRelief(const glm::vec3& p, const TerrainParams& t,
@@ -1572,7 +1595,8 @@ inline float terrainRelief(const glm::vec3& p, const TerrainParams& t,
         if (s.has_sea) {
             const float amp_scale = s.amplitude / 2.28f;
             const float relief_m = h * amp_scale;
-            const float room_m = std::max(0.0f, relief_m - (s.sea_level + 0.5f));
+            const float room_m = std::max(0.0f, relief_m
+                                                - (s.sea_level + s.shelf_floor_m));
             carve *= glm::smoothstep(0.0f, 80.0f, room_m);
             carve = std::min(carve, room_m / amp_scale);
         }
@@ -1620,6 +1644,7 @@ inline float terrainRelief(const glm::vec3& p, const TerrainParams& t,
     /* Cliffs/mesas: quantize the relief into warped benches with steep risers;
        fade by step/cell so coarse LOD patches stay smooth and never alias. */
     if (s.terrace_step > 0.0f && nrun > 0) {
+        assert(s.amplitude > 0.0f);
         const float amp_scale = s.amplitude / 2.28f;
         const float step_h = s.terrace_step / amp_scale;
         const float cell_m = (float)t.radius
@@ -1635,7 +1660,7 @@ inline float terrainRelief(const glm::vec3& p, const TerrainParams& t,
             float ht = (fl + tprof) * step_h - W;
             float mask = 1.0f;
             if (s.has_sea) {
-                const float floor_h = (s.sea_level + 0.5f) / amp_scale;
+                const float floor_h = (s.sea_level + s.shelf_floor_m) / amp_scale;
                 mask = glm::smoothstep(0.0f, step_h, h - floor_h);
                 ht = std::max(ht, floor_h);
             }
@@ -1674,11 +1699,8 @@ inline float terrainRelief(const glm::vec3& p, const TerrainParams& t,
     if (s.volcanoes) { relief += terrainVolcanoDelta(s, p, fade, nz, nrun); }
     if (s.craters) { relief += terrainCraterDelta(s, p, fade); }
     if (s.shelf_height > 0.0f && s.has_sea) {
-        const float r = relief - s.sea_level;
-        const float a = std::fabs(r);
-        const float eased = a * (1.0f - std::exp(-a / s.shelf_height));
-        const float target = std::copysign(eased, r);
-        relief = s.sea_level + r + (target - r) * s.shelf_strength;
+        relief = s.sea_level + shelfOffset(relief - s.sea_level,
+                                           s.shelf_height, s.shelf_strength);
     }
     return relief;
 }
