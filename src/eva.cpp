@@ -543,13 +543,13 @@ void Kerbal::applyEva(double h) {
             SetVelocity(b, partVel(controller) + radial * kJumpSpeed);
         }
         /* #1688: stand on the surface the eye is shown. Bullet parks the suit on a
-           collider_depth hull, which is up to 0.75 m off what the leaves draw; the
-           glide ends when sitError() is inside kSitBand, so nothing oscillates. */
+           collider_depth hull, which is up to 0.75 m off what the leaves draw. */
         const double err = sitError();
-        if(!jumping && std::fabs(err) > kSitBand) {
-            const double step = std::min(std::fabs(err), kSitStep);
-            placeShipAtCom(pos + radial * (err > 0.0 ? step : -step),
-                           partRot(controller));
+        /* One-way on purpose: where the coarser collider is already HOLDING the suit above
+           its support, pulling it down every substep only makes Bullet's penetration
+           recovery shove it along the leaf face - 2 m of creep with no input (#1692). */
+        if(!jumping && err > kSitBand) {
+            placeShipAtCom(pos + radial * std::min(err, kSitStep), partRot(controller));
             const glm::dvec3 vr0 = partVel(controller);
             SetVelocity(b, vr0 - radial * glm::dot(vr0, radial));
         }

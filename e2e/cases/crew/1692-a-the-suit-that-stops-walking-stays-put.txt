@@ -1,0 +1,17 @@
+# A SUIT THAT STOPS WALKING STAYS WHERE IT STOPPED (#1692).
+# MUTATION, measured on this tree: give the settle its downward branch back (place when
+# err < -kSitBand too) and the kerbal travels 2.39 m along the ice in the 14 s after it
+# stops (1.97 m by hand), in bursts ~9-12 s apart -- and [evalog] vel= reads 0.01 m/s
+# straight through it, because that travel is Bullet's penetration recovery, not velocity.
+# Live the same window moves 0.000 m, twice at --jobs 2. So the bed reads pos= between
+# consecutive rows; no |vel| filter can see this.
+# BLIND: polar pad only, and the ~12 s burst period is not pinned -- it is a symptom, not
+# the claim. A creep slower than 0.5 m over the window would pass.
+NAME the-suit-that-stops-walking-stays-put
+CLAIM A kerbal that walks for 10 s at a coarse pad and lets go stops, and stays stopped.
+KIND invariant
+ARGS --time-accel 1 --timeout 26 --eva-log --orbit-interval 0.5 --sim-press 1500,10000,W --frame-cap 30 --startship kerbal,res/ships/kerbal.json,Kerbin,pad,polar_pad
+EXPECT Building ship 'kerbal' (1 parts)
+CHECK len(eva) > 30
+CHECK sum(((b["pos"][0]-a["pos"][0])**2 + (b["pos"][1]-a["pos"][1])**2 + (b["pos"][2]-a["pos"][2])**2)**0.5 for a, b in zip(eva, eva[1:]) if a["mode"] == "ground" and b["mode"] == "ground" and a["t"] > 12.0 and b["t"] > 12.0) < 0.5
+LIMIT 90

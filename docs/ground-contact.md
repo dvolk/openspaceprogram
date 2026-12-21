@@ -210,7 +210,15 @@ was the hull's own ground.
    (its grading misread as afloat); after, a standing suit is inside 0.03 m, a walking one
    0.03-0.13 m boot to boot (a 0.05 m glide cannot always close a field moving under it at
    2.5 m/s between samples), and 0.000 on the pad deck, likewise at `main_space_port`.
-   Witness: `crew/1688-a`, band 0.05 m on standing rows.
+   Witness: `crew/1688-a` -- never more than 0.05 m under, never more than 0.25 m over.
+   The settle is **one-way** (#1692): it lifts a suit onto its support but never pushes it down
+   through a collider that is already holding it there. Where the coarse @12 leaf stands above
+   the field the law used to force the overlap -- at `polar_pad`, rest rows sat -0.071 m unloaded
+   and -0.163 m under load, against -0.150 m with the settle inert -- and Bullet answered by
+   walking the kerbal 1.97 m across the ice in 15 s of no input, in bursts ~12 s apart. `[evalog]`
+   `vel=` read 0.01 m/s straight through it, because that travel is Bullet's penetration
+   recovery (a position correction), not velocity: only `pos=` sees it. `crew/1692-a` pins the
+   stay-put half -- 1.97 m with the downward branch re-armed, 0.00 m without.
 8. **A hull whose column has not built its collider has nothing under it, and it falls
    through the world.** Colliders exist only at `collider_depth`; the drill (§2) needs ticks.
    Manufactured starvation (`--hold-jobs 0,30000`) driving a hull at the authored surface at

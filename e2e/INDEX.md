@@ -8,11 +8,11 @@ world (`e2e/fixtures/world`), uniformly (#1542); content correctness is
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 655 |
+| `invariant` | a behaviour or a player route the game must keep | 656 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 92 |
 | `harness` | CLI/test-engine plumbing, not game spec | 27 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **778** |
+| | **total** | **779** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -360,7 +360,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1666-e-a-hull-parked-on-the-sea-stays-put.txt` | invariant | A hull settled on a rotating body's sea holds its latitude: buoyancy opposes effective gravity, so no tangential component is left to slide it toward the equator. |
 | `flight/1682-a-held-where-the-ground-has-not-landed.txt` | invariant | A hull arriving over a terrain column with no collider is eased onto the surface instead of plunging through it. |
 
-## crew (44)
+## crew (45)
 
 | case | kind | pins |
 |---|---|---|
@@ -407,7 +407,8 @@ witness that stopped witnessing asserts nothing.
 | `crew/1162-c-rails-warp-refused-while-a-suit-hangs.txt` | invariant | Asking for rails warp while a kerbal hangs on a ladder is refused, and the refusal says "on a ladder" (#1162). |
 | `crew/1162-d-remove-a-hull-a-suit-hangs-on-refused.txt` | invariant | Clicking remove on a hull that a kerbal is hanging on is refused and the kerbal keeps hanging (#1162). |
 | `crew/1162-e-load-a-save-that-parked-the-hull-under-a-hanging-suit.txt` | invariant | Loading a save that parks a hull its kerbal is gripping keeps that hull in the world and the grip alive (#1162). |
-| `crew/1688-a-the-suit-stands-on-the-ground-it-sees.txt` | invariant | A kerbal that walks off a graded pad onto bare ice and stops stands within 5 cm of the surface drawn under it. |
+| `crew/1688-a-the-suit-stands-on-the-ground-it-sees.txt` | invariant | A kerbal that walks off a graded pad onto bare ice and stops never sits more than 5 cm under the surface drawn under it, and stays within 10 cm of it. |
+| `crew/1692-a-the-suit-that-stops-walking-stays-put.txt` | invariant | A kerbal that walks for 10 s at a coarse pad and lets go stops, and stays stopped. |
 
 ## science (32)
 
