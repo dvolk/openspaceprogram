@@ -9,6 +9,7 @@ CLAIM Wheels bill what they deliver: this hull pays its full wheel rating while 
 KIND invariant
 ARGS --timeout 34 --startship power_test,res/ships/power_test.json,Kerbin,rot-orbit
 ARGS --power-log --sim-press 3000,6000,W --sim-press 11000,30000,X
+ARGS --sim-steps 2040
 EXPECT [powerlog]
 FORBID error:
 FORBID FAILED

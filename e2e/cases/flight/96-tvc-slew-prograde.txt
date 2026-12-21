@@ -13,6 +13,7 @@ ARGS --sim-press 1000,8000,T
 ARGS --sim-press 1000,0,Z
 ARGS --sim-press 4000,400,S
 ARGS --timeout 12
+ARGS --sim-steps 720
 LIMIT 90
 EXPECT [attlog]
 EXPECT [slew]

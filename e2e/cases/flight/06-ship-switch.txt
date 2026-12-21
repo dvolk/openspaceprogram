@@ -11,6 +11,7 @@ ARGS --startships e2e/fixtures/startships.json --time-accel 1 --timeout 8 --cam-
 ARGS --sim-mouse 2000,0,900,500,0
 ARGS --sim-mouse 2200,600,1100,600,MMB
 ARGS --sim-press 3500,50,F6
+ARGS --sim-steps 480
 # Eight start ships, one seat each: a seated kerbal is a seat on its capsule,
 # not a vessel (part.h), so the fleet counts 8 and F6 steps racer -> tanker.
 EXPECT Active ship 2 of 8: tanker

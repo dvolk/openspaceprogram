@@ -10,8 +10,11 @@ NAME nose-wheel-yaw-right-turns-right
 CLAIM Yaw right (D) on the ground turns the spaceplane's nose right, the same sense as the rudder, on a calm equatorial runway with no weathervane.
 KIND invariant
 ARGS --timeout 9 --info-log --startship test,res/ships/spaceplane.json,Kerbin,pad,site=ksc_runway --sim-press 1000,0,O,2000,4000,D
+ARGS --sim-steps 540
 FORBID error:
-# Before the yaw key lands the hull sits at the deck's heading (~270 deg), not drifting.
-CHECK all(abs(s["hdg"] - 270.0) < 0.5 for s in surf if 1.2 < s["t"] < 2.0)
+# Before the yaw key lands the hull sits at the deck's heading (~270 deg), not drifting. The
+# lower bound is inclusive because the row grid can be regular: a step-clocked bed puts
+# [surfinfo] at exactly 1.0/2.0/3.0 s, so a 1.2 floor between the presses samples nothing.
+CHECK all(abs(s["hdg"] - 270.0) < 0.5 for s in surf if 1.0 <= s["t"] < 2.0)
 # Yaw right turns the nose right: heading climbs past 271.5 (>= 1.5 deg of right turn).
 CHECK all(s["hdg"] > 271.5 for s in surf if s["t"] > 6.0)

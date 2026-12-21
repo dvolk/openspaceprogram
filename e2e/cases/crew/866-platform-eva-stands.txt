@@ -13,6 +13,7 @@ ARGS --ui-focus 2000,"racer/capsule_1"
 ARGS --sim-mouse 2100,0,CUR,CUR,RMB
 ARGS --ui-click 3000,"racer > Capsule (2m)##0/EVA##eva0"
 ARGS --sim-press 4500,0,G,6000,22000,W
+ARGS --sim-steps 2040
 EXPECT EVA: 'Ash' out of 'racer' part 0
 EXPECT [evalog]
 # #1073: EVA spawns holding the hatch ladder; G at 4.5 s lets go, the suit

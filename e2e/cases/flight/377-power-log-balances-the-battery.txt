@@ -15,6 +15,7 @@ CLAIM --power-log's charge moves at the rate its own printed watts imply.
 KIND golden
 ARGS --timeout 20 --startship power_test,res/ships/power_test.json,Kerbin,rot-orbit
 ARGS --power-log --sim-press 3000,5000,W
+ARGS --sim-steps 1200
 EXPECT [powerlog]
 FORBID error:
 FORBID FAILED
