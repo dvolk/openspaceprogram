@@ -1506,12 +1506,16 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                                                " \"relief_rough_cap\" empties the band"
                                                " at every texel (#1580)");
                 }
-                if(s.micro_amplitude > 0.0f && s.micro_octaves > 0) {
+                const bool micro_on = s.micro_amplitude > 0.0f
+                                   && s.micro_octaves > 0;
+                const bool detail_on = s.detail_amplitude > 0.0f
+                                    && s.octaves > 2;
+                if(micro_on || detail_on) {
                     const auto t0 = std::chrono::steady_clock::now();
                     s.heightmap->buildRoughness();
                     const double ms = std::chrono::duration<double, std::milli>(
                         std::chrono::steady_clock::now() - t0).count();
-                    printf("[terrain] %s: near-field band scaled by the map's own"
+                    printf("[terrain] %s: residual bands scaled by the map's own"
                            " roughness: full at %.0f m, floored at %.2fx, capped at"
                            " %.2fx (field %dx%d uint16 = %.1f MB in %.0f ms; land"
                            " roughness p50=%.0f p90=%.0f max=%.0f m, all texels"
@@ -1526,8 +1530,8 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                            s.heightmap->roughPercentile(false, 0.5));
                     terrain_rough_landed++;
                 } else {
-                    printf("[terrain] %s: relief_rough_ref set but the near-field"
-                           " band is off, so the prefactor changes nothing (#1580)\n",
+                    printf("[terrain] %s: relief_rough_ref set but no residual band"
+                           " is on, so the prefactor changes nothing (#1580)\n",
                            body->name.c_str());
                 }
             }

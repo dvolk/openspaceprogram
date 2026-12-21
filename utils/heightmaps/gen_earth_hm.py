@@ -32,8 +32,8 @@ HM16 container (little-endian):
   16  i16  samples[width * height]  row-major
 
 Usage:
-  python3 utils/heightmaps/gen_earth_hm.py
-  python3 utils/heightmaps/gen_earth_hm.py --size 5400 2700   # full-res bake
+  python3 utils/heightmaps/gen_earth_hm.py                    # full-res 5400x2700 bake
+  python3 utils/heightmaps/gen_earth_hm.py --size 2700 1350   # half-res preview bake
   python3 utils/heightmaps/gen_earth_hm.py --verify           # pin known elevations
   python3 utils/heightmaps/gen_earth_hm.py --check            # re-bake in memory, compare
 """
@@ -91,7 +91,7 @@ def rasterize_land(src_dir, w, h):
         for poly in polys:
             for k, ring in enumerate(poly):
                 pts = [((lon + 180.0) / 360.0 * w,
-                        (90.0 - lat) / 180.0 * (h - 1)) for lon, lat in ring]
+                        (90.0 - lat) / 180.0 * h) for lon, lat in ring]
                 if len(pts) >= 3:
                     draw.polygon(pts, fill=255 if k == 0 else 0)
     return np.asarray(img) > 0
@@ -241,8 +241,8 @@ def main():
                     help='directory holding the two GeoTIFFs (default %(default)s)')
     ap.add_argument('--out', default=OUT,
                     help='bake directory (default %(default)s)')
-    ap.add_argument('--size', nargs=2, type=int, default=(2700, 1350),
-                    metavar=('W', 'H'), help='output resolution (default 2700 1350)')
+    ap.add_argument('--size', nargs=2, type=int, default=(5400, 2700),
+                    metavar=('W', 'H'), help='output resolution (default 5400 2700)')
     ap.add_argument('--verify', action='store_true',
                     help='pin known elevations in --out/earth_hm.i16 and exit')
     ap.add_argument('--check', action='store_true',
