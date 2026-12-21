@@ -193,7 +193,8 @@ void main()
     vec3 up = normalize(up0);
     vec3 bNorm = normalize(bodyNormal0);
     float slope = clamp(1.0 - dot(N, up), 0.0, 1.0);
-    vec3 sunDir = -lightDirection;          // towards the sun
+    vec3 sunDir = -lightDirection;          // towards the sun (world)
+    vec3 sunB = normalize(transpose(mat3(Normal)) * sunDir);   // body-space
 
     // Per-pixel colour law: the C++ terrainSurfaceColorH twin, evaluated from the
     // interpolated palette key (aux0), body direction, slope and concavity.
@@ -206,7 +207,7 @@ void main()
     vec3 pw = poleAxis - pdir * dot(poleAxis, pdir);
     float pwl = length(pw);
     float aspectPole = pwl > 1e-4 ? dot(hN, pw / pwl) : 0.0;
-    vec3 sunH = sunDir - pdir * dot(sunDir, pdir);
+    vec3 sunH = sunB - pdir * dot(sunB, pdir);
     float sHl = length(sunH);
     float sunFace = sHl > 1e-4 ? dot(hN, sunH / sHl) : 0.0;
 
@@ -370,7 +371,6 @@ void main()
         Nd = normalize(Nd + wn * (waterParams.z * 0.035));
     }
 
-    vec3 sunB = normalize(transpose(mat3(Normal)) * sunDir);
     float sunVis = sunShadow(max(dot(Nd, sunDir), 0.0));
 
     /* Cloud shadows: exit the cloud shell along the sun ray and read the baked
