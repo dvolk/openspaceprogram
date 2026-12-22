@@ -739,23 +739,24 @@ which left px 76..100 as flat sea under a `pow 512` pinprick; closing that measu
 nothing on screen (1/255, the run's own floor) — the value is that the two ends of the
 law cannot drift apart again. The sky the sea mirrors rides the `atmos` uniform (does
 this body have air light passes through), NOT `hazeParams.w`: `--no-haze` takes the fog
-away, not the dome the sea would be reflecting, and gating on the fog flag darkened the
-whole sea by 58 levels in a --no-haze frame. The mirror earns its place because a low
-flight otherwise sees painted glass: only the sun lobe moved with the wave normals
-(#1707; its §14 entry holds the std numbers). What it mirrors is the dome's own
-surface-view law, `common/skylaw.glsl`, called as
-`domeSky(surfUp, sunDir, hazeColor, 1.0 - reflUp, pow(dot(refl, sunDir), 2.0))`: the
-wave patch's zenith as `up`, the horizon ramp read off the mirrored direction's
-elevation, and the dome's warm star glow mirrored along refl too. Everything that
-makes the dome brightest at its horizon -- pale haze, sun-side ramp, glow toward the
-star -- is in the mirror, all of it riding the waved normal, and Fresnel gates the
-sum. The pow-12 term is the star's disc, the cos^2 its air glow; a mirror without the
-glow keeps a dark cliff along the waterline on the sunward half (#1715). Nothing
-scales the mirror by `reflUp` -- Fresnel already gates that angle, and a gain that
-did bottomed out exactly where the dome is brightest. Under the surface the ceiling is
-NOT this law: Snell's window looks up at the zenith's sky, not the horizon's. What the
-mirror still does not mirror is the cloud deck, and the brightening exposes broad
-grazing streaks (mean band texture 0.06 -> 0.17) -- that is where #1707 goes next.
+away, not the dome the sea would be reflecting (§14 prices what gating on the fog flag
+did). The mirror earns its place because a low flight otherwise sees painted glass:
+only the sun lobe moved with the wave normals (#1707; its §14 entry holds the std
+numbers). What it mirrors is the dome's own surface-view law, `common/skylaw.glsl`,
+called as `domeSky(surfUp, sunDir, hazeColor, 1.0 - reflUp, glowRef * skyLit)`: the
+patch's UN-WAVED zenith as `up`, the horizon ramp read off the mirrored direction's
+elevation, and the dome's warm star glow mirrored along refl. So the pale horizon ramp
+and the glow follow the waved normal while the sun-side ramp does not, and Fresnel
+gates the sum. The pow-12 term is the star's disc, `glowRef` (cos^2 of refl to the
+star) its air glow; a mirror without the glow keeps a dark cliff along the waterline on
+the sunward half (#1715). `skyLit` is the shell's own alpha floor for that glow,
+`max(dayUp, 0.35 * glowRef * domeGlow)`: the glow is only painted where there is still
+air with alpha in it, and a mirror that skips the gate lights a night sea toward a star
+under its own horizon. Nothing scales the mirror by `reflUp` -- Fresnel already gates
+that angle, and a gain that did bottomed out exactly where the dome is brightest. Under
+the surface the ceiling is NOT this law: Snell's window looks up at the zenith's sky,
+not the horizon's. What the mirror still does not mirror is the cloud deck, and the
+brightening exposes broad grazing streaks -- that is where #1707 goes next.
 Gains come from `seaParams` = the body's `sea_glint` / `sea_waves`.
 
 The visible coast is still the mesh's: `DrawLandMask`'s stencil (section 4) marks
@@ -1257,29 +1258,49 @@ for a symbol, `git log --follow -- <path>` for a file that moved.
   at its floor exactly where Fresnel asks it to dominate, mirroring a painted sky
   constant instead of the dome that is brightest at the horizon. The law moved to
   `common/skylaw.glsl` and both `atmosphereShader.fs` and `oceanShader.fs` call it, so
-  the sea mirrors the dome's own horizon-haze ramp along refl: step 111 -> 14 (that
-  one azimuth; the ring below), orbit sea rgb +5%, #1712's dash count still 0, and the
-  dome's pixels unmoved (the extraction is a no-op there). Priced and dropped:
+  the sea mirrors the dome's own horizon-haze ramp along refl: step 111 -> 14 on the
+  hand-picked row bands then in use (the pose-derived rig below restates it as
+  103 -> -1.2), orbit sea rgb +5%, #1712's dash count still 0, and the dome's pixels unmoved (the extraction is a no-op there). Priced and dropped:
   mirroring off the un-waved normal, to keep the broad grazing streaks the brightening
   brings -- step 14.1 vs 14.3, so those streaks are not that term's doing.
-- 12-22 — #1715 still had a cliff, on the sunward half. Re-measured as a ring rather
-  than one row: sweeping that same vantage around the local vertical, the step was
-  16 / 11 / 28 / 52 levels at 0/90/180/270 deg of camera azimuth -- worst toward the
-  star, which sat +27.6 deg up and 38 deg off the view axis. The dome paints a wide
-  warm glow toward the star (`cos^2` in the view direction, worth +53 levels at 38
-  deg) while the sea mirrored only its pow-12 disc. The glow became the law's fifth
-  term and the sea feeds it `pow(dot(refl, sunDir), 2.0)`: step 16 / 11 / 18 / 14,
-  sunward sea +33 levels, 7/125 columns read sea-brighter-than-sky, orbit mean luma
-  +0.05, and the #1703 coast (star +50.6 deg there) unchanged at 22.4 -> 22.5 with
-  #1712's dash count still 0. `pow 4` priced at step 22 / sea +22; the author chose the
-  dome's own window -- one law, no second constant. `tests/test_skylaw.cpp` pins the
-  sharing off the sources: both programs include `skylaw.glsl` and call `domeSky` with
-  all five terms, and the retired `0.65 * reflUp` gain and the flat mirrored sky
-  constant stay dead. Still open on #1707: the mirror's day gate sits at the wave
-  patch while the dome gates at the camera (from 2 km up the sea horizon is ~160 km
-  out, ~1.4 deg of star altitude, against a `skyDay` ramp ~17 deg wide), night paints
-  10% of a DAY sky over a dome whose alpha is 0, `haze.glsl`'s tint is a third horizon
-  colour, and the cloud deck is still unmirrored.
+- 12-22 — the rig said #1715 closed the step, and the rig was wrong. Per column it took
+  `argmax |dI/dy|` over rows 200..460, which finds the waterline only while the
+  waterline IS the frame's steepest edge: once the mirror brightened the sea the argmax
+  slid 11-20 rows INTO a grazing crest, so "step 16 / 11" at 0/90 deg of camera azimuth
+  was within-sea band contrast. Derive the edge from the pose instead -- the ray stops
+  meeting the datum sphere at `dot(rayDir, zenith) = -sin(dip)`, row 318 +-1 at 7 m,
+  identical for every arm -- and sample 3 rows each side. Then the ring at the #1715
+  vantage is 103 / 102 / 112 / 141 levels before #1715, and `b9a1bb01` leaves
+  -1.2 / -1.9 / 8.4 / 40.7 at 0/90/180/270 deg: closed cross-sun, still a cliff
+  sunward, with the star +27.6 deg up and 38 deg off the 270 axis.
+- 12-22 — that cliff was the glow term. The dome paints a wide warm glow toward the
+  star (`cos^2` in the view direction, worth +53 levels at 38 deg off it) while the sea
+  mirrored only its pow-12 disc, so the glow became the law's fifth term with the sea
+  feeding it `pow(dot(refl, sunDir), 2.0)`: the ring closes to -1.3 / -1.9 / 0.2 / 1.8
+  levels -- no waterline step left to measure at that pose. Cost: sunward sea +33
+  levels and 2.2% of the band pins at 255, a clip worth a soft knee. `pow 4` priced at
+  step 22 / sea +22; the author chose the dome's own window -- one law, no second
+  constant. `tests/test_skylaw.cpp` pins the sharing off the sources (both programs
+  include `skylaw.glsl`, both call `domeSky`, its glow argument is `refl`-fed not
+  `V`-fed, and the retired `reflUp` gain and flat mirrored sky constant stay dead).
+- 12-22 — the mirrored glow needs the shell's ALPHA gate, not just its colour. With the
+  star 3.46 deg UNDER this vantage's horizon the sea read 24 levels and the glow term
+  was worth +6.7 of them, warm, toward the azimuth where the star sets, over a dome
+  whose alpha is 0. (That vantage is lat -63.5 with the star's declination -23, so the
+  star is circumpolar there and never sinks past -3.5 deg -- a deep-night sea has to be
+  shot from mid-latitudes.) Gating the mirrored glow by `max(dayUp, 0.35 * glowRef *
+  domeGlow)` -- the same floor the dome adds to its own alpha -- takes the excess to
+  +0.7, and is inert whenever `dayUp` is 1 (day az0: 0 px changed, az270: 226 px by 1
+  level).
+  Still open on #1707: the mirror's day gate sits at the wave patch while the dome
+  gates at the camera (from 2 km up the sea horizon is ~160 km out, ~1.4 deg of star
+  altitude, against a `skyDay` ramp ~17 deg wide); below the day ramp the sea still
+  paints 10% of a DAY sky over a transparent dome, so the step goes NEGATIVE -- 19
+  levels of sea brighter than sky at -3.5 deg; the dome's horizonMix is a slant path
+  that caps at 0.84 for a grazing fragment while the sea passes `1 - reflUp` up to 1.0,
+  so the mirror runs a few levels paler than the sky it mirrors; `haze.glsl`'s tint is
+  a third horizon colour and `cloudShader.fs` a second warm glow; the cloud deck is
+  still unmirrored.
 
 ## 15 · Reports and measurement records
 

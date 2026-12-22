@@ -2,23 +2,31 @@
 // One sky law, shared by the two programs that need it (#1715, #1707).
 //
 // res/shaders/common/skylaw.glsl holds the air shell's surface-view sky colour, and
-// the dark cliff along the waterline was what appeared each time one side painted
-// the sky for itself: first the dome's horizon ramp had no counterpart in the sea's
+// the dark cliff along the waterline is what appeared each time one side painted the
+// sky for itself: first the dome's horizon ramp had no counterpart in the sea's
 // mirror, then the dome's warm star glow had none either. Neither is reachable at
-// runtime without a pixel oracle, and the e2e bed cannot even see the mesh sea
-// (#1690), so the guard here is textual: both programs reach for the shared law,
-// they hand it the same NUMBER OF TERMS (a caller that drops the glow gets a
-// silently dimmer mirror), and the retired spellings that drew the cliff stay gone.
+// runtime without a pixel oracle, and the e2e bed cannot see the mesh sea at all
+// (#1690), so the guard is textual. What is worth pinning is the sharing, not the
+// arity -- a wrong argument count never reaches runtime, GLSL will not compile it --
+// so each program must CALL the law exactly once, the sea's glow term must be
+// measured along refl rather than along the view ray (the difference the law's own
+// header names), and the two shapes that drew the cliff stay dead. Comments are
+// stripped first: prose that quotes the call is not a call, and this repo has
+// already been bitten by a shader loader expanding an #include quoted in prose
+// (src/shader.cpp). Whitespace is dropped before matching, so a reformat cannot
+// redden a pin that is only asking what the code means.
 //
 // Build & run (from repo root) -- also part of `make test`:
 //   make test_skylaw
 //
 
 #include "tchecks.h"
+#include "glslname.h"   // glslStripComments
 
 #include <cstdio>
 #include <fstream>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -36,53 +44,86 @@ int occurrences(const std::string &hay, const std::string &needle) {
     return n;
 }
 
-/* Top-level arguments of the first `NAME(` call: paren depth and string-blind
-   enough for a shader, since only depth decides where an argument ends. */
-int argCount(const std::string &src, const std::string &name) {
-    size_t at = src.find(name + "(");
-    if(at == std::string::npos) { return -1; }
-    int depth = 0, args = 0;
-    for(size_t i = at + name.size(); i < src.size(); i++) {
-        if(src[i] == '(') {
-            if(++depth == 1) { args = 1; }
-        } else if(src[i] == ')') {
-            if(--depth == 0) { break; }
-        } else if(src[i] == ',' && depth == 1) { args++; }
+std::string nospace(const std::string &s) {
+    std::string out;
+    for(char c : s) {
+        if(c != ' ' && c != '\t' && c != '\n' && c != '\r') { out += c; }
     }
-    return args;
+    return out;
+}
+
+/* Top-level arguments of the first `NAME(` call: only paren depth decides where an
+   argument ends, so this is string-blind on purpose (a shader string literal holding
+   a comma would need the GLSL lexer, and none of these calls has one). */
+std::vector<std::string> callArgs(const std::string &src, const std::string &name) {
+    std::vector<std::string> out;
+    size_t at = src.find(name + "(");
+    if(at == std::string::npos) { return out; }
+    int depth = 0;
+    std::string cur;
+    for(size_t i = at + name.size(); i < src.size(); i++) {
+        const char c = src[i];
+        if(c == '(') {
+            if(++depth == 1) { continue; }
+        } else if(c == ')') {
+            if(--depth == 0) { out.push_back(cur); return out; }
+        } else if(c == ',' && depth == 1) {
+            out.push_back(cur); cur.clear(); continue;
+        }
+        cur += c;
+    }
+    return out;   // unbalanced: the caller sees too few arguments and says so
 }
 
 }   // namespace
 
 int main() {
-    const std::string law = slurp("res/shaders/common/skylaw.glsl");
-    const std::string dome = slurp("res/shaders/atmosphereShader.fs");
-    const std::string sea = slurp("res/shaders/oceanShader.fs");
+    const std::string lawRaw = slurp("res/shaders/common/skylaw.glsl");
+    const std::string law = glslStripComments(lawRaw);
+    const std::string dome = glslStripComments(slurp("res/shaders/atmosphereShader.fs"));
+    const std::string sea = glslStripComments(slurp("res/shaders/oceanShader.fs"));
+    const std::string domeX = nospace(dome), seaX = nospace(sea);
 
     CHECK(!law.empty() && !dome.empty() && !sea.empty(), "the three sources are readable");
     CHECK(occurrences(law, "vec3 domeSky(") == 1, "the sky law is defined once");
-    CHECK(argCount(law, "vec3 domeSky") == 5,
+    CHECK(callArgs(law, "vec3 domeSky").size() == 5,
           "and takes up, sun, sky colour, horizon ramp, star glow");
 
-    CHECK(dome.find("#include \"common/skylaw.glsl\"") != std::string::npos,
+    CHECK(nospace(dome).find("#include\"common/skylaw.glsl\"") != std::string::npos,
           "the dome includes it");
-    CHECK(sea.find("#include \"common/skylaw.glsl\"") != std::string::npos,
+    CHECK(nospace(sea).find("#include\"common/skylaw.glsl\"") != std::string::npos,
           "the sea includes it");
-    CHECK(argCount(dome, "domeSky") == 5, "the dome calls it with every term");
-    CHECK(argCount(sea, "domeSky") == 5,
-          "the mirror too: a dropped glow dimmer the sunward half by ~40 levels");
+    CHECK(occurrences(dome, "domeSky(") == 1, "the dome calls it, once");
+    CHECK(occurrences(sea, "domeSky(") == 1, "the sea mirrors it, once");
 
-    /* The warm star glow is the term the sea was missing. If it reappears spelled
-       out in a program, that program has forked the law again. */
-    CHECK(occurrences(law, "vec3(1.0, 0.55, 0.30)") == 1, "the glow tint lives in the law");
-    CHECK(occurrences(dome, "vec3(1.0, 0.55, 0.30)") == 0, "not in the dome");
-    CHECK(occurrences(sea, "vec3(1.0, 0.55, 0.30)") == 0, "not in the sea");
+    /* The distinction that made the sunward cliff: the dome's glow is cos^2 toward
+       the star along the VIEW ray, and the mirror has to measure it along refl. A
+       glow fed from V dims the sunward half by tens of levels and still compiles. */
+    CHECK(domeX.find("dot(sunDir,V)") < domeX.find("domeSky(")
+          && domeX.find("domeSky(N,sunDir,color,haze,glow)") != std::string::npos,
+          "the dome hands its glow window in along V, as the fifth argument");
+    CHECK(seaX.find("dot(refl,sunDir)") < seaX.find("glowRef")
+          && seaX.find("glowRef") < seaX.find("domeSky("),
+          "the sea measures it along refl before calling");
+    /* Pinned as spelled: a rename here is fine, it just has to be a deliberate edit
+       to this line rather than a silent drift out of the alpha gate. */
+    CHECK(seaX.find("domeSky(surfUp,sunDir,hazeColor,1.0-reflUp,glowRef*skyLit)")
+            != std::string::npos,
+          "gated by the shell's own alpha floor, not mirrored bare");
 
-    /* And the two shapes that drew the dark cliff stay dead: the mirror gain keyed
-       to the mirrored direction's elevation, and a flat sky constant mirrored at all. */
-    CHECK(sea.find("0.65 * reflUp") == std::string::npos,
-          "no elevation gain on the mirror: Fresnel already gates it");
-    CHECK(sea.find("mix(hazeColor, vec3(1.0), 0.35) * (0.10 + 0.90 * dayUp)")
+    /* The warm star glow is the term the sea was missing. Spelled out in a program
+       again, that program has forked the law. */
+    CHECK(occurrences(nospace(law), "vec3(1.0,0.55,0.30)") == 1, "the tint lives in the law");
+    CHECK(occurrences(domeX, "vec3(1.0,0.55,0.30)") == 0, "not in the dome");
+    CHECK(occurrences(seaX, "vec3(1.0,0.55,0.30)") == 0, "not in the sea");
+
+    /* The two shapes that drew the dark cliff stay dead: a mirror gain keyed to the
+       mirrored direction's elevation, and a flat sky constant mirrored at all -- the
+       latter asked only ABOVE water, where the Snell ceiling legitimately spells it. */
+    CHECK(seaX.find("0.65*reflUp") == std::string::npos, "no elevation gain on the mirror");
+    const size_t under = seaX.find("camAlt<0.0");
+    CHECK(under != std::string::npos, "the underwater branch is still there to cut at");
+    CHECK(seaX.substr(0, under).find("mix(hazeColor,vec3(1.0),0.35)*(0.10+0.90*dayUp)")
             == std::string::npos, "no flat sky constant above water");
 
     if(g_failures == 0) {

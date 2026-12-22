@@ -42,8 +42,9 @@ void main()
     float day = skyRamp(sunAlt, 0.1, 0.25);
 
     vec3 base = color * (0.12 + 0.95 * diff);
-    // Warm edge when the sun sits behind the deck (forward scatter), the
-    // same glow the atmosphere shell adds to its rim.
+    // Warm edge when the sun sits behind the deck (forward scatter). The air shell's
+    // version of this term now lives in common/skylaw.glsl; the deck keeps its own
+    // tint and gain, and folding the two is still #1707's.
     float back = max(0.0, dot(sunDir, V));
     back *= back;
     base += back * vec3(1.0, 0.5, 0.25) * 0.5;
