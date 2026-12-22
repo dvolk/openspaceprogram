@@ -594,6 +594,10 @@ struct TerrainBody {
         }
         ocean->shader->setUniform_vec3(OceanU::HazeColor, surface.atmosphere.color);
         ocean->shader->setUniform_vec4(OceanU::HazeParams, hazeParams(haze));
+        // The sea mirrors the sky only where there is air to make one. NOT hazeParams.w:
+        // --no-haze turns the fog off, not the dome the sea would be reflecting.
+        ocean->shader->setUniform_vec1(OceanU::Atmos,
+                                       surface.atmosphere.physical() ? 1.0f : 0.0f);
         assertSeaLook(surface);
         ocean->shader->setUniform_vec2(OceanU::SeaParams,
             glm::vec2(surface.sea_glint, surface.sea_waves));

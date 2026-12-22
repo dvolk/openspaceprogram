@@ -18,6 +18,7 @@ uniform vec2 viewport;         // drawing buffer size [px]
 uniform float zNear;
 uniform vec3 hazeColor;        // atmosphere.color -- the sky dome's tint
 uniform vec4 hazeParams;       // beta0 [1/m], 1/H [1/m], sea-level radius [m], on/off
+uniform float atmos;           // 1 where the body has air light passes through (#1497)
 uniform vec2 seaParams;        // authored surface.sea_glint, surface.sea_waves (#1585)
 uniform vec4 cloudParams;      // x cloud-shell radius [m], y drift, z shadow strength
 uniform sampler2D cloudTex;
@@ -96,24 +97,25 @@ void main()
     float cosTheta = clamp(dot(N, -V), 0.0, 1.0);
 
     /* Glint: tight while the pixel resolves the swell (the tilted normals ARE the
-       scatter there), widening once a pixel spans past it -- the unresolved slope
-       spread that reads as a glitter band from altitude. (p+2) holds the energy. */
+       scatter there), widening from swellPx -- where the field itself ends, so no
+       band of sea is ever flat AND glinting -- to the unresolved spread from altitude. */
     vec3 H = normalize(sunDir - V);
-    float unres = clamp((px - 100.0) / 300.0, 0.0, 1.0);
+    float unres = clamp((px - swellPx) / 300.0, 0.0, 1.0);
     float lobe = mix(512.0, 24.0, unres);
     float spec = pow(max(dot(N, H), 0.0), lobe) * (3.0 * seaParams.x)
                * mix(1.0, 26.0 / 514.0, unres);
 
     /* What the sea mirrors. The sun lobe was the only term that ever moved with the
-       wave normals, so away from the sun's reflection a low flight sees painted
-       glass: a 2 degree tilt needs contrast to walk across (#1707). */
+       wave normals, so away from the sun's reflection a low flight sees painted glass
+       (#1707). No air, no sky to mirror: it rides `atmos`, not the haze switch. */
     float dayUp = skyDay(dot(sunDir, surfUp));
     vec3 refl = reflect(V, N);
     float reflUp = clamp(dot(refl, surfUp), 0.0, 1.0);
-    vec3 skyMirror = mix(hazeColor, vec3(1.0), 0.35) * (0.10 + 0.90 * dayUp)
+    vec3 skyMirror = atmos
+                   * (mix(hazeColor, vec3(1.0), 0.35) * (0.10 + 0.90 * dayUp)
                    * (0.35 + 0.65 * reflUp)
                    + vec3(1.0, 0.96, 0.88)
-                   * (0.25 * pow(max(dot(refl, sunDir), 0.0), 12.0) * dayUp);
+                   * (0.25 * pow(max(dot(refl, sunDir), 0.0), 12.0) * dayUp));
     float F = 0.02 + 0.98 * pow(1.0 - cosTheta, 5.0);   // Schlick: water's F0 is 2%
 
     // Depth approximation: looking straight down = more water between
@@ -133,7 +135,7 @@ void main()
     if (camAlt < 0.0) {
         vec3 hitUp = normalize(bodyRot * pHit);
         float day = skyDay(dot(sunDir, hitUp));
-        vec3 sky = mix(hazeColor, vec3(1.0), 0.35) * (0.10 + 0.90 * day);
+        vec3 sky = atmos * mix(hazeColor, vec3(1.0), 0.35) * (0.10 + 0.90 * day);
         float window = smoothstep(0.62, 0.70, dot(N, V));
         color = mix(seaColor * 0.12, sky, window) * cloudVis;
     }

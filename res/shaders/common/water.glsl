@@ -46,9 +46,10 @@ vec3 waveRipple(vec3 p, float t) {
 // One entry point so the paths cannot disagree. px is metres of surface per pixel:
 // fwidth of a mesh position, or solved analytically for the sea quad. A band lives
 // only in [lambda/4, lambda/2]: past the half it folds, whatever its amplitude.
+const float swellPx = 76.0;   // past this a pixel spans over half the longest swell
 vec3 waveNormal(vec3 p, float t, float px) {
-    if(px > 76.0) { return vec3(0.0); }   // a pixel spans half the swell
-    vec3 n = waveField(p, t) * (1.0 - smoothstep(34.0, 76.0, px));
+    if(px > swellPx) { return vec3(0.0); }   // every band is folded away past this
+    vec3 n = waveField(p, t) * (1.0 - smoothstep(34.0, swellPx, px));
     float fRoll = 1.0 - smoothstep(12.0, 27.0, px);
     if(fRoll > 0.0) { n += waveRoll(p, t) * (fRoll * 0.35); }
     float fChop = 1.0 - smoothstep(8.0, 18.5, px);

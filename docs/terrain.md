@@ -713,15 +713,22 @@ axis-crossed set folded into a woven grid over the whole water band (#1590, #170
 factors also stay off the special directions: one ON a body axis draws rings centred on
 the pole, a pair in the equatorial plane nodes out at it, and either pins the sea to the
 map's frame — two bands carried exactly `(0,0,1)` until that was read as a rule and not
-a caption —
+a caption, and `test_wavesource` parses them back out of the source so they stay so —
 plus a Schlick Fresnel (F0 2%, and it drives alpha 0.82..0.98 too), a sun glint whose
-lobe widens from `pow 512` to `pow 24` once a pixel spans past the swell (with the
-`1/(p+2)` energy factor, so the widening is a glitter band and not a wash), and the sky
-the sea mirrors (#1707: the sun lobe was the only term that ever moved with the wave
-normals, so the sea's std across a water crop at 25 m was 2.9/7.8 levels and a low
-flight looked like painted glass; the mirror plus the widening lobe put it at
-5.4/17.3, and at 600 m from 3.4/9.0 to 9.5/26.2 — both a downward aim over deep open
-ocean at `--no-haze`, 200x200 crop). The cost at the horizon: the
+lobe widens from `swellPx` — the wave field's own cutoff, one constant shared with
+`waveNormal` — once a pixel spans past the swell (with the `1/(p+2)` energy factor, so
+the widening is a glitter band and not a wash). It used to start at a hand-written 100,
+which left px 76..100 as flat sea under a `pow 512` pinprick; closing that measures as
+nothing on screen (1/255, the run's own floor) — the value is that the two ends of the
+law cannot drift apart again. The sky the sea mirrors rides the `atmos` uniform (does
+this body have air light passes through), NOT `hazeParams.w`: `--no-haze` takes the fog
+away, not the dome the sea would be reflecting, and gating on the fog flag darkened the
+whole sea by 58 levels in a --no-haze frame. The mirror earned its place because the sun
+lobe was the only term that ever moved with the wave normals: the sea's std across a
+water crop at 25 m was 2.9/7.8 levels and a low flight looked like painted glass; the
+mirror plus the widening lobe put it at 5.4/17.3, and at 600 m from 3.4/9.0 to 9.5/26.2
+— both a downward aim over deep open ocean at `--no-haze`, 200x200 crop (#1707). The
+cost at the horizon: the
 luminance step from sky to sea there fell from 85.8 to 58.2 levels at the #1703 coast
 pose, still a clear line; the same step over open ocean in daylight runs 157 to 141,
 because the mirror mirrors a painted sky constant, not the rendered dome.
@@ -1168,6 +1175,14 @@ for a symbol, `git log --follow -- <path>` for a file that moved.
   each band keeps ONE spectrum line for its px window to be keyed to. rms held at 0.863,
   so the `1.157` normalization did not move; `test_wavesource` reads the rules back off
   the source and reads them red against the old literals.
+- 12-22 — the sea's mirror knows whether there is a sky, and its glint knows where
+  the waves end (#1707): `skyMirror` read `hazeColor` whatever the body had, so an
+  airless ocean mirrored a grey wash; gating it on `hazeParams.w` then took the
+  reflection away under `--no-haze`, which turns the fog off and leaves the dome up
+  (58 levels off the whole sea). It rides a new `atmos` uniform instead. The glint's
+  widening ramp started at a hand-written 100 px while `waveNormal` cut the field at
+  76, leaving a band of flat sea under a `pow 512` pinprick; both ends read `swellPx`.
+  Shipped pixels do not move (1/255) — these are laws that had come apart, not looks.
 
 ## 15 · Reports and measurement records
 
