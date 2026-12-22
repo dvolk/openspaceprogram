@@ -1033,12 +1033,15 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                                                " a number [kg/m^3]");
                 }
                 const double sd = sv["sea_density"].get<double>();
-                if(!std::isfinite(sd) || !(sd > 0.0)) {
+                const float sdf = (float)sd;
+                if(!std::isfinite(sd) || !(sd > 0.0)
+                   || !std::isfinite(sdf) || !(sdf > 0.0f)) {
                     char sbuf[32];
                     std::snprintf(sbuf, sizeof sbuf, "%g", sd);
                     throw std::runtime_error("system: '" + body->name
                                              + "': surface.sea_density=" + sbuf
-                                             + " must be > 0 kg/m^3");
+                                             + " must be a finite > 0 kg/m^3"
+                                               " in float");
                 }
                 if(!s.has_sea) {
                     throw std::runtime_error("system: '" + body->name

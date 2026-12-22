@@ -5997,8 +5997,10 @@ void Vehicle::applyWaterForces(double h, bool logParts) {
     double extent = 0.0;
     for(Part *p : parts) {
         if(p->body == nullptr || !p->body->waterHull.valid()) { continue; }
+        if(gearHidden(p)) { continue; }
+        const water::Hull &wh = p->body->waterHull;
         extent = std::max(extent, glm::length(partPos(p) - com)
-                                  + p->body->waterHull.radius);
+                                  + glm::length(wh.center) + wh.radius);
     }
     const glm::dmat3 toRot = frame->GetOrientRelTo(R);
     const glm::dvec3 rotPos = frame->GetPositionRelTo(R);
@@ -6044,7 +6046,7 @@ void Vehicle::applyWaterForces(double h, bool logParts) {
     hits.reserve(parts.size());
     double totalVol = 0.0;
     for(Part *p : parts) {
-        if(p->body == nullptr) { continue; }
+        if(p->body == nullptr || gearHidden(p)) { continue; }
         const water::Hull &wh = p->body->waterHull;
         if(!wh.valid()) { continue; }
         glm::dvec3 pPos;
@@ -9651,6 +9653,12 @@ bool Vehicle::isGrounded() {
     if(!frame->isRotFrame()) { return false; }
     const double r = glm::length(com);
     if(r <= 0.0) { return false; }
+    /* Afloat on a Mesh sea: the terrain height is the seabed, so a floating hull
+       would otherwise read as airborne and refuse rails warp forever. */
+    if(waterWet && m_parent->surface.has_sea
+       && std::abs(r - m_parent->waterSurfaceRadius()) < kShipGroundBand) {
+        return true;
+    }
     const double alt = r - m_parent->GetTerrainHeight(glm::vec3(glm::normalize(com)));
     return alt < kShipGroundBand;
 }
