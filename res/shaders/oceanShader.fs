@@ -86,6 +86,7 @@ void main()
     float px = tHit * (2.0 * tanHalf.x / viewport.x) / max(abs(dot(rayDir, N)), 1e-4);
     // pHit comes from gl_FragCoord, so fwidth(pHit) is only defined per 2x2 quad:
     // its wave fade banded, and from below that read as a stair-stepped window.
+    vec3 surfUp = N;
     vec3 wn = bodyRot * waveNormal(pHit, time, px);
     wn -= dot(wn, N) * N;
     N = normalize(N + wn * (0.035 * seaParams.y));
@@ -93,12 +94,27 @@ void main()
     // Fresnel: water reflects more at glancing angles (horizon) and is
     // more transparent looking straight down.
     float cosTheta = clamp(dot(N, -V), 0.0, 1.0);
-    float fresnel = pow(1.0 - cosTheta, 4.0);
 
-    // Specular sun highlight (Blinn-Phong, tight lobe for a sharp glint). 3.0 is
-    // this path's authored peak, so sea_glint=1 is the look the shell was tuned to.
+    /* Glint: tight while the pixel resolves the swell (the tilted normals ARE the
+       scatter there), widening once a pixel spans past it -- the unresolved slope
+       spread that reads as a glitter band from altitude. (p+2) holds the energy. */
     vec3 H = normalize(sunDir - V);
-    float spec = pow(max(dot(N, H), 0.0), 512.0) * (3.0 * seaParams.x);
+    float unres = clamp((px - 100.0) / 300.0, 0.0, 1.0);
+    float lobe = mix(512.0, 24.0, unres);
+    float spec = pow(max(dot(N, H), 0.0), lobe) * (3.0 * seaParams.x)
+               * mix(1.0, 26.0 / 514.0, unres);
+
+    /* What the sea mirrors. The sun lobe was the only term that ever moved with the
+       wave normals, so away from the sun's reflection a low flight sees painted
+       glass: a 2 degree tilt needs contrast to walk across (#1707). */
+    float dayUp = skyDay(dot(sunDir, surfUp));
+    vec3 refl = reflect(V, N);
+    float reflUp = clamp(dot(refl, surfUp), 0.0, 1.0);
+    vec3 skyMirror = mix(hazeColor, vec3(1.0), 0.35) * (0.10 + 0.90 * dayUp)
+                   * (0.35 + 0.65 * reflUp)
+                   + vec3(1.0, 0.96, 0.88)
+                   * (0.25 * pow(max(dot(refl, sunDir), 0.0), 12.0) * dayUp);
+    float F = 0.02 + 0.98 * pow(1.0 - cosTheta, 5.0);   // Schlick: water's F0 is 2%
 
     // Depth approximation: looking straight down = more water between
     // camera and sea floor = darker.  Glancing = shallow = lighter.
@@ -108,7 +124,8 @@ void main()
     // Sun lighting + a dim ambient so the night side isn't pure black.
     float diff = max(dot(N, sunDir), 0.0);
     vec3 color = waterColor * (0.06 + diff * 0.94 * cloudVis)
-               + vec3(1.0, 0.97, 0.92) * (spec * cloudVis);
+               + vec3(1.0, 0.97, 0.92) * (spec * cloudVis)
+               + skyMirror * (F * cloudVis);
 
     /* Under the surface (camAlt < 0) the outside shading is the wrong law: the
        ceiling is the sky seen through the water, inside Snell's window only, and
@@ -123,7 +140,7 @@ void main()
 
     // Alpha: mostly opaque from below (the surface is a wall), otherwise barely
     // transparent, fully reflective at the horizon.
-    float alpha = camAlt < 0.0 ? 1.0 : mix(0.82, 0.98, fresnel);
+    float alpha = camAlt < 0.0 ? 1.0 : mix(0.82, 0.98, F);
 
     /* Air haze above the datum; below it the water is the medium, so the
        camera->surface segment absorbs red first and scatters murk back. */

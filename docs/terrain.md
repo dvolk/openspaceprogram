@@ -689,8 +689,15 @@ from the hit distance and the camera's angular pixel size, since a screen quad h
 interpolant to take a derivative of — the old windows OPENED at the half (Nyquist) and
 ran to 2x the wavelength, so every band spent most of its life folded, and an
 axis-crossed set folded into a woven grid over the whole water band (#1590, #1706) —
-plus Fresnel, a tight sun glint, and alpha 0.82..0.98. Gains
-come from `seaParams` = the body's `sea_glint` / `sea_waves`.
+plus a Schlick Fresnel (F0 2%, and it drives alpha 0.82..0.98 too), a sun glint whose
+lobe widens from `pow 512` to `pow 24` once a pixel spans past the swell (with the
+`1/(p+2)` energy factor, so the widening is a glitter band and not a wash), and the sky
+the sea mirrors (#1707: the sun lobe was the only term that ever moved with the wave
+normals, so the sea's std across a water crop at 25 m was 2.9/7.8 levels and a low
+flight looked like painted glass; the mirror plus the widening lobe put it at
+5.4/17.3, and at 600 m from 3.4/9.0 to 9.5/26.2). The cost at the horizon: the
+luminance step from sky to sea there fell from 85.8 to 58.2 levels, still a clear line.
+Gains come from `seaParams` = the body's `sea_glint` / `sea_waves`.
 
 The visible coast is still the mesh's: `DrawLandMask`'s stencil (section 4) marks
 above-datum ground at full height detail, and the sea loses the depth test wherever
@@ -1112,6 +1119,15 @@ for a symbol, `git log --follow -- <path>` for a file that moved.
   are the vertices' own aux.y max and mesh radius floor — the first is full-detail
   ASL, which is why the mesh height is no substitute; the reject split and the
   477→174 draw / 1.04→0.25 ms bill are in section 4.
+- 12-22 — the sea gets a surface to show (#1706, #1707): `common/water.glsl` rotated
+  its band wavevectors off the body axes and cut every band to the octave
+  `[lambda/4, lambda/2]` of metres-per-pixel, because a band opened at its own Nyquist
+  half folds into a woven grid no matter how it is faded; `oceanShader.fs` mirrors the
+  sky (Schlick, the same `mix(hazeColor, white, 0.35) * (0.10 + 0.90 * skyDay)` spelling
+  the underwater ceiling uses) and widens its sun lobe with distance. Close water's
+  std across a crop went 2.9/7.8 → 5.4/17.3 levels. The flat-sea path
+  (`terrainShader.fs`) still reads waves only through the ground specular — the two
+  paths' shading units are #1594's to reconcile.
 
 ## 15 · Reports and measurement records
 
