@@ -408,6 +408,19 @@ screen quad and `oceanShader.fs` intersects the exact `oceanRadius` sphere per
 fragment and writes that hit as its depth (#1645, #1585), so the water's horizon is
 the datum circle at any altitude and shallow seabed cannot show through it.
 
+**Underwater** (`common/waterfog.glsl`): when the camera is inside a Mesh sea
+sphere (`TerrainBody::cameraUnderwater`), that body stops drawing its starfield,
+cloud deck, sky dome and rings, and both sea and terrain replace air haze with
+water: over the part of the view ray inside `seaLevelRadius()`,
+`exp(-vec3(0.12, 0.028, 0.016) * waterLen)` against an in-scatter of
+`sea_color * 0.30 * (0.06 + 0.94 * day)` -- red goes first, blue carries
+furthest, one authored vector rather than turbidity data. Terrain takes the fog
+from above the datum too, so a wet shore's floor seen across a bay loses its
+last metres of red; the surface skips it from above (a grazing hit is a
+zero-length water path) and uses it when submerged. From below, the surface is
+Snell's window: the sky within 48.6 deg of the vertical (smoothstep over
+`dot(N,V)` 0.62..0.70) and a mirror of the sea outside it.
+
 **Biomes** (`biomeFromAltitude(asl, latk, surface)`): Ocean by asl; then `polar`, `mountains`,
 `desert`, `midlands`, `lowlands` — the height buckets cut at the measured percentiles
 `biome_mid_m` / `biome_high_m` (p75/p95 of the land a root build walked) and the two climate words
@@ -660,9 +673,10 @@ small root: body-scale float at 600 km loses ~0.1 m to cancellation, and a per-p
 `gl_FragDepth` mixed coast samples (per-sample depth test, per-fragment depth) into a
 green halo that moved with view (#1494). The shader (`oceanShader.fs`) does body-space
 sine wave normals from `common/water.glsl` — three bands (swell ~153-294 m, chop
-~34-37 m, ripple ~4.6-5.5 m), each faded across its own `length(fwidth(pHit))`
-window, i.e. metres of surface per pixel, opening at half its wavelength where it
-would alias (#1590) — plus Fresnel, a tight sun glint, and alpha 0.82..0.98. Gains
+~34-37 m, ripple ~4.6-5.5 m), each faded across its own metres-of-surface-per-pixel
+window — solved from the hit distance and the camera's angular pixel size, since a
+screen quad has no interpolant to take a derivative of — opening at half its
+wavelength where it would alias (#1590) — plus Fresnel, a tight sun glint, and alpha 0.82..0.98. Gains
 come from `seaParams` = the body's `sea_glint` / `sea_waves`.
 
 The visible coast is still the mesh's: `DrawLandMask`'s stencil (section 4) marks
@@ -670,10 +684,9 @@ above-datum ground at full height detail, and the sea loses the depth test where
 that ground is nearer than its own sphere hit. So near land the shore follows the
 drawn terrain, and the analytic datum circle fills only water nothing claimed.
 
-Known problems (#1494): looking up from under the sea, the surface now covers the
-whole upward frame (it used to leave the sky dome showing) but shades as a flat
-gradient — no sun disc, no murk, no Snell window. The parked `underwater-rendering`
-branch (`res/shaders/common/waterfog.glsl`) is the follow-up. An analytic ray-sphere
+Known problems (#1494): the underwater view (above) has no sun disc or glitter in
+its window yet, and the mirror outside the window reflects a murk constant rather
+than the actual floor. An analytic ray-sphere
 sea with no shell at all was attempted and PARKED once: its coastline degenerated to
 terrain error measured at the datum (`stash@{0}`, exported to
 `reports/ocean-analytic-experiment2026_12_10/analytic-ocean.patch` — read both
@@ -1064,6 +1077,14 @@ for a symbol, `git log --follow -- <path>` for a file that moved.
   `reports/ocean-analytic-experiment2026_12_10/` (section 6). Its ray-sphere
   solve is what `204eb350` shipped; what it never solved was the coastline,
   which is why the shore here is still the veto's, not the solve's.
+- `2fef750b` + `221bd579` 12-22 — the sea reads its own numbers, then goes under
+  it: `oceanShader.fs`'s view vector, inside root and wave-fade width were float32
+  accidents at body scale (a 0.5 m staircase in every angle taken off `V`, a root
+  whose sign flips within 0.15 m of the surface, a derivative of a value built from
+  `gl_FragCoord`), and `common/waterfog.glsl` brings the underwater law — absorption
+  and murk on sea and terrain, no sky/deck/dome/rings for a body you are inside, and
+  Snell's window from below (#1494, #1652; the parked `underwater-rendering` branch,
+  minus the coverage proxy the quad made pointless).
 - `204eb350` 12-22 — **the sea loses its mesh** (#1585, #1494): `BuildOcean`
   attaches one screen quad instead of the 128-ring shell, since
   `oceanShader.fs` already solved the exact sphere per fragment (#1645) and an
