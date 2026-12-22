@@ -320,6 +320,8 @@ GeoPatch::GeoPatch(TerrainBody *body, Shader *shader, int depth, glm::vec3 v0, g
     // siblings unequal-edged and a single edge biases the LOD threshold.
     width_m = (double)body->radius * patchWidthUnit(v0, v1, v2, v3);
     relief_m = geom.relief_m;
+    height_lo = geom.height_lo;
+    aux_asl_hi = geom.aux_asl_hi;
     baked_mean = gridColourMean(geom);   // what a probe re-bakes against (#1638)
     // Exactly one depth carries the collision mesh, so parent and child never
     // both hold a hull. The level is the body's law depth capped by the visual
@@ -392,6 +394,10 @@ void GeoPatch::Draw(const Camera* camera, GeoPass pass) {
         return;   // the whole subtree is off-frustum
     }
     if(kids[0] == NULL) {
+        if(pass == GEO_LANDMASK
+           && !landMaskMatters(aux_asl_hi, height_lo, width_m, body->seaLevelRadius())) {
+            return;   // the walk covers the globe; the coastline does not (#1704)
+        }
         // Mesh is baked relative to `anchor`, so the per-patch MVP stays in
         // DOUBLE and the float32 uniform holds patch-scale numbers.
         const glm::dmat4 ModelView = camera->GetView()

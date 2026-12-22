@@ -102,6 +102,8 @@ struct GeoPatch {
     double centroid_height;   // [m] terrain radius at centroid
     double width_m;           // [m] mean edge chord
     double relief_m;          // [m] height span of this patch's own grid (#1687)
+    double height_lo;         // [m] mesh radius floor of that grid (#1704)
+    float aux_asl_hi;         // [m] top of its aux.y span: the mask's own test (#1704)
 
     /* What this patch painted, as a mean vertex rgb (#1638). The colours live on the
        GPU after the upload, so this 12-byte digest is the CPU-side witness that a bake

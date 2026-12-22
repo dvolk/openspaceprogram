@@ -486,9 +486,19 @@ and banded giants answer `None`. Classify only a `ready` body (#54).
   Earth orbit camera at `--terrain-px 1024`, 1080p MSAA4x, it is 314 draws and
   3.20 ms paint against 302 and 3.02 ms with `--no-sea-veto`; low over a coast, where
   the leaf set is deep, 1737 draws and 12.86 ms against 1110 and 11.39 ms -- 71.5 fps
-  against 80.0. Only patches whose drawn height span straddles the datum actually
-  need marking (above it the sea loses its own depth test, below it every fragment
-  discards), so that band is what a cheaper veto would walk.
+  against 80.0. `GeoPatch::Draw` now rejects the leaves the veto cannot change
+  (`landMaskMatters`), on two brackets `buildGridGeom` publishes. `aux_asl_hi` is the
+  vertex max of the exact value the `seaMask` discard reads -- the FULL-detail ASL, not
+  the band-limited mesh height, so a mesh sunk under the datum can still carry
+  coastline; linear interpolation makes that max the fragment max. `height_lo` is the
+  mesh radius floor: a whole patch clear of the water sphere leaves the sea losing its
+  own depth test there, skirt drop and chord sag included. Re-measured over the same
+  coast: 968 draws, 10.33 ms paint, 81.4 fps, against 1271 / 11.12 ms / 75.2 fps with
+  the reject off and 794 / 10.08 ms / 82.0 fps with `--no-sea-veto` -- the veto's bill
+  is 174 draws and 0.25 ms instead of 477 and 1.04. Which reject fires is all vantage:
+  open ocean 83% floor / 0% high-and-dry, coast 59% / 0%, 3 km over Everest 0.3% / 16%.
+  Nothing moves on screen: 1920x1080 before-vs-after at the coast pose has no pixel off
+  by more than 3/255, which is that pair's own run-to-run floor.
   `DrawLandMask` leaves the terrain program bound, and the sea drawn through the
   `seaMask` branch discards every fragment -- a screen quad's `aux` is all zero -- so
   the whole ocean vanishes with no error and a dry-looking globe still looks right
@@ -1093,6 +1103,12 @@ for a symbol, `git log --follow -- <path>` for a file that moved.
   coarse horizon can no longer veil far water, and `waterSurfaceRadius()`
   answers the datum rather than the shell's 0.1 m render offset. The atlas row
   reads "sea surface"; render/148 and render/149 followed the label.
+- 12-22 — the sea-mask walk pays for the coastline, not the globe (#1704): the
+  veto stamped every visible leaf, so `GeoPatch::Draw` now rejects leaves whose
+  bake brackets cannot change a pixel. The brackets (`aux_asl_hi`, `height_lo`)
+  are the vertices' own aux.y max and mesh radius floor — the first is full-detail
+  ASL, which is why the mesh height is no substitute; the reject split and the
+  477→174 draw / 1.04→0.25 ms bill are in section 4.
 
 ## 15 · Reports and measurement records
 

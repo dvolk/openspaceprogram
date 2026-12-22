@@ -1823,6 +1823,57 @@ int main() {
         }
     }
 
+    /* The sea-mask cull (#1704) reads two brackets off the bake, so the bake owes
+       exactly what its vertices carry -- and neither reject may swallow a coastline. */
+    {
+        const double R = 6000000.0;   // a body radius, metres
+        check(!landMaskMatters(-500.0f, R - 500.0, 1000.0, R),
+              "mask cull: a floor under the datum marks nothing");
+        check(!landMaskMatters(0.0f, R + 10.0, 1000.0, R),
+              "mask cull: aux.y == 0 discards, so there is nothing to mark");
+        check(landMaskMatters(0.01f, R + 10.0, 1000.0, R),
+              "mask cull: a hair of ASL still marks the coast");
+        check(landMaskMatters(3000.0f, R + 1000.0, 1000.0, R),
+              "mask cull: one patch of slack is not yet clear of the sphere");
+        check(!landMaskMatters(3000.0f, R + 1001.0, 1000.0, R),
+              "mask cull: land clear of the sphere needs no veto");
+
+        TerrainParams t = kerbin();
+        t.surface.has_sea = true;
+        t.surface.sea_level = 800.0f;
+        t.surface.ocean_mode = OceanMode::Mesh;   // the only mode the veto runs in
+        const double sea_r = (double)t.seaLevelRadius();
+        const glm::vec3 q1 = glm::normalize(glm::vec3( 1, 1, 1));
+        const glm::vec3 q2 = glm::normalize(glm::vec3(-1, 1, 1));
+        const glm::vec3 q3 = glm::normalize(glm::vec3(-1,-1, 1));
+        const glm::vec3 q4 = glm::normalize(glm::vec3( 1,-1, 1));
+        const GridGeom g = buildGridGeom(t, true, 1, q1, q2, q3, q4);
+        const int edge = 49 + 2;   // the skirt ring: one cell all round
+        double r_lo = DBL_MAX;
+        bool aux_src = true;
+        for(int i = 1; i < 50; i++) {
+            for(int j = 1; j < 50; j++) {
+                const TerrVert &v = g.verts[(size_t)j + (size_t)edge * (size_t)i];
+                const glm::dvec3 w = glm::dvec3(v.pos) + g.anchor;
+                r_lo = std::min(r_lo, glm::length(w));
+                const double full = terrainHeight(glm::normalize(glm::vec3(w)), t);
+                aux_src = aux_src && std::fabs((double)v.aux.y - (full - sea_r)) < 1.0;
+            }
+        }
+        float aux_all = -FLT_MAX;
+        for(const TerrVert &v : g.verts) { aux_all = std::max(aux_all, v.aux.y); }
+        check(g.aux_asl_hi == aux_all,
+              "mask cull: the aux bracket covers the skirt too (it copies the edge)");
+        check(std::fabs(g.height_lo - r_lo) < 1e-6 * t.radius,
+              "mask cull: the radius floor is the inner grid's own minimum");
+        check(aux_src, "mask cull: aux.y is the full-detail ASL, not the mesh height");
+        const double w = patchWidthUnit(q1, q2, q3, q4) * (double)t.radius;
+        check(g.aux_asl_hi > 0.0f && g.height_lo < sea_r + w,
+              "mask cull: a drowned root patch keeps its veto on aux.y");
+        check(!landMaskMatters(g.aux_asl_hi, sea_r + w + 1.0, w, sea_r),
+              "mask cull: the same bake clears the reject once the mesh is high and dry");
+    }
+
     if(g_failures == 0) {
         std::printf("test_terrain: all checks passed\n");
         return 0;

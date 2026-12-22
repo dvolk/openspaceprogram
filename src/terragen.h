@@ -2190,7 +2190,23 @@ struct GridGeom {
     /* [m] max-min band-limited height across the INNER grid. A cull sphere centred on the
        patch's mean radius has to carry this or relief pokes out of it (#1687). */
     double relief_m = 0.0;
+    /* [m] the mesh radius floor and the top of the aux.y span, across the INNER grid.
+       aux.y keeps full-detail relief while the mesh band-limits it, so the sea-mask
+       cull (#1704) cannot live off one height. */
+    double height_lo = 0.0;
+    float aux_asl_hi = 0.0f;
 };
+
+/* Can the land veto (#1703) change a pixel this patch draws? Only if aux.y can exceed
+   0 somewhere (linear interpolation: the vertex max is the fragment max) AND the mesh
+   can end up behind the water sphere -- a patch of slack covers the skirt drop and sag. */
+inline bool landMaskMatters(float aux_asl_hi, double height_lo, double width_m,
+                            double sea_r)
+{
+    if(aux_asl_hi <= 0.0f) { return false; }
+    if(height_lo > sea_r + width_m) { return false; }
+    return true;
+}
 
 // The colour digest #1638 pairs: a patch stores this as it bakes and a probe
 // re-bakes and recomputes it, same order and accumulation, so only a params
@@ -2272,6 +2288,7 @@ inline GridGeom buildGridGeom(const TerrainParams& t, bool has_skirt,
         }
     }
     geom.relief_m = h_hi - h_lo;
+    geom.height_lo = h_lo;
 
     /* Normals + material: central differences. Stencils past the patch sample the
        band-limited heightfield one cell outside -- same-depth neighbours use the
@@ -2293,6 +2310,7 @@ inline GridGeom buildGridGeom(const TerrainParams& t, bool has_skirt,
                                           * (double)t.radius / (double)(size - 1));
     const Surface &surf = t.surface;
     const float sea_r = (float)t.seaLevelRadius();
+    float asl_hi = 0.0f;   // what the mask's discard actually reads
     for (int i = off; i < off + size; i++) {
         for (int j = off; j < off + size; j++) {
             const int pi = i - off, pj = j - off;
@@ -2343,8 +2361,11 @@ inline GridGeom buildGridGeom(const TerrainParams& t, bool has_skirt,
             TerrVert &v = geom.verts[(size_t)j + (size_t)edge * (size_t)i];
             v.color = terrainMaterialColor(base, slope, concavity);
             v.aux = glm::vec4(ctr.tt, asl, concavity, shelf);
+            if(pi == 0 && pj == 0) { asl_hi = asl; }
+            else { asl_hi = std::max(asl_hi, asl); }
         }
     }
+    geom.aux_asl_hi = asl_hi;
 
     /* Skirt ring: a 45° wall from the patch boundary, one grid cell on both legs,
        the flare hiding under the neighbouring surface. Normal/colour copy the
