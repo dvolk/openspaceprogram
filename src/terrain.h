@@ -551,7 +551,6 @@ struct TerrainBody {
 
         ocean->shader->Bind();
         ocean->shader->setUniform_mat4(OceanU::Normal, glm::mat4(transform));
-        ocean->shader->setUniform_vec3(OceanU::CameraPos, glm::vec3(camera->GetPos()));
         ocean->shader->setUniform_vec3(OceanU::SeaColor, surface.sea_color);
         ocean->shader->setUniform_vec3(OceanU::LightDirection,
             glm::vec3(SunlightDir(this, sun, renderFrame)));

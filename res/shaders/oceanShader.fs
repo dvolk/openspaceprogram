@@ -2,7 +2,6 @@
 
 out vec4 fragColor;
 
-uniform vec3 cameraPos;
 uniform vec3 seaColor;
 uniform vec3 lightDirection;   // direction light travels (sun -> planet)
 uniform float time;
@@ -54,7 +53,10 @@ void main()
         if (tFar <= 0.0) discard;
         tHit = c / tFar;
     } else {
-        tHit = -b + sq;   // inside: the exit hit is the visible surface
+        /* Inside, -b + sq subtracts two ~4.5e6 floats: 0.3 m of noise on a 4 m
+           answer, and a flipped sign within ~0.15 m of the surface. The divided
+           form costs one op and stays exact (#1494). */
+        tHit = b >= 0.0 ? -c / (b + sq) : -b + sq;
     }
     if (tHit <= 0.0) discard;
     float fwd = tHit * dot(rayDir, camFwd);
@@ -63,8 +65,10 @@ void main()
     vec3 pHit = camLocal + tHit * rayDir;
 
     vec3 N = normalize(bodyRot * normalize(pHit));
-    vec3 hitWorld = (Normal * vec4(pHit, 1.0)).xyz;
-    vec3 V = normalize(hitWorld - cameraPos);    // camera -> surface
+    // camera -> surface, built from two body-local vectors: hitWorld - cameraPos
+    // subtracts two ~6.4e6 floats, which quantizes the direction in ~0.5 m blocks
+    // and stepped every angle this shader reads off V.
+    vec3 V = bodyRot * normalize(pHit - camLocal);
     vec3 sunDir = -lightDirection;               // towards the sun
 
     float cloudVis = 1.0;
@@ -78,7 +82,10 @@ void main()
     // Wave normals (common/water.glsl, shared with the flat-sea path #1585). The
     // field is unit rms, so 0.035 is this path's authored swell slope and the body's
     // sea_waves=1 asks for that same swell either way. The glint lobe stays per path.
-    vec3 wn = bodyRot * waveNormal(pHit, time, length(fwidth(pHit)));
+    float px = tHit * (2.0 * tanHalf.x / viewport.x) / max(abs(dot(rayDir, N)), 1e-4);
+    // pHit comes from gl_FragCoord, so fwidth(pHit) is only defined per 2x2 quad:
+    // its wave fade banded, and from below that read as a stair-stepped window.
+    vec3 wn = bodyRot * waveNormal(pHit, time, px);
     wn -= dot(wn, N) * N;
     N = normalize(N + wn * (0.035 * seaParams.y));
 

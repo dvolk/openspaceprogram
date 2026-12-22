@@ -98,12 +98,12 @@ static_assert(noHoles(NAMES), "cloudShader: NAMES has a hole, COUNT is wrong");
 }
 
 namespace OceanU {
-enum Slot : int { Normal, CameraPos, SeaColor, LightDirection, Time, CamRel,
+enum Slot : int { Normal, SeaColor, LightDirection, Time, CamRel,
                   HazeColor, HazeParams, SeaParams, CloudParams, CloudTex,
                   OceanRadius, CamAlt, CamRadial, CamFwd, CamRight, CamUp,
                   TanHalf, Viewport, ZNear, COUNT };
 inline constexpr std::array<const char *, COUNT> NAMES = {
-    "Normal", "cameraPos", "seaColor", "lightDirection", "time",
+    "Normal", "seaColor", "lightDirection", "time",
     "camRel", "hazeColor", "hazeParams", "seaParams",
     "cloudParams", "cloudTex", "oceanRadius",
     "camAlt", "camRadial", "camFwd", "camRight", "camUp", "tanHalf",

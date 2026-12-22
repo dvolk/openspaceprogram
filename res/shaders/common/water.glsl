@@ -27,9 +27,9 @@ vec3 waveRipple(vec3 p, float t) {
     return vec3(r1, r2, r1 + r2);
 }
 
-// One entry point so the paths cannot disagree. px is metres of surface per pixel,
-// length(fwidth(pHit)); each window opens at half that band's diagonal wavelength
-// -- the pixel where it would alias -- and closes near 2x. Slope halves per band.
+// One entry point so the paths cannot disagree. px is metres of surface per pixel:
+// fwidth of a mesh position, or solved analytically for the sea quad. Each window
+// opens at half its band's wavelength, closes near 2x; slope halves per band.
 vec3 waveNormal(vec3 p, float t, float px) {
     if(px > 300.0) { return vec3(0.0); }   // orbit: a pixel spans the whole swell
     vec3 n = waveField(p, t) * (1.0 - smoothstep(76.0, 300.0, px));
