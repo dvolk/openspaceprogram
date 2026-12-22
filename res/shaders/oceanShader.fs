@@ -1,17 +1,12 @@
 #version 450
 
-in vec3 worldPos0;
-in vec3 worldNormal0;
-in vec3 bodyPos0;
-
 out vec4 fragColor;
 
-uniform mat4 MVP;
 uniform vec3 cameraPos;
 uniform vec3 seaColor;
 uniform vec3 lightDirection;   // direction light travels (sun -> planet)
 uniform float time;
-uniform mat4 Normal;           // body-to-world (shared with VS)
+uniform mat4 Normal;           // body-to-world
 uniform vec3 camRel;           // camera relative to body centre (small numbers)
 uniform float oceanRadius;     // exact sea-shell radius [m] (#1645)
 uniform float camAlt;          // camera altitude above the sea sphere [m]
@@ -35,9 +30,9 @@ uniform sampler2D cloudTex;
 
 void main()
 {
-    // Exact sea sphere per fragment (#1645): the 128-grid chord sags ~45 m, so
-    // intersect the view ray with the true sphere and write that depth.
-    // Sub-camera frame + Vieta root + forward depth avoid body-scale cancellation.
+    /* This solve IS the sea surface: the draw is a screen quad, so nothing else
+       decides where water starts (#1645, #1585). Sub-camera frame + Vieta root +
+       forward depth avoid body-scale cancellation. */
     mat3 bodyRot = mat3(Normal);
     vec3 camLocal = transpose(bodyRot) * camRel;
     // Per-sample ray: the depth test runs per MSAA sample but gl_FragDepth is
@@ -83,7 +78,7 @@ void main()
     // Wave normals (common/water.glsl, shared with the flat-sea path #1585). The
     // field is unit rms, so 0.035 is this path's authored swell slope and the body's
     // sea_waves=1 asks for that same swell either way. The glint lobe stays per path.
-    vec3 wn = bodyRot * waveNormal(pHit, time, length(fwidth(bodyPos0)));
+    vec3 wn = bodyRot * waveNormal(pHit, time, length(fwidth(pHit)));
     wn -= dot(wn, N) * N;
     N = normalize(N + wn * (0.035 * seaParams.y));
 

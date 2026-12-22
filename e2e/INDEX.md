@@ -712,7 +712,7 @@ witness that stopped witnessing asserts nothing.
 | `render/146-map-plane-basis-venus.txt` | invariant | A retrograde-spin body's map slots do not mirror each other. |
 | `render/147-map-plane-basis-equatorial.txt` | invariant | The Orbital and Equatorial slots agree when they describe one plane. |
 | `render/148-ocean-flat-earth.txt` | invariant | Earth's sea is painted flat instead of using the sphere shell. |
-| `render/149-ocean-mesh-kerbin.txt` | invariant | Kerbin's sea uses the mesh shell with waves and glint. |
+| `render/149-ocean-mesh-kerbin.txt` | invariant | Kerbin's sea uses the mesh sea with waves and glint. |
 | `render/153-idle-occluded.txt` | invariant | An occluded window idles at the idle interval but the sim keeps ticking. |
 | `render/154-idle-off.txt` | invariant | With idle off, a hidden window changes nothing and no counter appears. |
 | `render/156-idle-rate-floor.txt` | invariant | The idle rate is clamped to physics_hz/8 and startup says so. |

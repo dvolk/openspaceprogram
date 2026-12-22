@@ -203,11 +203,9 @@ struct TerrainBody {
     /* Mean-sea sphere radius (#404). Apsides are radii from the CENTRE, so
        altitude subtracts THIS, not `radius`. */
     double seaLevelRadius() const { return (double)radius + (double)surface.sea_level; }
-    /* The water sphere PHYSICS rests on: the rendered sea shell's radius once
-       built (ocean_radius carries the 0.1 m z-fight offset), else the datum. */
-    double waterSurfaceRadius() const {
-        return ocean_radius > 0.0f ? (double)ocean_radius : seaLevelRadius();
-    }
+    /* The water sphere PHYSICS rests on: the datum. The sea renderer draws the
+       same sphere, so what floats and what paints cannot drift apart (#1585). */
+    double waterSurfaceRadius() const { return seaLevelRadius(); }
     /* A place on this body at CLEAR metres above the ANALYTIC ground -- the
        surface the mesh reaches for, so a pinned pose does not slide when the mesh
        changes. Needs `transform`, so the paint pass calls it (--free-cam-llh). */
@@ -306,6 +304,8 @@ struct TerrainBody {
 
     // res = latitude = longitude rings.
     Mesh *create_atmosphere_mesh(float radius, int res);
+    // NDC xy screen quad, CCW: the sea's coverage proxy (BuildOcean).
+    Mesh *create_screen_quad();
     // Flat annulus in the local XZ plane (normal +Y); res = angular segments.
     Mesh *create_ring_mesh(double inner, double outer, int res);
 
@@ -510,19 +510,17 @@ struct TerrainBody {
         });
     }
 
-    // Ocean shell on demand: a UV sphere at sea level; land keeps it off through
-    // the depth test and DrawLandMask's stencil. Only OceanMode::Mesh gets one.
+    /* Ocean on demand: one screen quad, because oceanShader.fs solves the surface
+       per fragment and only needs coverage; a sea-level sphere left the camera
+       outside its own chords below ~5 km on Earth (#1585). Mesh mode only. */
     void BuildOcean(Shader *oceanshader) {
         if(ocean != nullptr || !surface.has_sea
            || surface.ocean_mode != OceanMode::Mesh) return;
-        // Offset above sea level: coplanar surfaces z-fight at the coastline.
-        float shell_radius = (float)seaLevelRadius() + 0.1f;
-        Mesh *m = create_atmosphere_mesh(shell_radius, 128);
+        ocean_radius = (float)seaLevelRadius();
         ocean = new Shell;
-        ocean->mesh = m;
+        ocean->mesh = create_screen_quad();
         ocean->shader = oceanshader;
         ocean->texture = nullptr;
-        ocean_radius = shell_radius;
     }
 
     // One annulus per band in surface.rings.
@@ -547,19 +545,11 @@ struct TerrainBody {
     void DrawOcean(const Camera *camera, TerrainBody *sun,
                    Frame *renderFrame, double time, bool haze = true) {
         if(ocean == nullptr) return;
+        assert(!camera->ortho);   // the FS rebuilds its ray from fov/aspect/tanHalf
 
         const glm::dvec3 center = glm::dvec3(transform[3]);
-        const bool inside = glm::length(camera->GetPos() - center)
-                            < (double)ocean_radius;
-
-        const glm::dmat4 &View = camera->GetView();
-        glm::dmat4 ModelView = View * glm::translate(-camera->GetRenderOrigin())
-                               * transform;
-        glm::mat4 ModelViewFloat = ModelView;
-        const glm::mat4 &Projection = camera->GetProjection();
 
         ocean->shader->Bind();
-        ocean->shader->setUniform_mat4(OceanU::MVP, Projection * ModelViewFloat);
         ocean->shader->setUniform_mat4(OceanU::Normal, glm::mat4(transform));
         ocean->shader->setUniform_vec3(OceanU::CameraPos, glm::vec3(camera->GetPos()));
         ocean->shader->setUniform_vec3(OceanU::SeaColor, surface.sea_color);
@@ -617,7 +607,7 @@ struct TerrainBody {
         glActiveTexture(GL_TEXTURE0);
 
         /* Land veto (#1703): mark the pixels where this body's ground sits above the
-           datum, then paint the shell only where nothing claimed them. Cleared per
+           datum, then paint the sea only where nothing claimed them. Cleared per
            body, so a moon's land cannot punch a hole in a planet's sea. */
         const bool veto = sea_land_veto && ready && surface.has_sea
                         && surface.ocean_mode == OceanMode::Mesh;
@@ -633,27 +623,24 @@ struct TerrainBody {
             DrawLandMask(camera);
             glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
             glStencilFunc(GL_EQUAL, 0, 0xFF);
-            glStencilMask(0x00);     // the shell reads the veto, never writes it
+            glStencilMask(0x00);     // the sea reads the veto, never writes it
             /* DrawLandMask binds the terrain program to reach its aux.y. Bind the
-               shell's own program back: the mesh below belongs to it, and drawn with
-               the seaMask branch the sphere discards every fragment (its aux is 0). */
+               sea's own program back: the quad below belongs to it, and drawn with
+               the seaMask branch it would discard every fragment (its aux is 0). */
             ocean->shader->Bind();
         }
 
-        // Depth test so land occludes; no depth write.
+        /* Depth test so land occludes, plus depth WRITE: clouds and the sky dome
+           draw later with writes off, so a sea that writes nothing lets the dome's
+           coarse-mesh horizon lay a wavy veil over the far water (#1494). */
         glEnable(GL_BLEND);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-        glDepthMask(GL_FALSE);
-        if(inside) glCullFace(GL_FRONT);
-        /* DrawLandMask leaves the terrain program bound; a shell drawn through its
-           seaMask branch discards every fragment (a sphere mesh's aux is all zero),
-           which reads as "the ocean stopped rendering" rather than an error (#1703). */
+        glDepthMask(GL_TRUE);
+        // If DrawLandMask's program were still bound, the quad would discard (#1703).
         GLint boundShader = 0;
         glGetIntegerv(GL_CURRENT_PROGRAM, &boundShader);
         assert(boundShader == (GLint)ocean->shader->m_program);
         ocean->mesh->Draw();
-        if(inside) glCullFace(GL_BACK);
-        glDepthMask(GL_TRUE);
         glDisable(GL_BLEND);
         if(veto) {
             glDisable(GL_STENCIL_TEST);
@@ -948,7 +935,7 @@ struct TerrainBody {
     }
 
     /* The land veto (docs/terrain.md "Sea mask veto"): mark the pixels this body's
-       ground holds above the datum so the shell cannot water them over a coarse cell
+       ground holds above the datum so the sea cannot water them over a coarse cell
        (#1703). Same program and MVP math as Draw, so the mark lands on painted land. */
     void DrawLandMask(const Camera *camera) {
         if(!ready || !surface.has_sea

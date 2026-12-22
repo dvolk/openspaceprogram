@@ -1,13 +1,15 @@
-# Earth's sea renders flat ("surface.ocean": "flat" in the system JSON).
-# The ocean shell is a 128-ring UV sphere, so its flat faces sit ~radius/13300
-# below the sea-level sphere: ~45 m on Kerbin, invisible, but ~480 m on Earth,
-# where the sea floor sticks out above the water. Earth opts out and paints its
-# sea on a floor clamped to sea_level instead (terragen.h OceanMode).
+# The fixture's Earth opts out of the mesh sea ("surface.ocean": "flat" in the
+# system JSON) and paints its sea on a floor clamped to sea_level instead
+# (terragen.h OceanMode). Opting out used to be the fix for a body too big for
+# the 128-ring shell, whose flat faces sat ~radius/13300 under the sea sphere --
+# ~45 m on Kerbin, ~480 m on Earth, where the floor stuck out above the water.
+# #1585 removed that reason by solving the sphere per fragment, so the shipped
+# Earth runs mesh; the mode stays for bodies that want a dead-flat datum.
 #
-# The dossier reports both the authored mode and the shell the loader actually
+# The dossier reports both the authored mode and the surface the loader actually
 # built, so this pins the effect and not just the data: a BuildOcean guard that
-# regressed and handed Earth a shell too would fail here. The two modes' math is
-# pinned in test_terrain.cpp.
+# regressed and handed a flat body a sea renderer too would fail here. The two
+# modes' math is pinned in test_terrain.cpp.
 NAME ocean-flat-earth
 CLAIM Earth's sea is painted flat instead of using the sphere shell.
 KIND invariant
@@ -16,6 +18,6 @@ FORBID error:
 # Earth's own dossier block: the "seas" fact sits a dozen lines under the body
 # header, so match from the header with a non-greedy span.
 CHECK re.search(r"\[atlas\] Earth weight=.*?seas\s+yes, \+0 m, flat sea", out, re.S)
-# Earth is the only sea body in the shipped Solar System, so a flat sea means
-# the whole system renders without a single ocean shell.
-CHECK "ocean shell" not in out
+# The fixture's Earth is its only sea body, so a flat sea means the whole
+# fixture renders without a sea surface renderer at all.
+CHECK "sea surface" not in out

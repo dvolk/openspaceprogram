@@ -1,19 +1,11 @@
 #version 450
 
-in vec3 position;
-in vec3 normal;
-
-out vec3 worldPos0;
-out vec3 worldNormal0;
-out vec3 bodyPos0;
-
-uniform mat4 MVP;
-uniform mat4 Normal;   // body-to-world model matrix
+/* Coverage only: oceanShader.fs intersects the exact sea sphere per fragment
+   (#1645), so the geometry has to reach every pixel and nothing else. A mesh
+   sphere cannot: its chords sit 2.4 km inside, leaving the camera outside (#1585). */
+in vec3 position;   // xy = NDC, like the postfx quad (src/postfx.cpp)
 
 void main()
 {
-    gl_Position = MVP * vec4(position, 1.0);
-    worldPos0 = (Normal * vec4(position, 1.0)).xyz;
-    worldNormal0 = (Normal * vec4(normal, 0.0)).xyz;
-    bodyPos0 = position;   // body-space for stable wave patterns
+    gl_Position = vec4(position.xy, 0.0, 1.0);
 }

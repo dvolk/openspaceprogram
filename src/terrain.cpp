@@ -768,6 +768,23 @@ Mesh *TerrainBody::create_atmosphere_mesh(float radius, int res) {
     return mesh;
 }
 
+// The sea's coverage proxy: xy are NDC corners, oceanShader.vs passes them through,
+// so every pixel reaches oceanShader.fs, which decides where water is. CCW in NDC
+// keeps the quad alive under the global BACK cull.
+Mesh *TerrainBody::create_screen_quad() {
+    Mesh *mesh = new Mesh;
+    const glm::vec3 n(0.0f, 0.0f, 1.0f);
+    const PosNorColVertex verts[4] = {
+        PosNorColVertex(glm::vec3(-1.0f, -1.0f, 0.0f), n, glm::vec3(0.0f)),
+        PosNorColVertex(glm::vec3( 1.0f, -1.0f, 0.0f), n, glm::vec3(0.0f)),
+        PosNorColVertex(glm::vec3(-1.0f,  1.0f, 0.0f), n, glm::vec3(0.0f)),
+        PosNorColVertex(glm::vec3( 1.0f,  1.0f, 0.0f), n, glm::vec3(0.0f)),
+    };
+    const unsigned int idx[6] = { 0, 1, 2, 2, 1, 3 };
+    mesh->FromData(verts, 4, idx, 6, true);
+    return mesh;
+}
+
 // +Y is the body's spin axis (tilt is folded into initial_orient, see load_system).
 // Winding is CCW seen from +Y; DrawRings culls the far face so the underside shows.
 Mesh *TerrainBody::create_ring_mesh(double inner, double outer, int res) {

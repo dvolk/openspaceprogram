@@ -407,9 +407,10 @@ WorldShaders get_world_shaders() {
     w.cloud = load("res/shaders/cloudShader",
                    { "position", "normal", "uvParam" },
                    uniformsOf(CloudU::NAMES));
-    // Transparent shell at sea level; land pokes through via the depth test.
+    // Transparent sea: a screen quad, because oceanShader.fs solves the surface
+    // itself. Only "position" (NDC xy) reaches this program.
     w.ocean = load("res/shaders/oceanShader",
-                   { "position", "normal" },
+                   { "position" },
                    uniformsOf(OceanU::NAMES));
     // Flat annuli in the body's equatorial plane. Two-sided Lambert (the sun
     // can be above or below the plane).

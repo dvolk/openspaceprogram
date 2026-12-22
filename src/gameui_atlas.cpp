@@ -221,9 +221,10 @@ void atlasDossier(const TerrainBody &b, std::vector<AtlasFact> &f) {
                      (double)b.surface.sea_level,
                      oceanModeName(b.surface.ocean_mode));
             line("seas", v);
-            // The shell the loader actually BUILT, not the authored mode.
+            /* The surface the loader actually BUILT, not the authored mode. Mesh
+               mode draws this exact radius, so the row is the coast's datum (#1585). */
             if(b.ocean != nullptr) {
-                line("ocean shell", fmt_dist((double)b.ocean_radius,
+                line("sea surface", fmt_dist((double)b.ocean_radius,
                                              v, sizeof v));
             }
         } else { line("seas", "none"); }
