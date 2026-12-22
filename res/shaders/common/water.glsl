@@ -21,8 +21,8 @@ vec3 waveField(vec3 p, float t) {
 }
 
 // A band is a product of two sinusoids, so its spectrum sits on the DIAGONAL
-// wavevector: sqrt(0.031^2+0.027^2) is 153 m, not the 203 m its axis constants
-// read as. Shortest swell ~153 m, roll ~54 m, chop ~37 m, ripple ~5.5 m.
+// wavevector: swell ~153 m, roll ~54 m, chop ~37 m, ripple ~5.5 m. Each gets the
+// octave [lambda/4, lambda/2] of metres-of-surface-per-pixel, and nothing above it.
 vec3 waveRoll(vec3 p, float t) {
     const vec3 u = vec3( 0.574, 0.0,-0.819), v = vec3( 0.819, 0.0, 0.574);
     float e1 = sin(dot(p,u) * 0.090 + t * 1.6) * cos(dot(p,v) * 0.075 - t * 1.3);
@@ -45,16 +45,16 @@ vec3 waveRipple(vec3 p, float t) {
 }
 
 // One entry point so the paths cannot disagree. px is metres of surface per pixel:
-// fwidth of a mesh position, or solved analytically for the sea quad. A band is FULL
-// below a quarter of its wavelength and gone by one -- the half is Nyquist (#1706).
+// fwidth of a mesh position, or solved analytically for the sea quad. A band lives
+// only in [lambda/4, lambda/2]: past the half it folds, whatever its amplitude.
 vec3 waveNormal(vec3 p, float t, float px) {
-    if(px > 150.0) { return vec3(0.0); }   // a pixel spans the whole swell
-    vec3 n = waveField(p, t) * (1.0 - smoothstep(38.0, 150.0, px));
-    float fRoll = 1.0 - smoothstep(13.0, 54.0, px);
+    if(px > 76.0) { return vec3(0.0); }   // a pixel spans half the swell
+    vec3 n = waveField(p, t) * (1.0 - smoothstep(34.0, 76.0, px));
+    float fRoll = 1.0 - smoothstep(12.0, 27.0, px);
     if(fRoll > 0.0) { n += waveRoll(p, t) * (fRoll * 0.35); }
-    float fChop = 1.0 - smoothstep(9.0, 37.0, px);
+    float fChop = 1.0 - smoothstep(8.0, 18.5, px);
     if(fChop > 0.0) { n += waveChop(p, t) * (fChop * 0.5); }
-    float fRipple = 1.0 - smoothstep(1.4, 5.5, px);
+    float fRipple = 1.0 - smoothstep(1.3, 2.8, px);
     if(fRipple > 0.0) { n += waveRipple(p, t) * (fRipple * 0.25); }
     return n;
 }
