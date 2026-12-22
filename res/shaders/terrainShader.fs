@@ -477,11 +477,13 @@ void main()
     /* The medium at the ray's far end is aux0.y, the TRUE ASL the land veto
        discards on, never up0's sagging radius: #1703's lattice came back as murk. */
     const bool camIn = waterRadius > 0.0 && camAlt < 0.0;
-    if(!camIn) {
-        lit = applyHaze(lit, up0, sunDir);
-    }
+    /* Murk first: water is the leg nearer the fragment, and a chord that merely
+       clips the shell must not multiply the air's in-scatter away (#1712). */
     if(camIn || (waterRadius > 0.0 && aux0.y <= 0.0)) {
         lit = applyWaterFog(lit, camRel, up0, waterRadius, seaColour, sunDir);
+    }
+    if(!camIn) {
+        lit = applyHaze(lit, up0, sunDir);
     }
     fragColor = vec4(lit, 1.0);
 }

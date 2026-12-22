@@ -425,8 +425,16 @@ the datum over high ground and a near-tangent chord then buries the whole cell -
 that is how #1703's halftone lattice came back through the shading instead of
 the depth test (§14). So a wet shore's floor seen across a
 bay loses its last metres of red while a dry cliff across a bay keeps air haze;
-the surface skips the fog from above (a grazing hit is a zero-length water path)
-and uses it when submerged. From below, the surface is
+the surface skips the fog from above (a hit ON the shell is a zero-length water
+path) and uses it when submerged; a ray that only CLIPS the shell pays the whole
+near-tangent chord, which is the case #1703's sentence above is about. The two
+media **nest along the ray**: terrain takes the murk before the air haze, water
+being the inner leg and air the outer. Haze first let that chord multiply the
+air's own in-scatter down to nothing and leave only the murk constant, so coastal
+ground within a metre of the datum read near-black wherever MSAA gave a pixel a
+partial sample -- dashes along a far coast, gone at `--msaa none` (#1712). What
+the chord should be charged for is still open: it prices water the land veto
+already says is not there (#1713). From below, the surface is
 Snell's window: the sky within 48.6 deg of the vertical (smoothstep over
 `dot(N,V)` 0.62..0.70) and a mirror of the sea outside it.
 
@@ -1209,6 +1217,28 @@ for a symbol, `git log --follow -- <path>` for a file that moved.
   test that used to decide it put a camera 0.25 m under the datum on the air side
   77% of the time, and its answer turned with heading. `cameraUnderwater()`, which
   hides the sky and rings of the world you are inside, reads the same number.
+- 12-22 — #1712: the same chord, the other leg of it. A far coast grew dark dashes
+  that `--msaa none` erased. Every suspect looked guilty in a per-pixel average, so
+  each had to be killed by variant or reject: the land veto and the skirt left the
+  count untouched, inflating the sea's ray solve by up to 20 km moved 986 px and not
+  one dash, while the sea's own reject showed its ray clearing the datum by 5-20 m
+  at exactly those samples. The producer was `applyWaterFog` running AFTER
+  `applyHaze`: coastal ground within a metre of the datum pays for a grazing chord
+  of tens of km, so `trans` goes to zero and multiplies away the light the air had
+  already put there, leaving only the murk constant; MSAA then showed a pixel a
+  fraction of such samples against bright sea. Swapping them is the nesting the ray
+  really has (water innermost, air outermost): 192 dashes to 0 at the reported pose,
+  and 4x / 8x / none now resolve the same frame there. Cheap elsewhere -- mean
+  |diff| 1.97/255 over the coast frame, 2 px at the #1703 orbit pose. Two traps
+  worth remembering: an A/B across different `--msaa` modes is not a control (4x and
+  8x differ by more than the fix did), and a patch whose anchor text has drifted
+  reports maxdiff 0 for a fix that never landed -- assert a patch moved pixels.
+  Two guards re-checked afterwards because the reorder could have weakened either:
+  under `--no-haze` the swap is inert (`haze.glsl` early-returns) and the whole band
+  is murk-dark, so there is no contrast left to measure; and the #1703 mutation
+  (`aux0.y` -> the mesh radius) still collapses the green oracle through the new
+  order, 30834 to 11136. The chord is still charged for water the land veto denies
+  -- that modelling half is #1713.
 
 ## 15 · Reports and measurement records
 
