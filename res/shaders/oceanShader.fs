@@ -106,17 +106,18 @@ void main()
     float spec = pow(max(dot(N, H), 0.0), lobe) * (3.0 * seaParams.x)
                * mix(1.0, 26.0 / 514.0, unres);
 
-    /* What the sea mirrors. The sun lobe was the only term that ever moved with the
-       wave normals, so away from the sun's reflection a low flight sees painted glass
-       (#1707). No air, no sky to mirror: it rides `atmos`, not the haze switch. */
+    /* What the sea mirrors: the dome's own sky law along refl, so the horizon ramp,
+       the star's air glow and the sun lobe all ride the waved normal (#1707 put the
+       mirror in for the lobe alone). No air, no sky to mirror: it rides `atmos`. */
     float dayUp = skyDay(dot(sunDir, surfUp));
     vec3 refl = reflect(V, N);
     float reflUp = clamp(dot(refl, surfUp), 0.0, 1.0);
-    /* The mirrored sky is the dome's own colour along refl. A gain that bottoms
-       out as reflUp does painted a dark cliff at the waterline a few metres
-       above the sea: the horizon is the brightest sky there is (#1715). */
+    /* The dome is brightest at its horizon, and brightest of all there toward the
+       star; a mirror missing either paints a dark cliff along the waterline from a
+       low vantage, worst on the sunward half (#1715). pow 12 is the star's disc. */
     vec3 skyMirror = atmos
-                   * (domeSky(surfUp, sunDir, hazeColor, 1.0 - reflUp)
+                   * (domeSky(surfUp, sunDir, hazeColor, 1.0 - reflUp,
+                              pow(max(dot(refl, sunDir), 0.0), 2.0))
                    * (0.10 + 0.90 * dayUp)
                    + vec3(1.0, 0.96, 0.88)
                    * (0.25 * pow(max(dot(refl, sunDir), 0.0), 12.0) * dayUp));
@@ -139,6 +140,8 @@ void main()
     if (camAlt < 0.0) {
         vec3 hitUp = normalize(bodyRot * pHit);
         float day = skyDay(dot(sunDir, hitUp));
+        /* Snell's window looks UP, at the zenith's sky -- not the horizon-pale law
+           the dome and the above-water mirror share. #1494 still owes it a sun disc. */
         vec3 sky = atmos * mix(hazeColor, vec3(1.0), 0.35) * (0.10 + 0.90 * day);
         float window = smoothstep(0.62, 0.70, dot(N, V));
         color = mix(seaColor * 0.12, sky, window) * cloudVis;

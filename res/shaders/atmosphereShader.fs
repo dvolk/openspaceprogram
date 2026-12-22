@@ -45,8 +45,7 @@ void main()
         float local = dot(sunDir, N);                      // -1..+1 point facing
         float glow = max(0.0, dot(sunDir, V)); glow *= glow;  // towards the sun
 
-        sky = domeSky(N, sunDir, color, haze);   // sun side bright, horizon pale
-        sky += glow * vec3(1.0, 0.55, 0.30) * 0.55;               // warm sun glow
+        sky = domeSky(N, sunDir, color, haze, glow);   // ramp + pale horizon + glow
 
         float aBase = dayLit * (0.9 + 0.35 * haze) * (0.8 + 0.2 * (0.5 + 0.5 * local));
         // Dawn/dusk glare toward the sun, on the dome's own glow window: it is what

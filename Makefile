@@ -484,6 +484,10 @@ $(TESTDIR)/test_lookhist: $(TESTDIR)/obj/test_lookhist.o
 $(TESTDIR)/test_wavesource: $(TESTDIR)/obj/test_wavesource.o
 	$(CXX) -o $@ $^
 
+# one shared sky law (#1715): text over three shader sources, same shape as above.
+$(TESTDIR)/test_skylaw: $(TESTDIR)/obj/test_skylaw.o
+	$(CXX) -o $@ $^
+
 # wheel.h: the landing-gear ground law. Pure math -- no Bullet, no GL.
 $(TESTDIR)/test_wheels: $(TESTDIR)/obj/test_wheels.o
 	$(CXX) -o $@ $^
@@ -783,7 +787,7 @@ TESTS = test_frames test_spawn test_attitude test_slew3d test_gimbal test_actuat
         test_orbit test_orbitsample test_transfer test_porkchop test_surfmap test_eva \
         test_terrain test_drag test_solar test_groundtemp test_audio test_jet test_jobs test_orbitmap test_orbitcam \
         test_pick test_settings test_keys test_cli test_fmt test_resdir test_recorder test_retrograde test_skybox \
-        test_belts test_railangles test_scenarios test_buildings test_orient test_hooks test_glslname test_lookhist test_wavesource
+        test_belts test_railangles test_scenarios test_buildings test_orient test_hooks test_glslname test_lookhist test_wavesource test_skylaw
 
 # Short-name aliases: `make test_fuel` builds + runs one test (from the repo
 # root -- some need res/). `make test` runs the whole set.
