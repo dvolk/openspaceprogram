@@ -208,14 +208,22 @@ struct TerrainBody {
     /* The water sphere PHYSICS rests on: the datum. The sea renderer draws the
        same sphere, so what floats and what paints cannot drift apart (#1585). */
     double waterSurfaceRadius() const { return seaLevelRadius(); }
+    /* Camera height over the water sphere, doubles: |camRel| at 6.4e6 m carries
+       0.5 m of ulp, and the sign decides both the paint skip and the shading law,
+       so it is answered once on the CPU, never re-derived in a shader (#1708). */
+    double cameraSeaAltitude(const Camera *camera) const {
+        if(!surface.has_sea || surface.ocean_mode != OceanMode::Mesh) {
+            return 1e18;   // no sea to be under
+        }
+        // The float the shaders solve their sphere with: a sign must never
+        // disagree with the radius a fragment is measured against.
+        const double datum = (double)(float)waterSurfaceRadius();
+        return glm::length(camera->GetPos() - glm::dvec3(transform[3])) - datum;
+    }
     /* The camera under this body's sea (Mesh mode only): what lets the paint pass
        hide the sky, deck and rings of the world the player is inside of. */
     bool cameraUnderwater(const Camera *camera) const {
-        if(!surface.has_sea || surface.ocean_mode != OceanMode::Mesh) {
-            return false;
-        }
-        const glm::dvec3 center = glm::dvec3(transform[3]);
-        return glm::length(camera->GetPos() - center) < waterSurfaceRadius();
+        return cameraSeaAltitude(camera) < 0.0;
     }
     /* A place on this body at CLEAR metres above the ANALYTIC ground -- the
        surface the mesh reaches for, so a pinned pose does not slide when the mesh
@@ -909,11 +917,14 @@ struct TerrainBody {
                                 surface.terrace_step);
         shader->setUniform_vec1(TerrainU::PlanetRadius, (float)radius);
         shader->setUniform_vec1(TerrainU::SeaMask, 0.0f);
-        /* The sea as a VOLUME for light: the FS tests its own camera against this
-           radius, so a body with no mesh sea never absorbs (#1494). */
+        /* The sea as a VOLUME for light: this radius is what a segment absorbs
+           through, so a body with no mesh sea never does (#1494). Which side of it
+           the camera sits on is camAlt, from doubles, beside it (#1708). */
         shader->setUniform_vec1(TerrainU::WaterRadius,
             surface.has_sea && surface.ocean_mode == OceanMode::Mesh
                 ? (float)seaLevelRadius() : 0.0f);
+        shader->setUniform_vec1(TerrainU::CamAlt,
+                                (float)cameraSeaAltitude(camera));
 
         static Texture *detail_tex = get_texture("res/textures/terrain_detail.png");
         glActiveTexture(GL_TEXTURE0);

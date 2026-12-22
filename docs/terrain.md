@@ -409,18 +409,21 @@ fragment and writes that hit as its depth (#1645, #1585), so the water's horizon
 the datum circle at any altitude and shallow seabed cannot show through it.
 
 **Underwater** (`common/waterfog.glsl`): when the camera is inside a Mesh sea
-sphere (`TerrainBody::cameraUnderwater`), that body stops drawing its starfield,
-cloud deck, sky dome and rings, and both sea and terrain replace air haze with
-water: over the part of the view ray inside `seaLevelRadius()`,
-`exp(-vec3(0.12, 0.028, 0.016) * waterLen)` against an in-scatter of
-`sea_color * 0.30 * (0.06 + 0.94 * day)` -- red goes first, blue carries
-furthest, one authored vector rather than turbidity data. Terrain takes the fog
-from above the datum only where the ray ENDS under it, and that is decided by
-the vertex's true ASL (`aux0.y`, the number the land veto discards on), never by
-`up0`'s radius: a coarse leaf's chord dips below the datum over high ground, and
-a near-tangent chord then buries the whole cell (0.12/m over 100 m is total
-extinction) -- that is how #1703's halftone lattice came back through the
-shading instead of the depth section (§14). So a wet shore's floor seen across a
+sphere, that body stops drawing its starfield, cloud deck, sky dome and rings,
+and both sea and terrain replace air haze with water: over the part of the view
+ray inside `seaLevelRadius()`, `exp(-vec3(0.12, 0.028, 0.016) * waterLen)`
+against an in-scatter of `sea_color * 0.30 * (0.06 + 0.94 * day)` -- red goes
+first, blue carries furthest, one authored vector rather than turbidity data.
+Which side of the datum the camera sits on is answered once, in doubles, by
+`TerrainBody::cameraSeaAltitude`; the paint pass calls it directly and both
+shaders get the number as `camAlt`, because `|camRel|` at 6.4e6 m carries 0.5 m
+of ulp and a float32 `length(camRel) < waterRadius` changes its mind with camera
+heading. Terrain takes the fog from above the datum only where the ray ENDS
+under it, and that is decided by the vertex's true ASL (`aux0.y`, the number the
+land veto discards on), never by `up0`'s radius: a coarse leaf's chord dips below
+the datum over high ground and a near-tangent chord then buries the whole cell --
+that is how #1703's halftone lattice came back through the shading instead of
+the depth test (§14). So a wet shore's floor seen across a
 bay loses its last metres of red while a dry cliff across a bay keeps air haze;
 the surface skips the fog from above (a grazing hit is a zero-length water path)
 and uses it when submerged. From below, the surface is
@@ -1200,7 +1203,12 @@ for a symbol, `git log --follow -- <path>` for a file that moved.
   to ask the same question the veto asks: `aux0.y`, plus which side of the datum
   the camera sits on. Divers are untouched (0 px off at two fjord and bay poses);
   the cost is that dry ground across a bay no longer pays for water it does not
-  pass through, which was never a real water path anyway.
+  pass through, which was never a real water path anyway. The camera's side of
+  that question moved to the CPU with it — `TerrainU::CamAlt`, doubles set beside
+  `WaterRadius` — because `|camRel|` at 6.4e6 m carries 0.5 m of ulp: the float32
+  test that used to decide it put a camera 0.25 m under the datum on the air side
+  77% of the time, and its answer turned with heading. `cameraUnderwater()`, which
+  hides the sky and rings of the world you are inside, reads the same number.
 
 ## 15 · Reports and measurement records
 

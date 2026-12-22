@@ -47,6 +47,7 @@ uniform float seaShelfDepth; // [m] Flat-sea bathymetry fade; 0 = no shelf tint
 uniform float terraceStep;   // [m] authored terrace step; 0 = strata from max_height
 uniform float planetRadius;  // [m] base solid-body radius
 uniform float waterRadius;   // [m] Mesh-sea sphere; 0 = no water volume
+uniform float camAlt;        // [m] camera over that datum, from CPU doubles (#1708)
 
 #include "common/daylight.glsl"
 #include "common/haze.glsl"
@@ -473,16 +474,14 @@ void main()
     }
 
     vec3 lit = albedo * (diffuse + ambient) + glint * directVis + specCol;
-    /* The medium at the ray's far end is aux0.y, the TRUE ASL #1703's veto reads,
-       never up0's radius: a coarse leaf's chord dips under the datum over high
-       ground and a near-tangent chord buries the cell -- #1703's lattice again. */
-    if(waterRadius > 0.0 && length(camRel) < waterRadius) {
-        lit = applyWaterFog(lit, camRel, up0, waterRadius, seaColour, sunDir);
-    } else {
+    /* The medium at the ray's far end is aux0.y, the TRUE ASL the land veto
+       discards on, never up0's sagging radius: #1703's lattice came back as murk. */
+    const bool camIn = waterRadius > 0.0 && camAlt < 0.0;
+    if(!camIn) {
         lit = applyHaze(lit, up0, sunDir);
-        if(aux0.y <= 0.0) {   // wet shore, submerged floor: the ray ends in water
-            lit = applyWaterFog(lit, camRel, up0, waterRadius, seaColour, sunDir);
-        }
+    }
+    if(camIn || (waterRadius > 0.0 && aux0.y <= 0.0)) {
+        lit = applyWaterFog(lit, camRel, up0, waterRadius, seaColour, sunDir);
     }
     fragColor = vec4(lit, 1.0);
 }
