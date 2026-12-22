@@ -30,6 +30,7 @@ uniform vec4 waterParams;  // surface.sea_glint / sea_waves, --terrain-water ove
                            // x sea-level radius [m], y glint gain, z wave slope, w on.
                            // A Flat sea is terrain painted one colour; only Mesh bodies
                            // reach oceanShader.fs, so this is how Earth's sea shimmers.
+uniform float seaMask;    // >0.5: the land-veto pass -- mark stencil, shade nothing
 uniform float waterTime;
 
 /* Per-pixel colour law (src/terragen.h owns the C++ twin for probes). Ramps are
@@ -190,6 +191,15 @@ float waterMask() {
 
 void main()
 {
+    /* Land veto for the ocean shell: colour+depth writes are off, so the stencil
+       mark is the only output. aux0.y is the TRUE ASL, not the sagging mesh radius
+       -- that is why the coastline does not step by a cell (#1703). */
+    if(seaMask > 0.5) {
+        if(aux0.y <= 0.0) discard;
+        fragColor = vec4(0.0);
+        return;
+    }
+
     vec3 N = normalize(normal0);
     vec3 up = normalize(up0);
     vec3 bNorm = normalize(bodyNormal0);

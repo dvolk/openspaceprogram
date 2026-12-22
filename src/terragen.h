@@ -1796,7 +1796,7 @@ struct ColourTrace {
     float lat_w = 0.0f;      // latitude ramp's blend weight here
     glm::vec3 height_color{};  // before the latitude blend
     glm::vec3 lat_color{};     // what the latitude ramp would say
-    bool sea = false;        // the Flat-sea override repainted it
+    bool sea = false;        // below the datum: sea colour (Flat) or sea-toned floor
 };
 
 /* The surface color at a unit direction in the body's rotating frame: the exact
@@ -1862,9 +1862,9 @@ inline glm::vec3 terrainSurfaceColorH(const glm::vec3& p, const TerrainParams& t
         }
     }
 
-    /* A Flat-sea body paints its own sea. Decided at FULL height detail while the
-       height clamp runs at the grid's band-limited detail, so with a non-zero
-       sea_level a coarse patch gets a sea-level plain in its inland palette (#193). */
+    /* Below the datum the body paints its own sea: Flat takes seaColorAt (the
+       clamp IS the sea), Mesh darkens the floor the shell blends over (#1703).
+       Full height detail here, while the clamp runs band-limited, is #193's fix. */
     if (s.has_sea && height <= (float)t.seaLevelRadius()) {
         if (s.ocean_mode == OceanMode::Flat) {
             color = seaColorAt(s, p);
@@ -2235,22 +2235,9 @@ inline GridGeom buildGridGeom(const TerrainParams& t, bool has_skirt,
         // on Earth. Left float, since TerrVert::dir is float whatever the sample does.
         return terrainHeightFade(d, t, fade);
     };
-    /* A flat cell's triangle sags below the sphere by R(1-cos(diag/2)); lift
-       LAND vertices by that so the exact sea sphere cannot win the depth test
-       over coarse land. Cube-face centre cells are 2/root_edge = 1.625x nominal. */
-    const double cell_ang_max = (double)terrainDepthCellAngle(depth, size)
-                                * (2.0 / 1.2309594) * 1.02;
-    const double sag_lift = (double)t.radius
-                          * (1.0 - std::cos(cell_ang_max * 0.70710678));
-    const double sea_r_d = (double)t.seaLevelRadius();
-    const bool lift_sea = t.surface.has_sea
-                       && t.surface.ocean_mode == OceanMode::Mesh;
-    auto lifted = [&](double h) {
-        if(!lift_sea || h <= sea_r_d || sag_lift <= 0.0) { return h; }
-        const double t = std::clamp((h - sea_r_d) / (2.0 * sag_lift), 0.0,
-                                    1.0);
-        return h + sag_lift * t * t * (3.0 - 2.0 * t);
-    };
+    /* Vertices stay truthful: no chord-sag lift. The coast comes from aux.y's zero
+       contour, not from pushing coarse land over the sea sphere -- the lift cost the
+       coastal lowlands and could not be per-cell without cracking seams (#1703). */
 
     // The patch anchor (see GridGeom): quad centroid at the band-limited height.
     const glm::dvec3 cdir = glm::normalize(glm::dvec3(p1) + glm::dvec3(p2)
@@ -2281,7 +2268,7 @@ inline GridGeom buildGridGeom(const TerrainParams& t, bool has_skirt,
                 h_hi = std::max(h_hi, height);
             }
             geom.verts[(size_t)(j + off) + (size_t)edge * (i + off)] =
-                TerrVert(anchored(dd, lifted(height)), d, glm::vec3(0.0f));
+                TerrVert(anchored(dd, height), d, glm::vec3(0.0f));
         }
     }
     geom.relief_m = h_hi - h_lo;
@@ -2291,7 +2278,7 @@ inline GridGeom buildGridGeom(const TerrainParams& t, bool has_skirt,
        same fade, so seam normals and material colours match. */
     auto pos_at = [&](float u, float v) {
         const glm::dvec3 d = terrainSpherePointD(p1, p2, p3, p4, u, v);
-        return anchored(d, lifted(height_at((glm::vec3)d)));
+        return anchored(d, height_at((glm::vec3)d));
     };
     auto h_cell = [&](int pi, int pj) -> double {
         if (pi >= 0 && pi < size && pj >= 0 && pj < size) {
@@ -2386,7 +2373,7 @@ inline GridGeom buildGridGeom(const TerrainParams& t, bool has_skirt,
             const float one_cell = (float)(patch_w * h_edge / (double)(size - 1));
             const float flare = one_cell;   // patch-proportional length
             const float drop = flare;       // 45° wall
-            const glm::vec3 pos = anchored(d_edge, lifted(h_edge))
+            const glm::vec3 pos = anchored(d_edge, h_edge)
                                 + (float)flare * (glm::vec3)tang
                                 - drop * (glm::vec3)d_edge;
             geom.verts[(size_t)j + (size_t)edge * (size_t)i] =

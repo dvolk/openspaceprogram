@@ -387,7 +387,7 @@ static bool patchCulled(const GeoPatch *p, const TerrainBody *body,
     return false;
 }
 
-void GeoPatch::Draw(const Camera* camera, bool skirt_pass) {
+void GeoPatch::Draw(const Camera* camera, GeoPass pass) {
     if(patchCulled(this, body, camera, width_m * 2.0)) {
         return;   // the whole subtree is off-frustum
     }
@@ -400,21 +400,26 @@ void GeoPatch::Draw(const Camera* camera, bool skirt_pass) {
         shader->setUniform_mat4(TerrainU::MVP, camera->GetProjection()
                                    * glm::mat4(ModelView));
         shader->setUniform_vec3(TerrainU::Anchor, glm::vec3(anchor));
-        if(skirt_pass == false) {
-            mesh->Draw();
-        } else {
+        if(pass == GEO_SKIRT) {
             // Depth-tests against the terrain, so only the cracks/limb show.
             mesh->DrawSkirt();
         }
+        else {
+            mesh->Draw();
+            if(pass == GEO_LANDMASK) {
+                // Same pixels the colour pass paints, cracks included: an
+                // unmarked LOD crack would read as a line of sea (#1703).
+                mesh->DrawSkirt();
+            }
+        }
     }
     else {
-        kids[0]->Draw(camera, skirt_pass);
-        kids[1]->Draw(camera, skirt_pass);
-        kids[2]->Draw(camera, skirt_pass);
-        kids[3]->Draw(camera, skirt_pass);
+        kids[0]->Draw(camera, pass);
+        kids[1]->Draw(camera, pass);
+        kids[2]->Draw(camera, pass);
+        kids[3]->Draw(camera, pass);
     }
 }
-
 
 /* ---- Sun shadow map (terrain cast shadows; docs/terrain.md Ground lighting) ---- */
 static constexpr int kTerrainShadowSize = 2048;

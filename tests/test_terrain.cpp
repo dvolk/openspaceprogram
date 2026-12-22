@@ -866,9 +866,9 @@ int main() {
         }
     }
 
-    // 11c2. A lift rule that reads a vertex's NEIGHBOURS must reach one verdict for a
-    //       vertex two same-depth patches share. Siblings meet mirror-symmetric and do;
-    //       cross-face cousins (different uv maps) do not. 1 m: float32 pos, ~0.1 m.
+    // 11c2. Same-depth patches share grid vertices, so any offset needs one verdict
+    //       per shared vertex: siblings mirror-match, cross-face cousins do not. Also
+    //       pins the mesh truthful -- no chord-sag lift (#1703). 1 m: float32 pos.
     {
         const int gn = 49;                 // kGridVerts, skirtless
         struct BV { glm::dvec3 dir; double r; };
@@ -954,8 +954,7 @@ int main() {
                     " %.4f m (%.4f m among lifted)\n",
                     sib.shared, sib.lifted, sib.nz, sib.worst, sib.worst_lifted);
         check(sib.shared > 0, "lift seam: siblings do share grid vertices on this body");
-        check(sib.lifted > 0, "lift seam: and some carry a lift, so this bed is not"
-                              " comparing dry ground");
+        check(sib.lifted == 0, "lift: no vertex of a mesh-sea grid carries a lift");
         check(sib.worst < 1.0, "lift seam: siblings agree on a shared vertex (#1703)");
 
         // Cousins: +z and +x faces share the edge through (1,+-1,1). Subdivide both the
@@ -999,21 +998,9 @@ int main() {
         std::printf("    worst pair: A r %.1f  B r %.1f  field %.1f  -> lift A %.1f m,"
                     " lift B %.1f m\n",
                     cou.w_ra, cou.w_rb, cou.w_h, cou.w_ra - cou.w_h, cou.w_rb - cou.w_h);
-        check(cou.lifted > 0, "lift seam: cousins share lifted vertices too");
+        check(cou.shared > 0, "lift seam: cross-face patches do share vertices");
+        check(cou.lifted == 0, "lift: no cross-face vertex carries a lift either");
         check(cou.worst < 1.0, "lift seam: cousins agree on a shared vertex (#1703)");
-
-        // How close to the cliff edge is the sibling case? Sweep the datum across the
-        // relief band: wherever a coast crosses a patch edge inside the two maps'
-        // one-cell disagreement, one patch lifts and the other does not.
-        Seam sw;
-        for(float sl = -2000.0f; sl <= 2000.0f; sl += 100.0f) {
-            walk_siblings(sl, 1, 3, sw);
-        }
-        std::printf("  lift seam sweep: %d shared, %d lifted, %d with a gap over 41 datum"
-                    " settings, worst %.4f m (%.4f m among lifted)\n",
-                    sw.shared, sw.lifted, sw.nz, sw.worst, sw.worst_lifted);
-        check(sw.lifted > 0, "lift seam sweep: the sweep saw lifted shared vertices too");
-        check(sw.worst < 1.0, "lift seam: no datum in the relief band cracks a seam (#1703)");
     }
 
     // 11d. The leaf-depth law, and the probe that moves it: the cap is a cost policy

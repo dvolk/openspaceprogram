@@ -294,6 +294,7 @@ struct GameArgs {
     bool no_ocean = false;
     bool no_rings = false;
     bool no_skirt = false;
+    bool no_sea_veto = false;    // ocean shell stops reading the terrain's land mask
     bool no_ground_hold = false;   // #1682's clamp off, for measuring it
     bool no_haze = false;
 

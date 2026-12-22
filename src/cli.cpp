@@ -1783,6 +1783,11 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                  "tree that fills the LOD cracks between neighbouring patches "
                  "of different depth (debug: A/B what that second walk costs, "
                  "and see the gaps it hides)");
+    app.add_flag("--no-sea-veto", args.no_sea_veto,
+                 "Let the ocean shell paint wherever its own depth says so, "
+                 "skipping the pass where the terrain marks the pixels its "
+                 "full-detail height holds above the datum (debug: A/B what "
+                 "that mark costs, and see the coarse cells the mark hides)");
     app.add_flag("--no-haze", args.no_haze,
                  "Skip the distance haze on terrain and ocean (debug: A/B "
                  "the aerial perspective; the sky dome and limb rim stay)");

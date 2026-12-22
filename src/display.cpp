@@ -187,18 +187,23 @@ private:
                                    GL_TEXTURE_2D, m_resolveTex, 0);
         }
 
+        /* The land veto (#1703) needs a stencil, and one renderbuffer is the only
+           way to guarantee depth and stencil share a sample count: a separate
+           STENCIL_INDEX8 attachment read INCOMPLETE_MULTISAMPLE on radeonsi. */
         glGenRenderbuffers(1, &m_depthRB);
         glBindRenderbuffer(GL_RENDERBUFFER, m_depthRB);
         if(m_samples > 0) {
             glRenderbufferStorageMultisample(GL_RENDERBUFFER, m_samples,
-                                             GL_DEPTH_COMPONENT32F,
+                                             GL_DEPTH32F_STENCIL8,
                                              m_width, m_height);
         } else {
-            glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT32F,
+            glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH32F_STENCIL8,
                                   m_width, m_height);
         }
         glBindRenderbuffer(GL_RENDERBUFFER, 0);
         glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT,
+                                  GL_RENDERBUFFER, m_depthRB);
+        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT,
                                   GL_RENDERBUFFER, m_depthRB);
 
         GLenum status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
@@ -251,6 +256,7 @@ private:
     GLuint m_fbo;         // the scene draws here
     GLuint m_colorRB;     // multisample colour (0 without MSAA)
     GLuint m_depthRB;     // 32F, matching the draw target's sample count
+    GLuint m_stencilRB;   // 8-bit, same sample count: the land veto (#1703)
     GLuint m_resolveFbo;  // colour = m_resolveTex (0 without MSAA)
     GLuint m_resolveTex;
     int m_width;
@@ -607,7 +613,9 @@ void Renderer::Clear(float r, float g, float b, float a)
     check_gl_error();
     glClearColor(r, g, b, a);
     check_gl_error();
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    // Stencil starts empty: the land veto is written per mesh-sea body (render.cpp).
+    glClearStencil(0);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
     check_gl_error();
 }
 

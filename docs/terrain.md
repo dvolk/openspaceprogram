@@ -443,25 +443,46 @@ and banded giants answer `None`. Classify only a `ready` body (#54).
   skirt is a 45-degree wall one cell outside the boundary; it hides LOD cracks
   and only rasterizes at the limb under backface culling. Its triangles are the
   index tail (`num_inner` marks the boundary) and are EXCLUDED from collision.
-- **Chord-sag lift**: a flat grid cell's triangle sags below the true sphere by
-  `R(1 - cos(diag/2))`; on Earth at depth 2-3 that is 170-700 m, larger than
-  lowland elevation, so the exact sea sphere won the depth test and left blue
-  holes inside continents from orbit (FOV-dependent because it changes LOD
-  depth, view-angle stable). `buildGridGeom` adds that sag to LAND vertices on
-  Mesh-sea bodies only, ramped in over `2 * sag` above the waterline so the
-  coast zero-crossing does not step seaward by a cell; sea vertices stay
-  truthful and the sea floor keeps true relief. Invisible near the ground
-  (cm-scale at depth 9+ on Earth; depth 8 is 18 cm there) and sub-pixel where it
-  applies; collider depth moves far less than a millimetre.
-  The ramp is a trade, not a fix: land below `2 * sag` ASL gets only a partial
-  lift, so the shell still wins the depth test over low coastal ground at coarse
-  budgets -- a halftone of water inland of every coast, worst at `--terrain-px
-  1024` (#1703). And the rule must key on the vertex's OWN height: keyed on its
-  neighbours instead, the two same-depth patches meeting at a seam sample that
-  neighbour differently (one extrapolates its uv map, the other has a real cell),
-  reach different verdicts, and open a crack the size of the sag -- 67.7 m
-  measured across the +z/+x root faces, while siblings (mirror-symmetric) stay
-  clean. tests/test_terrain.cpp 11c2 pins both halves.
+- **Chord sag and the sea mask veto**: a flat grid cell's triangle sags below the
+  true sphere by `R(1 - cos(diag/2))`; on Earth at depth 2-3 that is 170-700 m,
+  larger than lowland elevation, so the exact sea sphere won the depth test and
+  left blue holes inside continents from orbit (FOV-dependent because it changes
+  LOD depth, view-angle stable). `buildGridGeom` used to lift LAND vertices by that
+  sag. It no longer does, and no vertex of a mesh-sea grid carries a lift: keyed on
+  the vertex's OWN height, land below `2 * sag` ASL got only a partial lift, so the
+  shell still beat it inland of every coast -- a halftone of water over the
+  lowlands, worst at `--terrain-px 1024` (#1703). Keyed on the CELL's verdict
+  instead, the two same-depth patches meeting at a seam sample that cell
+  differently (one extrapolates its uv map, the other has a real cell), reach
+  different verdicts, and open a crack the size of the sag -- 67.7 m measured across
+  the +z/+x root faces, while siblings (mirror-symmetric uv maps) stay clean.
+  tests/test_terrain.cpp 11c2 walks both kinds of seam and fails if any vertex is
+  off the measured height, so no topological lift rule comes back quietly.
+  What decides the coast now is the terrain's own height detail: after the terrain
+  pass, `TerrainBody::DrawLandMask` walks the patch tree again with colour and depth
+  WRITES off, and `terrainShader.fs`'s `seaMask` branch discards where `aux.y <= 0`,
+  so every pixel of above-datum ground -- skirt cracks included -- stamps the
+  stencil. `DrawOcean` then draws the shell with `glStencilFunc(GL_EQUAL, 0)`: water
+  only where no land claimed the pixel. The coastline is `aux.y`'s zero contour at
+  FULL height detail, so it does not step by a cell when the budget changes, and it
+  costs no slope amplification. The mark is per body (the stencil is cleared at each
+  `DrawOcean`), so a moon's land cannot punch a hole in a planet's sea; `--no-sea-veto`
+  skips the walk to A/B it. The scene target's depth buffer is `DEPTH32F_STENCIL8`
+  for this -- one renderbuffer means one sample count, which a separate
+  `STENCIL_INDEX8` attachment cannot promise (radeonsi answered that pairing with
+  `GL_FRAMEBUFFER_INCOMPLETE_MULTISAMPLE` at both 4x and 0x). The walk is not free:
+  Earth orbit camera at `--terrain-px 1024`, 1080p MSAA4x, it is 314 draws and
+  3.20 ms paint against 302 and 3.02 ms with `--no-sea-veto`; low over a coast, where
+  the leaf set is deep, 1737 draws and 12.86 ms against 1110 and 11.39 ms -- 71.5 fps
+  against 80.0. Only patches whose drawn height span straddles the datum actually
+  need marking (above it the shell loses its own depth test, below it every fragment
+  discards), so that band is what a cheaper veto would walk.
+  `DrawLandMask` leaves the terrain program bound, and a shell drawn through the
+  `seaMask` branch discards every fragment -- a sphere mesh's `aux` is all zero -- so
+  the whole ocean vanishes with no error and a dry-looking globe still looks right
+  from orbit. `DrawOcean` rebinds and asserts the shell's program for exactly that
+  trap: the first "the flood is gone" screenshot of this fix was the ocean not
+  rendering at all.
 - **LOD measure** (pure math, pinned by tests): `px_per_rad = 0.5*viewport_h /
   tan(fov/2)` (vertical fov; aspect cancels and must not appear), and a patch
   subdivides while its projected width `lodPxWidth(width_m, dist, px_per_rad)`
@@ -650,8 +671,8 @@ datum. The whole experiment lives in `stash@{0}` and is exported to
 `reports/ocean-analytic-experiment2026_12_10/analytic-ocean.patch` — read both
 before re-attempting an analytic sea, and don't drop the stash without it.
 Earth moved from Flat to Mesh once the exact-sphere depth, per-sample ray and
-chord-sag lift made the shell hold up at 6371 km; the Flat clamp and its
-bathymetry tint are retired on Earth.
+the sea mask veto (section 4) made the shell hold up at 6371 km; the Flat clamp
+and its bathymetry tint are retired on Earth.
 
 **OceanMode::Flat** — the terrain itself is clamped to `sea_level` (section 3),
 sea areas are painted `sea_color` as vertex colour, and there is no shell.
@@ -666,8 +687,10 @@ Ships/subs/swimming are #1651/#1652/#1653; #1495 is the umbrella.
 
 Sea-adjacent readouts: `Biome::Ocean` (needs `has_sea` AND asl <= 0 — a dry
 body's basin is Lowland), the surfmap's "ground+ocean" type (paints sea over
-the floor sweep), and `--no-ocean` (debug: see the sea floor without the water
-layer; Mesh-mode bodies only).
+the floor sweep), `--no-ocean` (debug: see the sea floor without the water
+layer; Mesh-mode bodies only) and `--no-sea-veto` (debug: leave the land
+stencil unwritten, so the shell's own depth draws the coast and the coarse-cell
+holes it hides come back).
 
 ## 7 · The shells that ride along
 

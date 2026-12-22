@@ -650,6 +650,7 @@ int main(int argc, char **argv)
     terrain_detail_mix = args.terrain_texture;
     terrain_skylight_gain = args.terrain_skylight;
     terrain_dusk_gain = args.terrain_dusk;
+    sea_land_veto = !args.no_sea_veto;
     if(!args.terrain_micro.empty()) {
         // Read by the surface loader, which prints the policy it ended up with.
         terrain_micro_amplitude = (float)args.terrain_micro[0];

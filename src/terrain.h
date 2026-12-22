@@ -73,6 +73,14 @@ struct TerrainLodStats {
     double relief_ratio = 0;// worst such span/width over live patches (#1687)
 };
 
+// What a leaf patch draws in this traversal: its surface, the crack skirt, or
+// both as the ocean shell's land veto.
+enum GeoPass : unsigned char { GEO_SURFACE, GEO_SKIRT, GEO_LANDMASK };
+
+// --no-sea-veto: skip the mark pass, so the shell's own exact-sphere depth
+// decides where the coast is. Debug A/B for what the mark costs and hides.
+inline bool sea_land_veto = true;
+
 struct GeoPatch {
     TerrainBody *body;
     Mesh *mesh;      // OWNED
@@ -108,9 +116,10 @@ struct GeoPatch {
              const GridGeom &geom);
     ~GeoPatch();
 
-    // skirt_pass=true draws only the skirt ring, which depth-tests against the
-    // terrain drawn first.
-    void Draw(const Camera* camera, bool skirt_pass);
+    // GEO_SKIRT draws only the skirt ring, which depth-tests against the terrain
+    // drawn first. GEO_LANDMASK draws both with colour/depth writes off and the
+    // seaMask branch of the shader on: it is the veto DrawOcean reads.
+    void Draw(const Camera* camera, GeoPass pass);
     /* Depth-only pass into the sun shadow map (body-frame VP, ortho half-extents). */
     void DrawShadow(Shader *sh, const glm::dmat4 &vp, double rv, double depth_half);
     // cam_bf: camera in body-fixed axes (spin undone). max_patch_px: subdivide
@@ -501,8 +510,8 @@ struct TerrainBody {
         });
     }
 
-    // Ocean shell on demand: a UV sphere at sea level; land pokes through via
-    // the depth test. Only OceanMode::Mesh gets one.
+    // Ocean shell on demand: a UV sphere at sea level; land keeps it off through
+    // the depth test and DrawLandMask's stencil. Only OceanMode::Mesh gets one.
     void BuildOcean(Shader *oceanshader) {
         if(ocean != nullptr || !surface.has_sea
            || surface.ocean_mode != OceanMode::Mesh) return;
@@ -607,15 +616,49 @@ struct TerrainBody {
             : glm::vec4(0.0f));
         glActiveTexture(GL_TEXTURE0);
 
+        /* Land veto (#1703): mark the pixels where this body's ground sits above the
+           datum, then paint the shell only where nothing claimed them. Cleared per
+           body, so a moon's land cannot punch a hole in a planet's sea. */
+        const bool veto = sea_land_veto && ready && surface.has_sea
+                        && surface.ocean_mode == OceanMode::Mesh;
+        if(veto) {
+            glClearStencil(0);
+            glClear(GL_STENCIL_BUFFER_BIT);
+            glEnable(GL_STENCIL_TEST);
+            glStencilFunc(GL_ALWAYS, 1, 0xFF);
+            glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
+            glStencilMask(0xFF);
+            glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+            glDepthMask(GL_FALSE);   // the mask only depth-TESTs: buried land must not claim
+            DrawLandMask(camera);
+            glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+            glStencilFunc(GL_EQUAL, 0, 0xFF);
+            glStencilMask(0x00);     // the shell reads the veto, never writes it
+            /* DrawLandMask binds the terrain program to reach its aux.y. Bind the
+               shell's own program back: the mesh below belongs to it, and drawn with
+               the seaMask branch the sphere discards every fragment (its aux is 0). */
+            ocean->shader->Bind();
+        }
+
         // Depth test so land occludes; no depth write.
         glEnable(GL_BLEND);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-        glDepthMask(false);
+        glDepthMask(GL_FALSE);
         if(inside) glCullFace(GL_FRONT);
+        /* DrawLandMask leaves the terrain program bound; a shell drawn through its
+           seaMask branch discards every fragment (a sphere mesh's aux is all zero),
+           which reads as "the ocean stopped rendering" rather than an error (#1703). */
+        GLint boundShader = 0;
+        glGetIntegerv(GL_CURRENT_PROGRAM, &boundShader);
+        assert(boundShader == (GLint)ocean->shader->m_program);
         ocean->mesh->Draw();
         if(inside) glCullFace(GL_BACK);
-        glDepthMask(true);
+        glDepthMask(GL_TRUE);
         glDisable(GL_BLEND);
+        if(veto) {
+            glDisable(GL_STENCIL_TEST);
+            glStencilMask(0xFF);
+        }
     }
 
     void DrawAtmosphere(const Camera *camera, TerrainBody *sun, Frame *renderFrame) {
@@ -864,6 +907,7 @@ struct TerrainBody {
         shader->setUniform_vec1(TerrainU::TerraceStep,
                                 surface.terrace_step);
         shader->setUniform_vec1(TerrainU::PlanetRadius, (float)radius);
+        shader->setUniform_vec1(TerrainU::SeaMask, 0.0f);
 
         static Texture *detail_tex = get_texture("res/textures/terrain_detail.png");
         glActiveTexture(GL_TEXTURE0);
@@ -894,12 +938,25 @@ struct TerrainBody {
 
         // Skirt pass fills LOD cracks between depths (and the limb).
         for(auto&& patch : patches) {
-            patch->Draw(camera, false);
+            patch->Draw(camera, GEO_SURFACE);
         }
         if(skirt) {
             for(auto&& patch : patches) {
-                patch->Draw(camera, true);
+                patch->Draw(camera, GEO_SKIRT);
             }
+        }
+    }
+
+    /* The land veto (docs/terrain.md "Sea mask veto"): mark the pixels this body's
+       ground holds above the datum so the shell cannot water them over a coarse cell
+       (#1703). Same program and MVP math as Draw, so the mark lands on painted land. */
+    void DrawLandMask(const Camera *camera) {
+        if(!ready || !surface.has_sea
+           || surface.ocean_mode != OceanMode::Mesh) { return; }
+        shader->Bind();
+        shader->setUniform_vec1(TerrainU::SeaMask, 1.0f);
+        for(auto&& patch : patches) {
+            patch->Draw(camera, GEO_LANDMASK);
         }
     }
 
