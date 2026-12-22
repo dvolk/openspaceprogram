@@ -28,6 +28,7 @@ uniform sampler2D cloudTex;
 #include "common/water.glsl"
 #include "common/waterfog.glsl"
 #include "common/cloudshadow.glsl"
+#include "common/skylaw.glsl"
 
 void main()
 {
@@ -111,9 +112,12 @@ void main()
     float dayUp = skyDay(dot(sunDir, surfUp));
     vec3 refl = reflect(V, N);
     float reflUp = clamp(dot(refl, surfUp), 0.0, 1.0);
+    /* The mirrored sky is the dome's own colour along refl. A gain that bottoms
+       out as reflUp does painted a dark cliff at the waterline a few metres
+       above the sea: the horizon is the brightest sky there is (#1715). */
     vec3 skyMirror = atmos
-                   * (mix(hazeColor, vec3(1.0), 0.35) * (0.10 + 0.90 * dayUp)
-                   * (0.35 + 0.65 * reflUp)
+                   * (domeSky(surfUp, sunDir, hazeColor, 1.0 - reflUp)
+                   * (0.10 + 0.90 * dayUp)
                    + vec3(1.0, 0.96, 0.88)
                    * (0.25 * pow(max(dot(refl, sunDir), 0.0), 12.0) * dayUp));
     float F = 0.02 + 0.98 * pow(1.0 - cosTheta, 5.0);   // Schlick: water's F0 is 2%

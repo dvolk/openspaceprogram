@@ -14,6 +14,7 @@ uniform float inside;          // 1 when the camera is inside the shell (surface
 uniform vec3 planetCenter;     // body centre, world coords (for the camera's local vertical)
 
 #include "common/daylight.glsl"
+#include "common/skylaw.glsl"
 
 void main()
 {
@@ -44,8 +45,7 @@ void main()
         float local = dot(sunDir, N);                      // -1..+1 point facing
         float glow = max(0.0, dot(sunDir, V)); glow *= glow;  // towards the sun
 
-        sky = mix(color, vec3(1.0), 0.30 * (0.5 + 0.5 * local));  // sun side bright
-        sky = mix(sky, vec3(0.85, 0.90, 1.0), 0.45 * haze);       // horizon haze
+        sky = domeSky(N, sunDir, color, haze);   // sun side bright, horizon pale
         sky += glow * vec3(1.0, 0.55, 0.30) * 0.55;               // warm sun glow
 
         float aBase = dayLit * (0.9 + 0.35 * haze) * (0.8 + 0.2 * (0.5 + 0.5 * local));

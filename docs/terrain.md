@@ -747,8 +747,17 @@ mirror plus the widening lobe put it at 5.4/17.3, and at 600 m from 3.4/9.0 to 9
 — both a downward aim over deep open ocean at `--no-haze`, 200x200 crop (#1707). The
 cost at the horizon: the
 luminance step from sky to sea there fell from 85.8 to 58.2 levels at the #1703 coast
-pose, still a clear line; the same step over open ocean in daylight runs 157 to 141,
-because the mirror mirrors a painted sky constant, not the rendered dome.
+pose, still a clear line; the same step over open ocean in daylight ran 157 to 141,
+because the mirror mirrored a painted sky constant, not the rendered dome. It mirrors
+the dome now: `common/skylaw.glsl` holds the surface-view sky law that
+`atmosphereShader.fs` paints with, so the sea reflects the same horizon-haze ramp the
+player is already looking at, and 7 m above open ocean the step collapses 111 -> 14
+(#1715). The gain that used to scale the mirror by the mirrored direction's elevation
+(`0.35 + 0.65 * reflUp`) is gone: Fresnel already gates that term, and the gain
+bottomed out exactly where the dome is brightest, which is what drew a dark cliff
+along the waterline from a low vantage. What it exposes instead is broad grazing
+streaks (mean band texture 0.06 -> 0.17) — that is where #1707 goes next, and the
+cloud deck is still not mirrored.
 Gains come from `seaParams` = the body's `sea_glint` / `sea_waves`.
 
 The visible coast is still the mesh's: `DrawLandMask`'s stencil (section 4) marks
@@ -1239,6 +1248,18 @@ for a symbol, `git log --follow -- <path>` for a file that moved.
   (`aux0.y` -> the mesh radius) still collapses the green oracle through the new
   order, 30834 to 11136. The chord is still charged for water the land veto denies
   -- that modelling half is #1713.
+- 12-22 — #1715: from 7 m above open ocean the sea drew a dark cliff along its own
+  waterline, and it read as a shelf of seabed. It was not terrain: the rows above the
+  edge are flat sky (199 luma, p5 = p95) and the sea under it read 88. `skyMirror`
+  carried a gain of `0.35 + 0.65 * reflUp`, and at grazing `reflUp ~ 0` -- the mirror
+  at its floor exactly where Fresnel asks it to dominate, mirroring a painted sky
+  constant instead of the dome that is brightest at the horizon. The law moved to
+  `common/skylaw.glsl` and both `atmosphereShader.fs` and `oceanShader.fs` call it, so
+  the sea mirrors the dome's own horizon-haze ramp along refl: step 111 -> 14, orbit
+  sea rgb +5%, #1712's dash count still 0, and the dome's pixels unmoved (the
+  extraction is a no-op there). Priced and dropped: mirroring off the un-waved normal,
+  to keep the broad grazing streaks the brightening brings -- step 14.1 vs 14.3, so
+  those streaks are not that term's doing.
 
 ## 15 · Reports and measurement records
 
