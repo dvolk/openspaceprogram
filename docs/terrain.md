@@ -31,7 +31,7 @@ analyzer, the corpus baseline, and a symptom-to-code-path rubric.
 | e2e | `render/95,96,189` (LOD), `render/148,149` (flat/mesh sea), `flight/1262-a` | LOD drill, sea modes, ground-roll reproducibility — 1262-a is intentionally RED until #1262 lands. |
 
 There is no `src/ocean.*`: the sea is two clauses inside the terrain system
-(`Surface::ocean_mode` + the on-demand shell in `TerrainBody`), not a subsystem.
+(`Surface::ocean_mode` + the on-demand sea draw in `TerrainBody`), not a subsystem.
 
 **Adjacent territory** (deliberately not mapped here — know where the border
 is):
@@ -401,13 +401,12 @@ Cloud shadows intersect the sun ray with the cloud shell and sample the same
 baked coverage map (`uv` and drift as `cloudShader`), attenuating direct light
 by up to 0.65 of cover. Ground specular is a GGX lobe whose roughness is soil
 0.90 / rock 0.66 / snow 0.46 / wet shore 0.28; it is off for Flat-sea water,
-which keeps its own wave-normal glint. The Mesh-sea and Flat-sea shells
-(`oceanShader.fs` / terrain water) read the same cloud shadow through
-`common/cloudshadow.glsl`, so a deck crossing a coast darkens both sides
-(#1501); the Mesh-sea shell does not yet take the terrain shadow map. The
-Mesh-sea shell is a 128x128 UV sphere whose facets sag inside the true sphere;
-the ocean fragment shader now intersects the exact `oceanRadius` sphere and
-writes that hit depth (#1645), so shallow seabed no longer shows through.
+which keeps its own wave-normal glint. Both sea paths read the same cloud shadow
+through `common/cloudshadow.glsl`, so a deck crossing a coast darkens both sides
+(#1501); the mesh sea does not yet take the terrain shadow map. Mesh mode draws one
+screen quad and `oceanShader.fs` intersects the exact `oceanRadius` sphere per
+fragment and writes that hit as its depth (#1645, #1585), so the water's horizon is
+the datum circle at any altitude and shallow seabed cannot show through it.
 
 **Biomes** (`biomeFromAltitude(asl, latk, surface)`): Ocean by asl; then `polar`, `mountains`,
 `desert`, `midlands`, `lowlands` — the height buckets cut at the measured percentiles
@@ -462,7 +461,7 @@ and banded giants answer `None`. Classify only a `ready` body (#54).
   pass, `TerrainBody::DrawLandMask` walks the patch tree again with colour and depth
   WRITES off, and `terrainShader.fs`'s `seaMask` branch discards where `aux.y <= 0`,
   so every pixel of above-datum ground -- skirt cracks included -- stamps the
-  stencil. `DrawOcean` then draws the shell with `glStencilFunc(GL_EQUAL, 0)`: water
+  stencil. `DrawOcean` then draws with `glStencilFunc(GL_EQUAL, 0)`: water
   only where no land claimed the pixel. The coastline is `aux.y`'s zero contour at
   FULL height detail, so it does not step by a cell when the budget changes, and it
   costs no slope amplification. The mark is per body (the stencil is cleared at each
@@ -475,12 +474,12 @@ and banded giants answer `None`. Classify only a `ready` body (#54).
   3.20 ms paint against 302 and 3.02 ms with `--no-sea-veto`; low over a coast, where
   the leaf set is deep, 1737 draws and 12.86 ms against 1110 and 11.39 ms -- 71.5 fps
   against 80.0. Only patches whose drawn height span straddles the datum actually
-  need marking (above it the shell loses its own depth test, below it every fragment
+  need marking (above it the sea loses its own depth test, below it every fragment
   discards), so that band is what a cheaper veto would walk.
-  `DrawLandMask` leaves the terrain program bound, and a shell drawn through the
-  `seaMask` branch discards every fragment -- a sphere mesh's `aux` is all zero -- so
+  `DrawLandMask` leaves the terrain program bound, and the sea drawn through the
+  `seaMask` branch discards every fragment -- a screen quad's `aux` is all zero -- so
   the whole ocean vanishes with no error and a dry-looking globe still looks right
-  from orbit. `DrawOcean` rebinds and asserts the shell's program for exactly that
+  from orbit. `DrawOcean` rebinds and asserts the sea's program for exactly that
   trap: the first "the flood is gone" screenshot of this fix was the ocean not
   rendering at all.
 - **LOD measure** (pure math, pinned by tests): `px_per_rad = 0.5*viewport_h /
@@ -640,39 +639,49 @@ load (#843): a giant has no surface to stand on. A datum standing at or above
 the body's highest ground only WARNs at load — the relief is an estimate, so
 the loader prints rather than refuses.
 
-**OceanMode::Mesh** — true relief everywhere; the water is a UV-sphere SHELL at
-`seaLevelRadius() + 0.1 m` (the 0.1 is a z-fight offset at the coastline),
-`TerrainBody::BuildOcean`, built on demand in `Finish`. Land pokes through via
-the depth test. Drawn after opaque terrain, blended, depth-write OFF, face
-culling flipped when the camera is inside the shell. Because the 128-grid
-mesh is inscribed and sags below the true sphere, the fragment shader
-intersects the view ray with the exact `oceanRadius` sphere in body space,
-writes that hit's depth (`gl_FragDepth = zNear / fwd`, zero-to-one reverse-Z,
-the same value the projection would give), and shades/waves from the exact hit
-point (#1645). The ray is rebuilt per MSAA sample from `gl_SamplePosition`
-and the camera basis in body space, the quadratic solved in the sub-camera
-frame with the Vieta small root: body-scale float at 600 km loses ~0.1 m to
-cancellation, and a per-pixel `gl_FragDepth` mixed coast samples (per-sample
-depth test, per-fragment depth) into a green halo that moved with view
-(#1494). The shader
-(`oceanShader.fs`) does body-space sine wave normals from `common/water.glsl` — three
-bands (swell ~153-294 m, chop ~34-37 m, ripple ~4.6-5.5 m), each faded across its own
-`length(fwidth(bodyPos0))` window, i.e. metres of surface per pixel, opening at half its
-wavelength where it would alias (#1590) — plus Fresnel, a tight sun glint, and alpha
-0.82..0.98. Gains come from `seaParams` = the body's `sea_glint` / `sea_waves`.
+**OceanMode::Mesh** — true relief everywhere; the sea carries no geometry of its
+own. `TerrainBody::BuildOcean` attaches one screen quad (`create_screen_quad`, NDC xy
+passed through by `oceanShader.vs`); its radius is the datum `seaLevelRadius()`, the
+same sphere `waterSurfaceRadius()` floats physics on, so what paints and what floats
+cannot drift apart. Drawn after opaque terrain, blended, with the depth test AND
+depth WRITE on: the cloud deck and sky dome draw later with writes off, so a sea that
+wrote nothing let the dome's coarse-mesh horizon lay a wavy veil over far water
+(#1494). Coverage is all the geometry owes, because the surface is solved per
+fragment: an inscribed 128-grid UV sphere has chords `R(1 - cos(diag/2))` inside the
+true sphere -- 2.4 km on Earth at its 351 km cell -- so below ~5 km the camera stood
+outside its own ocean and the whole sea vanished (#1585); inflating the mesh only
+moves the failure, since the camera then sits inside a back-facing sphere.
+`oceanShader.fs` intersects the view ray with the exact `oceanRadius` sphere in body
+space, writes that hit's depth (`gl_FragDepth = zNear / fwd`, zero-to-one reverse-Z,
+the same value the projection would give), and shades/waves from the exact hit point
+(#1645). The ray is rebuilt per MSAA sample from `gl_SamplePosition` and the camera
+basis in body space, the quadratic solved in the sub-camera frame with the Vieta
+small root: body-scale float at 600 km loses ~0.1 m to cancellation, and a per-pixel
+`gl_FragDepth` mixed coast samples (per-sample depth test, per-fragment depth) into a
+green halo that moved with view (#1494). The shader (`oceanShader.fs`) does body-space
+sine wave normals from `common/water.glsl` — three bands (swell ~153-294 m, chop
+~34-37 m, ripple ~4.6-5.5 m), each faded across its own `length(fwidth(pHit))`
+window, i.e. metres of surface per pixel, opening at half its wavelength where it
+would alias (#1590) — plus Fresnel, a tight sun glint, and alpha 0.82..0.98. Gains
+come from `seaParams` = the body's `sea_glint` / `sea_waves`.
 
-Known problems (#1494): the shell disappears when the camera is near it. The
-facet sag that let shallow seabed poke through was fixed by the exact-sphere
-depth above (#1645); the view-dependent coast halo was fixed by the per-sample
-ray above. An analytic
-ray-sphere sea (plus land mask, depth bias, tests, generator changes) was built
-once and PARKED: the coastline degenerates to terrain error measured at the
-datum. The whole experiment lives in `stash@{0}` and is exported to
+The visible coast is still the mesh's: `DrawLandMask`'s stencil (section 4) marks
+above-datum ground at full height detail, and the sea loses the depth test wherever
+that ground is nearer than its own sphere hit. So near land the shore follows the
+drawn terrain, and the analytic datum circle fills only water nothing claimed.
+
+Known problems (#1494): looking up from under the sea, the surface now covers the
+whole upward frame (it used to leave the sky dome showing) but shades as a flat
+gradient — no sun disc, no murk, no Snell window. The parked `underwater-rendering`
+branch (`res/shaders/common/waterfog.glsl`) is the follow-up. An analytic ray-sphere
+sea with no shell at all was attempted and PARKED once: its coastline degenerated to
+terrain error measured at the datum (`stash@{0}`, exported to
 `reports/ocean-analytic-experiment2026_12_10/analytic-ocean.patch` — read both
-before re-attempting an analytic sea, and don't drop the stash without it.
-Earth moved from Flat to Mesh once the exact-sphere depth, per-sample ray and
-the sea mask veto (section 4) made the shell hold up at 6371 km; the Flat clamp
-and its bathymetry tint are retired on Earth.
+before re-attempting, and don't drop the stash without it). What ships keeps that
+coast anchored by the veto instead of by the solve. Earth moved from Flat to Mesh
+once the exact-sphere depth, per-sample ray and the sea mask veto (section 4) made
+the shell hold up at 6371 km; the screen quad is what made it hold up near the coast.
+The Flat clamp and its bathymetry tint are retired on Earth.
 
 **OceanMode::Flat** — the terrain itself is clamped to `sea_level` (section 3),
 sea areas are painted `sea_color` as vertex colour, and there is no shell.
@@ -689,14 +698,15 @@ Sea-adjacent readouts: `Biome::Ocean` (needs `has_sea` AND asl <= 0 — a dry
 body's basin is Lowland), the surfmap's "ground+ocean" type (paints sea over
 the floor sweep), `--no-ocean` (debug: see the sea floor without the water
 layer; Mesh-mode bodies only) and `--no-sea-veto` (debug: leave the land
-stencil unwritten, so the shell's own depth draws the coast and the coarse-cell
+stencil unwritten, so the sea's own depth draws the coast and the coarse-cell
 holes it hides come back).
 
 ## 7 · The shells that ride along
 
 Built on demand in `TerrainBody::Finish`, all drawn after opaque terrain with
-blend on and depth-write off, in this order (render.cpp): **ocean, clouds,
-atmosphere rim, rings**. Ocean/clouds/atmosphere share the inside/outside
+blend on, in this order (render.cpp): **ocean, clouds, atmosphere rim, rings**.
+The sea writes depth, so whatever sits behind it is occluded; clouds, atmosphere
+and rings test depth but write none. Clouds/atmosphere share the inside/outside
 camera flip (cull FRONT when inside so the inner surface reads as a dome);
 rings instead flip on the camera's side of the equatorial plane, so the
 underside shows without both faces double-blending.
@@ -1051,7 +1061,17 @@ for a symbol, `git log --follow -- <path>` for a file that moved.
   march's sphere uses `reliefBound()` (#1478), and the verdict gets a witness
   (#1479).
 - Never committed: the analytic-sea experiment — `stash@{0}`, exported to
-  `reports/ocean-analytic-experiment2026_12_10/` (section 6).
+  `reports/ocean-analytic-experiment2026_12_10/` (section 6). Its ray-sphere
+  solve is what `204eb350` shipped; what it never solved was the coastline,
+  which is why the shore here is still the veto's, not the solve's.
+- `204eb350` 12-22 — **the sea loses its mesh** (#1585, #1494): `BuildOcean`
+  attaches one screen quad instead of the 128-ring shell, since
+  `oceanShader.fs` already solved the exact sphere per fragment (#1645) and an
+  inscribed sphere's chords sit 2.4 km inside Earth — below ~5 km the camera
+  was outside its own ocean. `DrawOcean` writes depth, so the sky dome's
+  coarse horizon can no longer veil far water, and `waterSurfaceRadius()`
+  answers the datum rather than the shell's 0.1 m render offset. The atlas row
+  reads "sea surface"; render/148 and render/149 followed the label.
 
 ## 15 · Reports and measurement records
 
