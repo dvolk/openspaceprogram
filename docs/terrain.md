@@ -682,11 +682,14 @@ basis in body space, the quadratic solved in the sub-camera frame with the Vieta
 small root: body-scale float at 600 km loses ~0.1 m to cancellation, and a per-pixel
 `gl_FragDepth` mixed coast samples (per-sample depth test, per-fragment depth) into a
 green halo that moved with view (#1494). The shader (`oceanShader.fs`) does body-space
-sine wave normals from `common/water.glsl` — three bands (swell ~153-294 m, chop
-~34-37 m, ripple ~4.6-5.5 m), each faded across its own metres-of-surface-per-pixel
-window — solved from the hit distance and the camera's angular pixel size, since a
-screen quad has no interpolant to take a derivative of — opening at half its
-wavelength where it would alias (#1590) — plus Fresnel, a tight sun glint, and alpha 0.82..0.98. Gains
+sine wave normals from `common/water.glsl` — four bands (swell ~153 m, roll ~54 m,
+chop ~37 m, ripple ~5.5 m), none crossed along the body axes, each faded across its
+own metres-of-surface-per-pixel window — solved from the hit distance and the camera's
+angular pixel size, since a screen quad has no interpolant to take a derivative of —
+FULL only below a quarter of its wavelength and gone by one: the old windows opened at
+the half, i.e. at Nyquist, which is exactly where folding starts, and an axis-crossed
+set folded into a woven grid over the whole water band (#1590, #1706) — plus Fresnel,
+a tight sun glint, and alpha 0.82..0.98. Gains
 come from `seaParams` = the body's `sea_glint` / `sea_waves`.
 
 The visible coast is still the mesh's: `DrawLandMask`'s stencil (section 4) marks
