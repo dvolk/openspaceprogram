@@ -46,10 +46,12 @@ uniform vec3 seaColour;
 uniform float seaShelfDepth; // [m] Flat-sea bathymetry fade; 0 = no shelf tint
 uniform float terraceStep;   // [m] authored terrace step; 0 = strata from max_height
 uniform float planetRadius;  // [m] base solid-body radius
+uniform float waterRadius;   // [m] Mesh-sea sphere; 0 = no water volume
 
 #include "common/daylight.glsl"
 #include "common/haze.glsl"
 #include "common/water.glsl"
+#include "common/waterfog.glsl"
 #include "common/cloudshadow.glsl"
 #include "common/noise.glsl"
 
@@ -470,7 +472,13 @@ void main()
               * (pow(max(dot(Nd, Hs), 0.0), 256.0) * waterParams.y);
     }
 
-    fragColor = vec4(applyHaze(albedo * (diffuse + ambient)
-                              + glint * directVis + specCol, up0,
-                              sunDir), 1.0);
+    vec3 lit = albedo * (diffuse + ambient) + glint * directVis + specCol;
+    /* Air haze only above the datum: under the sea the water is the medium, and it
+       eats red first. The fog itself no-ops on a ray that misses the sphere, so a
+       dry fragment seen across a bay still loses its last metres to the sea. */
+    if (!(waterRadius > 0.0 && length(camRel) < waterRadius)) {
+        lit = applyHaze(lit, up0, sunDir);
+    }
+    lit = applyWaterFog(lit, camRel, up0, waterRadius, seaColour, sunDir);
+    fragColor = vec4(lit, 1.0);
 }

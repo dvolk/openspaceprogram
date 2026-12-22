@@ -25,6 +25,7 @@ uniform sampler2D cloudTex;
 #include "common/daylight.glsl"
 #include "common/haze.glsl"
 #include "common/water.glsl"
+#include "common/waterfog.glsl"
 #include "common/cloudshadow.glsl"
 
 void main()
@@ -109,10 +110,28 @@ void main()
     vec3 color = waterColor * (0.06 + diff * 0.94 * cloudVis)
                + vec3(1.0, 0.97, 0.92) * (spec * cloudVis);
 
-    // Alpha: mostly opaque (you barely see the sea floor from orbit),
-    // fully reflective at the horizon.
-    float alpha = mix(0.82, 0.98, fresnel);
+    /* Under the surface (camAlt < 0) the outside shading is the wrong law: the
+       ceiling is the sky seen through the water, inside Snell's window only, and
+       a mirror of the sea outside it. N carries the waves, so the ring shimmers. */
+    if (camAlt < 0.0) {
+        vec3 hitUp = normalize(bodyRot * pHit);
+        float day = skyDay(dot(sunDir, hitUp));
+        vec3 sky = mix(hazeColor, vec3(1.0), 0.35) * (0.10 + 0.90 * day);
+        float window = smoothstep(0.62, 0.70, dot(N, V));
+        color = mix(seaColor * 0.12, sky, window) * cloudVis;
+    }
 
-    color = applyHaze(color, bodyRot * pHit, sunDir);
+    // Alpha: mostly opaque from below (the surface is a wall), otherwise barely
+    // transparent, fully reflective at the horizon.
+    float alpha = camAlt < 0.0 ? 1.0 : mix(0.82, 0.98, fresnel);
+
+    /* Air haze above the datum; below it the water is the medium, so the
+       camera->surface segment absorbs red first and scatters murk back. */
+    if (camAlt >= 0.0) {
+        color = applyHaze(color, bodyRot * pHit, sunDir);
+    } else {
+        color = applyWaterFog(color, camRel, bodyRot * pHit, oceanRadius,
+                              seaColor, sunDir);
+    }
     fragColor = vec4(color, alpha);
 }

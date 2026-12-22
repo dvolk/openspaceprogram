@@ -206,6 +206,15 @@ struct TerrainBody {
     /* The water sphere PHYSICS rests on: the datum. The sea renderer draws the
        same sphere, so what floats and what paints cannot drift apart (#1585). */
     double waterSurfaceRadius() const { return seaLevelRadius(); }
+    /* The camera under this body's sea (Mesh mode only): what lets the paint pass
+       hide the sky, deck and rings of the world the player is inside of. */
+    bool cameraUnderwater(const Camera *camera) const {
+        if(!surface.has_sea || surface.ocean_mode != OceanMode::Mesh) {
+            return false;
+        }
+        const glm::dvec3 center = glm::dvec3(transform[3]);
+        return glm::length(camera->GetPos() - center) < waterSurfaceRadius();
+    }
     /* A place on this body at CLEAR metres above the ANALYTIC ground -- the
        surface the mesh reaches for, so a pinned pose does not slide when the mesh
        changes. Needs `transform`, so the paint pass calls it (--free-cam-llh). */
@@ -894,6 +903,11 @@ struct TerrainBody {
                                 surface.terrace_step);
         shader->setUniform_vec1(TerrainU::PlanetRadius, (float)radius);
         shader->setUniform_vec1(TerrainU::SeaMask, 0.0f);
+        /* The sea as a VOLUME for light: the FS tests its own camera against this
+           radius, so a body with no mesh sea never absorbs (#1494). */
+        shader->setUniform_vec1(TerrainU::WaterRadius,
+            surface.has_sea && surface.ocean_mode == OceanMode::Mesh
+                ? (float)seaLevelRadius() : 0.0f);
 
         static Texture *detail_tex = get_texture("res/textures/terrain_detail.png");
         glActiveTexture(GL_TEXTURE0);

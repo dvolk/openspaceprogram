@@ -1290,9 +1290,14 @@ void paintWorld(Game &g) {
 
     const glm::dvec3 com = ship ? ship->get_center_of_mass() : glm::dvec3(0.0);
 
+    /* Being under a mesh sea is a mode of the whole frame, not of one shell: no
+       stars, no deck, no sky dome, no rings on the world the camera is inside of. */
+    const bool underwater = localBody != nullptr
+                         && localBody->cameraUnderwater(camera);
+
     // Starfield first as pure background: depth test and write off, one pass
     // regardless of how many bodies the scene has.
-    if(g.draw_starfield) {
+    if(g.draw_starfield && !underwater) {
         glDepthMask(GL_FALSE);
         glDisable(GL_DEPTH_TEST);
         g.skybox->Draw(camera, g.skyboxshader, sun->frame->GetOrientRelTo(rf),
@@ -1374,23 +1379,25 @@ void paintWorld(Game &g) {
         }
     }
 
-    // Transparent shells over the opaque bodies, depth-write off; cloud decks
-    // draw first (under the rim).
+    /* Transparent shells over the opaque bodies; cloud decks draw first (under the
+       rim). The sea writes depth so the dome cannot veil the far water (#1494); the
+       rest still only test depth. */
     if(g.world_drawing == true) {
         for(auto&& planet : planets) {
+            const bool under_here = underwater && planet == localBody;
             if(!g.args.no_ocean) {
                 planet->DrawOcean(camera, sun, rf, g.time, haze);
             }
-            if(!g.args.no_clouds) {
+            if(!g.args.no_clouds && !under_here) {
                 planet->DrawClouds(camera, sun, rf, g.time);
             }
-            if(!g.args.no_atmosphere) {
+            if(!g.args.no_atmosphere && !under_here) {
                 planet->DrawAtmosphere(camera, sun, rf);
             }
             /* Rings last: the depth test is what hides the far arc behind the
                planet. That test is real now -- the scene target's float depth
                separates a planet from its ring at any range (#263). */
-            if(!g.args.no_rings) {
+            if(!g.args.no_rings && !under_here) {
                 planet->DrawRings(camera, sun, rf);
             }
         }
