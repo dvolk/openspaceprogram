@@ -376,8 +376,8 @@ struct GameArgs {
     // Debug: W in [0..1] -- the share of every land colour's chroma mixed toward that
     // colour's own grey (#1623). -1 = as shipped, which is 0.5.
     float terrain_colour_wash = -1.0f;
-    // Debug: GLINT [WAVE] -- the water look (glint + wave normals) on the
-    // flat-sea path, which is the one Earth uses (#1585).
+    // Debug: GLINT [WAVE] -- override a sea body's surface.sea_glint /
+    // sea_waves on either sea path; Earth ships mesh (#1594, #1585).
     std::vector<double> terrain_water;
     // Debug: LON LAT whose star elevation --sun-place prints. A night pose and a
     // shadowed foreground measure the same in pixels; only the frames know.

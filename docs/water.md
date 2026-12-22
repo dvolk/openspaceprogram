@@ -7,9 +7,9 @@ Ships are #1651, submarines #1652, kerbal swimming #1653, waves/currents/wakes
 ## The datum
 
 The sea is a perfect sphere in the body's rotating frame. Physics uses
-`TerrainBody::waterSurfaceRadius()` — the rendered sea shell's radius
-(`ocean_radius`, which carries the 0.1 m z-fight offset) once built, else
-`seaLevelRadius()`. Mesh-mode seas only (`surface.ocean: "mesh"`, the default);
+`TerrainBody::waterSurfaceRadius()`, which answers `seaLevelRadius()` — the same
+sphere `oceanShader.fs` solves per pixel, since `204eb350` deleted the shell and its
+0.1 m z-fight offset, so what paints and what floats cannot drift apart. Mesh-mode seas only (`surface.ocean: "mesh"`, the default);
 `OceanMode::Flat` is kept for now and its clamped terrain still acts as ground
 with no water forces.
 
@@ -144,7 +144,7 @@ different volume in one hull, compared through `frac=`); which part witnesses a 
 whether a floating hull drifts; and everything about kerbals in water — a `Kerbal` IS a
 `Vehicle` (eva.h:16), so stage 1 already gives one buoyancy and water drag, which is either a
 nice accident or the premise of #1653. Open: #1663 (the applier missing the COM-offset torque
-cancellation), #1664 (the rendered sea floats 0.1 m over the datum the law uses), #1665 (a
+cancellation), #1664 (the datum the law uses is a render-side float that appears mid-flight), #1665 (a
 part with no valid water hull is silently skipped), #1667 (`feltAccel` ignores water drag, so
 the HUD and the screen shake never feel a splash), #1668, #1669, #1670.
 
