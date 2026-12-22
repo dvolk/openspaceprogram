@@ -453,6 +453,15 @@ and banded giants answer `None`. Classify only a `ready` body (#54).
   truthful and the sea floor keeps true relief. Invisible near the ground
   (cm-scale at depth 9+ on Earth; depth 8 is 18 cm there) and sub-pixel where it
   applies; collider depth moves far less than a millimetre.
+  The ramp is a trade, not a fix: land below `2 * sag` ASL gets only a partial
+  lift, so the shell still wins the depth test over low coastal ground at coarse
+  budgets -- a halftone of water inland of every coast, worst at `--terrain-px
+  1024` (#1703). And the rule must key on the vertex's OWN height: keyed on its
+  neighbours instead, the two same-depth patches meeting at a seam sample that
+  neighbour differently (one extrapolates its uv map, the other has a real cell),
+  reach different verdicts, and open a crack the size of the sag -- 67.7 m
+  measured across the +z/+x root faces, while siblings (mirror-symmetric) stay
+  clean. tests/test_terrain.cpp 11c2 pins both halves.
 - **LOD measure** (pure math, pinned by tests): `px_per_rad = 0.5*viewport_h /
   tan(fov/2)` (vertical fov; aspect cancels and must not appear), and a patch
   subdivides while its projected width `lodPxWidth(width_m, dist, px_per_rad)`

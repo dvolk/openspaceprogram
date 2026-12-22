@@ -866,6 +866,156 @@ int main() {
         }
     }
 
+    // 11c2. A lift rule that reads a vertex's NEIGHBOURS must reach one verdict for a
+    //       vertex two same-depth patches share. Siblings meet mirror-symmetric and do;
+    //       cross-face cousins (different uv maps) do not. 1 m: float32 pos, ~0.1 m.
+    {
+        const int gn = 49;                 // kGridVerts, skirtless
+        struct BV { glm::dvec3 dir; double r; };
+        struct Seam {
+            int shared = 0, lifted = 0, nz = 0;
+            double worst = 0.0, worst_lifted = 0.0;
+            double w_ra = 0.0, w_rb = 0.0, w_h = 0.0;   // the worst pair, for the print
+        };
+        auto sea_body = [](float sea_level) {
+            TerrainParams t = kerbin();
+            t.surface.has_sea = true;
+            t.surface.sea_level = sea_level;
+            t.surface.ocean_mode = OceanMode::Mesh;
+            return t;
+        };
+        auto bverts = [&](const GridGeom &g) {
+            std::vector<BV> v;
+            for(int i = 0; i < gn; i++) {
+                for(int j = 0; j < gn; j++) {
+                    if(i && i != gn - 1 && j && j != gn - 1) continue;
+                    const glm::dvec3 w = glm::dvec3(g.verts[(size_t)j + (size_t)gn * i].pos)
+                                       + g.anchor;
+                    v.push_back({ glm::normalize(w), glm::length(w) });
+                }
+            }
+            return v;
+        };
+        auto compare = [&](const TerrainParams &t, int depth, const glm::vec3 qa[4],
+                           const glm::vec3 qb[4], Seam &s) {
+            const float fade = terrainDepthFade(depth, kGridVerts, t.surface.frequency);
+            const GridGeom ga = buildGridGeom(t, false, depth, qa[0], qa[1], qa[2], qa[3]);
+            const GridGeom gb = buildGridGeom(t, false, depth, qb[0], qb[1], qb[2], qb[3]);
+            const std::vector<BV> va = bverts(ga), vb = bverts(gb);
+            for(const BV &a : va) {
+                const BV *best = nullptr;
+                double bd = 1e30;
+                for(const BV &b : vb) {
+                    const double d = 1.0 - glm::dot(a.dir, b.dir);
+                    if(d < bd) { bd = d; best = &b; }
+                }
+                if(!best || bd > 1e-11) { continue; }          // not the same vertex
+                s.shared++;
+                const double gap = std::fabs(a.r - best->r);
+                if(gap > 1e-12) { s.nz++; }
+                if(gap > s.worst) {
+                    s.worst = gap;
+                    s.w_ra = a.r; s.w_rb = best->r;
+                    s.w_h = terrainHeightFade((glm::vec3)a.dir, t, fade);
+                }
+                // The lift a vertex carries is its radius minus the field's own height
+                // there; only lifted pairs can disagree by a sag.
+                if(std::fabs(a.r - terrainHeightFade((glm::vec3)a.dir, t, fade)) > 1.0) {
+                    s.lifted++;
+                    s.worst_lifted = std::max(s.worst_lifted, gap);
+                }
+            }
+        };
+        auto walk_siblings = [&](float sea_level, int branches, int depth_hi, Seam &acc) {
+            const TerrainParams t = sea_body(sea_level);
+            for(int branch = 0; branch < branches; branch++) {
+                glm::vec3 q[4] = { p1, p2, p3, p4 };
+                {   // step down the chosen branch, so branches see different ground
+                    glm::vec3 kid[4][4];
+                    subdivideCorners(q[0], q[1], q[2], q[3], kid);
+                    for(int k = 0; k < 4; k++) { q[k] = kid[branch][k]; }
+                }
+                for(int depth = 2; depth <= depth_hi; depth++) {
+                    glm::vec3 kid[4][4];
+                    subdivideCorners(q[0], q[1], q[2], q[3], kid);
+                    for(int x = 0; x < 4; x++) {
+                        for(int y = x + 1; y < 4; y++) {
+                            compare(t, depth, kid[x], kid[y], acc);
+                        }
+                    }
+                    q[0] = kid[0][0]; q[1] = kid[0][1];
+                    q[2] = kid[0][2]; q[3] = kid[0][3];
+                }
+            }
+        };
+        Seam sib;
+        walk_siblings(800.0f, 3, 5, sib);
+        std::printf("  lift seam (siblings): %d shared, %d lifted, %d with a gap, worst"
+                    " %.4f m (%.4f m among lifted)\n",
+                    sib.shared, sib.lifted, sib.nz, sib.worst, sib.worst_lifted);
+        check(sib.shared > 0, "lift seam: siblings do share grid vertices on this body");
+        check(sib.lifted > 0, "lift seam: and some carry a lift, so this bed is not"
+                              " comparing dry ground");
+        check(sib.worst < 1.0, "lift seam: siblings agree on a shared vertex (#1703)");
+
+        // Cousins: +z and +x faces share the edge through (1,+-1,1). Subdivide both the
+        // same number of levels and compare the children that meet on that edge.
+        const glm::vec3 fB[4] = { glm::normalize(glm::vec3( 1, 1, 1)),
+                                  glm::normalize(glm::vec3( 1, 1,-1)),
+                                  glm::normalize(glm::vec3( 1,-1,-1)),
+                                  glm::normalize(glm::vec3( 1,-1, 1)) };
+        Seam cou;
+        for(float sl = -2000.0f; sl <= 2000.0f; sl += 250.0f) {
+            const TerrainParams t = sea_body(sl);
+            glm::vec3 a[4] = { p1, p2, p3, p4 };
+            glm::vec3 b[4] = { fB[0], fB[1], fB[2], fB[3] };
+            for(int depth = 1; depth <= 4; depth++) {
+                glm::vec3 ka[4][4], kb[4][4];
+                subdivideCorners(a[0], a[1], a[2], a[3], ka);
+                subdivideCorners(b[0], b[1], b[2], b[3], kb);
+                bool stepped = false;
+                for(int x = 0; x < 4; x++) {
+                    for(int y = 0; y < 4; y++) {
+                        int sh = 0;   // two shared corners = they meet along an edge
+                        for(int u = 0; u < 4; u++) {
+                            for(int v = 0; v < 4; v++) {
+                                if(glm::dot(ka[x][u], kb[y][v]) > 0.999999) { sh++; }
+                            }
+                        }
+                        if(sh < 2) { continue; }
+                        compare(t, depth, ka[x], kb[y], cou);
+                        if(!stepped) {         // follow one boundary chain down the tree
+                            for(int k = 0; k < 4; k++) { a[k] = ka[x][k]; b[k] = kb[y][k]; }
+                            stepped = true;
+                        }
+                    }
+                }
+                if(!stepped) { break; }
+            }
+        }
+        std::printf("  lift seam (cousins, cross-face): %d shared, %d lifted, worst %.4f m"
+                    " (%.4f m among lifted)\n",
+                    cou.shared, cou.lifted, cou.worst, cou.worst_lifted);
+        std::printf("    worst pair: A r %.1f  B r %.1f  field %.1f  -> lift A %.1f m,"
+                    " lift B %.1f m\n",
+                    cou.w_ra, cou.w_rb, cou.w_h, cou.w_ra - cou.w_h, cou.w_rb - cou.w_h);
+        check(cou.lifted > 0, "lift seam: cousins share lifted vertices too");
+        check(cou.worst < 1.0, "lift seam: cousins agree on a shared vertex (#1703)");
+
+        // How close to the cliff edge is the sibling case? Sweep the datum across the
+        // relief band: wherever a coast crosses a patch edge inside the two maps'
+        // one-cell disagreement, one patch lifts and the other does not.
+        Seam sw;
+        for(float sl = -2000.0f; sl <= 2000.0f; sl += 100.0f) {
+            walk_siblings(sl, 1, 3, sw);
+        }
+        std::printf("  lift seam sweep: %d shared, %d lifted, %d with a gap over 41 datum"
+                    " settings, worst %.4f m (%.4f m among lifted)\n",
+                    sw.shared, sw.lifted, sw.nz, sw.worst, sw.worst_lifted);
+        check(sw.lifted > 0, "lift seam sweep: the sweep saw lifted shared vertices too");
+        check(sw.worst < 1.0, "lift seam: no datum in the relief band cracks a seam (#1703)");
+    }
+
     // 11d. The leaf-depth law, and the probe that moves it: the cap is a cost policy
     //      now, so measuring a deeper leaf has to be possible without editing the law.
     {
