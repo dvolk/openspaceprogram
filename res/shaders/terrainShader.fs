@@ -473,12 +473,16 @@ void main()
     }
 
     vec3 lit = albedo * (diffuse + ambient) + glint * directVis + specCol;
-    /* Air haze only above the datum: under the sea the water is the medium, and it
-       eats red first. The fog itself no-ops on a ray that misses the sphere, so a
-       dry fragment seen across a bay still loses its last metres to the sea. */
-    if (!(waterRadius > 0.0 && length(camRel) < waterRadius)) {
+    /* The medium at the ray's far end is aux0.y, the TRUE ASL #1703's veto reads,
+       never up0's radius: a coarse leaf's chord dips under the datum over high
+       ground and a near-tangent chord buries the cell -- #1703's lattice again. */
+    if(waterRadius > 0.0 && length(camRel) < waterRadius) {
+        lit = applyWaterFog(lit, camRel, up0, waterRadius, seaColour, sunDir);
+    } else {
         lit = applyHaze(lit, up0, sunDir);
+        if(aux0.y <= 0.0) {   // wet shore, submerged floor: the ray ends in water
+            lit = applyWaterFog(lit, camRel, up0, waterRadius, seaColour, sunDir);
+        }
     }
-    lit = applyWaterFog(lit, camRel, up0, waterRadius, seaColour, sunDir);
     fragColor = vec4(lit, 1.0);
 }

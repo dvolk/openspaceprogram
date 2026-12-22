@@ -415,9 +415,15 @@ water: over the part of the view ray inside `seaLevelRadius()`,
 `exp(-vec3(0.12, 0.028, 0.016) * waterLen)` against an in-scatter of
 `sea_color * 0.30 * (0.06 + 0.94 * day)` -- red goes first, blue carries
 furthest, one authored vector rather than turbidity data. Terrain takes the fog
-from above the datum too, so a wet shore's floor seen across a bay loses its
-last metres of red; the surface skips it from above (a grazing hit is a
-zero-length water path) and uses it when submerged. From below, the surface is
+from above the datum only where the ray ENDS under it, and that is decided by
+the vertex's true ASL (`aux0.y`, the number the land veto discards on), never by
+`up0`'s radius: a coarse leaf's chord dips below the datum over high ground, and
+a near-tangent chord then buries the whole cell (0.12/m over 100 m is total
+extinction) -- that is how #1703's halftone lattice came back through the
+shading instead of the depth section (§14). So a wet shore's floor seen across a
+bay loses its last metres of red while a dry cliff across a bay keeps air haze;
+the surface skips the fog from above (a grazing hit is a zero-length water path)
+and uses it when submerged. From below, the surface is
 Snell's window: the sky within 48.6 deg of the vertical (smoothstep over
 `dot(N,V)` 0.62..0.70) and a mirror of the sea outside it.
 
@@ -1183,6 +1189,18 @@ for a symbol, `git log --follow -- <path>` for a file that moved.
   widening ramp started at a hand-written 100 px while `waveNormal` cut the field at
   76, leaving a band of flat sea under a `pow 512` pinprick; both ends read `swellPx`.
   Shipped pixels do not move (1/255) — these are laws that had come apart, not looks.
+- 12-22 — #1703's lattice is back, and it is the murk's doing: `221bd579` handed
+  `terrainShader.fs` an unconditional `applyWaterFog`, so any fragment whose *mesh*
+  position sat inside the sea sphere paid for the whole near-tangent chord to it.
+  Chord sag is zero at a leaf's vertices and worst at its centre, so Earth's coast
+  at `--terrain-px 1024` painted as a halftone lattice of murk cells with the
+  corners left green — the #1703 picture, through the shading rather than the
+  depth test. Bisected on a green-pixel count at the ticket's own repro pose
+  (68190 clean, 5948 latticed; `2fef750b` clean, `221bd579` bad), and the fix is
+  to ask the same question the veto asks: `aux0.y`, plus which side of the datum
+  the camera sits on. Divers are untouched (0 px off at two fjord and bay poses);
+  the cost is that dry ground across a bay no longer pays for water it does not
+  pass through, which was never a real water path anyway.
 
 ## 15 · Reports and measurement records
 
