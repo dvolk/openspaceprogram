@@ -395,7 +395,8 @@ void GeoPatch::Draw(const Camera* camera, GeoPass pass) {
     }
     if(kids[0] == NULL) {
         if(pass == GEO_LANDMASK
-           && !landMaskMatters(aux_asl_hi, height_lo, width_m, body->seaLevelRadius())) {
+           && !landMaskMatters(aux_asl_hi, height_lo, width_m, body->seaLevelRadius(),
+                               !body->cameraUnderwater(camera))) {
             return;   // the walk covers the globe; the coastline does not (#1704)
         }
         // Mesh is baked relative to `anchor`, so the per-patch MVP stays in

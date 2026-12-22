@@ -2197,14 +2197,14 @@ struct GridGeom {
     float aux_asl_hi = 0.0f;
 };
 
-/* Can the land veto (#1703) change a pixel this patch draws? Only if aux.y can exceed
-   0 somewhere (linear interpolation: the vertex max is the fragment max) AND the mesh
-   can end up behind the water sphere -- a patch of slack covers the skirt drop and sag. */
+/* Can the land veto (#1703) change a pixel this patch draws? aux.y is what the mask
+   discards on, so the vertex max is the fragment max. The floor test is camera-sided:
+   under the datum the sea wins its own depth test, so the mask is all that remains. */
 inline bool landMaskMatters(float aux_asl_hi, double height_lo, double width_m,
-                            double sea_r)
+                            double sea_r, bool cam_outside_sea)
 {
     if(aux_asl_hi <= 0.0f) { return false; }
-    if(height_lo > sea_r + width_m) { return false; }
+    if(cam_outside_sea && height_lo > sea_r + width_m) { return false; }
     return true;
 }
 
