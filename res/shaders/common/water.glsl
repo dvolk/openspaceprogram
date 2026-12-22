@@ -6,23 +6,22 @@
 // sea). Raw, this field's |wn| rms is 0.865, and the two paths multiplied it by
 // numbers 20x apart: one "wave 0.8" was a 41 degree sea and a 2 degree one.
 //
-// No band crosses the body axes and no two bands share a direction: an axis-crossed
-// set beats into a rectilinear lattice, which read as a woven grid wherever a pixel
-// undersampled it (#1706). Unit dirs cost nothing, so the rms math is unchanged.
-
+// Two rules on the wavevectors, both free at this cost: no factor lies ON a body
+// axis (that draws rings centred on the pole) and no pair lies in the equatorial
+// plane (that nodes out at it). An axis-crossed set beats into #1706's woven grid.
 vec3 waveField(vec3 p, float t) {
     const vec3 u1 = vec3( 0.940, 0.0, 0.342), v1 = vec3(-0.342, 0.0, 0.940);
     const vec3 u2 = vec3(-0.766, 0.0, 0.643), v2 = vec3(-0.643, 0.0,-0.766);
-    const vec3 u3 = vec3( 0.259, 0.966, 0.0), v3 = vec3( 0.0, 0.0, 1.0);
+    const vec3 u3 = vec3( 0.609, 0.705,-0.362), v3 = vec3(-0.611, 0.709, 0.353);
     float w1 = sin(dot(p,u1) * 0.031 + t * 1.2) * cos(dot(p,v1) * 0.027 + t * 0.9);
     float w2 = sin(dot(p,u2) * 0.019 - t * 0.7) * cos(dot(p,v2) * 0.023 + t * 1.1);
     float w3 = sin(dot(p,u3) * 0.013 + t * 0.5) * cos(dot(p,v3) * 0.017 - t * 0.8);
     return vec3(w1 + w3 * 0.5, w2 * 0.7, w2 + w1 * 0.5) * 1.157;
 }
 
-// A band is a product of two sinusoids, so its spectrum sits on the DIAGONAL
-// wavevector: swell ~153 m, roll ~54 m, chop ~37 m, ripple ~5.5 m. Each gets the
-// octave [lambda/4, lambda/2] of metres-of-surface-per-pixel, and nothing above it.
+// A band is a product of two sinusoids whose factors stay PERPENDICULAR, so it has
+// one spectrum line, the DIAGONAL 2pi/sqrt(ku^2+kv^2): swell 153 m, roll 54, chop 37,
+// ripple 5.5. Tilt the factors and the band splits in two -- the SHORTER line governs.
 vec3 waveRoll(vec3 p, float t) {
     const vec3 u = vec3( 0.574, 0.0,-0.819), v = vec3( 0.819, 0.0, 0.574);
     float e1 = sin(dot(p,u) * 0.090 + t * 1.6) * cos(dot(p,v) * 0.075 - t * 1.3);
@@ -38,7 +37,7 @@ vec3 waveChop(vec3 p, float t) {
 }
 
 vec3 waveRipple(vec3 p, float t) {
-    const vec3 u = vec3(-0.423, 0.906, 0.0), v = vec3( 0.0, 0.0, 1.0);
+    const vec3 u = vec3(-0.375, 0.708,-0.598), v = vec3( 0.378, 0.706, 0.599);
     float r1 = sin(dot(p,u) * 0.9 + t * 4.1) * cos(dot(p,v) * 0.7 - t * 3.3);
     float r2 = sin(dot(p,v) * 1.1 + t * 3.7) * cos(dot(p,u) * 0.8 + t * 4.5);
     return vec3(r1, r2, r1 + r2);

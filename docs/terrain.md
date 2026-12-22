@@ -701,20 +701,30 @@ small root: body-scale float at 600 km loses ~0.1 m to cancellation, and a per-p
 `gl_FragDepth` mixed coast samples (per-sample depth test, per-fragment depth) into a
 green halo that moved with view (#1494). The shader (`oceanShader.fs`) does body-space
 sine wave normals from `common/water.glsl` — four bands (swell ~153 m, roll ~54 m,
-chop ~37 m, ripple ~5.5 m), none crossed along the body axes, each living only in the
-octave `[lambda/4, lambda/2]` of its own metres-of-surface-per-pixel window — solved
+chop ~37 m, ripple ~5.5 m), each a product of two sinusoids whose factors stay
+PERPENDICULAR: that is what gives a band ONE spectrum line at `2pi/sqrt(ku^2+kv^2)` and
+makes "its" wavelength well defined — tilt the factors and the band splits in two, and
+the SHORTER line then sets the limit. Each band lives only in the octave `[lambda/4,
+lambda/2]` of its own metres-of-surface-per-pixel window — solved
 from the hit distance and the camera's angular pixel size, since a screen quad has no
 interpolant to take a derivative of — the old windows OPENED at the half (Nyquist) and
 ran to 2x the wavelength, so every band spent most of its life folded, and an
-axis-crossed set folded into a woven grid over the whole water band (#1590, #1706) —
+axis-crossed set folded into a woven grid over the whole water band (#1590, #1706). The
+factors also stay off the special directions: one ON a body axis draws rings centred on
+the pole, a pair in the equatorial plane nodes out at it, and either pins the sea to the
+map's frame — two bands carried exactly `(0,0,1)` until that was read as a rule and not
+a caption —
 plus a Schlick Fresnel (F0 2%, and it drives alpha 0.82..0.98 too), a sun glint whose
 lobe widens from `pow 512` to `pow 24` once a pixel spans past the swell (with the
 `1/(p+2)` energy factor, so the widening is a glitter band and not a wash), and the sky
 the sea mirrors (#1707: the sun lobe was the only term that ever moved with the wave
 normals, so the sea's std across a water crop at 25 m was 2.9/7.8 levels and a low
 flight looked like painted glass; the mirror plus the widening lobe put it at
-5.4/17.3, and at 600 m from 3.4/9.0 to 9.5/26.2). The cost at the horizon: the
-luminance step from sky to sea there fell from 85.8 to 58.2 levels, still a clear line.
+5.4/17.3, and at 600 m from 3.4/9.0 to 9.5/26.2 — both a downward aim over deep open
+ocean at `--no-haze`, 200x200 crop). The cost at the horizon: the
+luminance step from sky to sea there fell from 85.8 to 58.2 levels at the #1703 coast
+pose, still a clear line; the same step over open ocean in daylight runs 157 to 141,
+because the mirror mirrors a painted sky constant, not the rendered dome.
 Gains come from `seaParams` = the body's `sea_glint` / `sea_waves`.
 
 The visible coast is still the mesh's: `DrawLandMask`'s stencil (section 4) marks
@@ -1152,6 +1162,12 @@ for a symbol, `git log --follow -- <path>` for a file that moved.
   std across a crop went 2.9/7.8 → 5.4/17.3 levels. The flat-sea path
   (`terrainShader.fs`) still reads waves only through the ground specular — the two
   paths' shading units are #1594's to reconcile.
+- 12-22 — the wavevectors obey their own caption (#1706): two bands ran on exactly
+  `(0,0,1)`, which draws rings centred on the pole and pins the sea to the map's frame,
+  and two bands shared it. Their factors now straddle mid-latitudes, perpendicular so
+  each band keeps ONE spectrum line for its px window to be keyed to. rms held at 0.863,
+  so the `1.157` normalization did not move; `test_wavesource` reads the rules back off
+  the source and reads them red against the old literals.
 
 ## 15 · Reports and measurement records
 
