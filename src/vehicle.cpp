@@ -854,10 +854,9 @@ void spawn_vehicle(Vehicle *ship, const ScenarioDef &sc, TerrainBody *home,
        number is the speed over the GROUND. Scaling the inertial circular speed
        instead would leave a "flying" bed dropped from the pad, not started in
        flight (#451). */
-    /* The air's own motion at the bed (#688), in the axes the bed is being built
-       in. Zero on every shipped body except Venus. Used twice: to compose the
-       velocity of a bed that authors an AIRspeed, and to aim the nose along the
-       air rather than the ground track below. */
+    /* The air's own motion at the bed (#688), in the axes the bed is built in;
+       zero where the body authors no wind. Used to compose an AIRspeed bed's
+       velocity, and to aim the nose along the air, not the ground track. */
     glm::dvec3 wind_rot(0.0);
     if(sc.atmo_frac && home->surface.atmosphere.has_wind()) {
         /* A flying bed is always inside the body's ROT frame: the loader puts the rot

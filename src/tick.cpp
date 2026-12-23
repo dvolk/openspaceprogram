@@ -1476,8 +1476,9 @@ void tick(Game &g) {
                    does (#724 rung D) the aero pass warms this air toward the ground and recomputes
                    the sound speed, so T/a are the COUPLED pair while p/rho stay on the profile --
                    the row does NOT close as an ideal gas (that split is the coupling), and Mach
-                   divides by the coupled a. #783 is open on which half moves: do NOT "fix" this to
-                   prof_T. Mach is over the AIR-relative speed at the COM, NOT the |v|= on this line
+                   divides by the coupled a. #783 settled the split: T/a stay coupled, the profile
+                   prints as prof_T on [solar] -- do NOT "fix" this to prof_T. Mach is over the
+                   AIR-relative speed at the COM, NOT the |v|= on this line
                    (on a rotating body the air moves, #97; |v| is live GetVel(), the air numbers are
                    the aero pass's) -- for the flow read per-surface mach= on [surface]. Dash when
                    the body has no air at all -- not the same as "the pass refused to bill". */
