@@ -25,11 +25,9 @@ void main()
     float a;
 
     if(inside > 0.5) {
-        // Surface view: the surviving fragments are the air above and
-        // around the camera (the near wall wins the depth test against
-        // the far side, so the sky reads as the local atmosphere, not
-        // the planet's far limb). Haze grows with slant path: 0 straight
-        // overhead (N ~ V), 1 at the horizon (N ~ V perpendicular).
+        // Surface view: the dome never writes depth; the terrain hides the shell's
+        // far side behind the planet, so the survivors are the air above and around
+        // the camera, not the far limb. Haze: 0 overhead (N ~ V), 1 at the horizon.
         float haze = clamp(1.0 - dot(N, V), 0.0, 1.0);
 
         // Day/night is set by the sun's altitude AT THE CAMERA (a global

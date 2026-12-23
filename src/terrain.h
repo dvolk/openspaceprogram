@@ -763,7 +763,8 @@ struct TerrainBody {
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, clouds->texture->id);
 
-        // Depth test on, depth write off (the deck sits under the rim).
+        // Depth test on, depth write off: the deck is a translucent shell, compositing
+        // over what lies behind it rather than occluding it.
         glEnable(GL_BLEND);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
         glDepthMask(false);
