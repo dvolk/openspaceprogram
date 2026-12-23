@@ -32,11 +32,14 @@ wider than the px budget and **deletes its four children at half budget**;
 `~GeoPatch` removes the children's Bullet bodies with them. A collider exists
 only where `depth == collider_depth` -- the body's one collision level, which is
 the body's **collider law** depth clamped to the visual cap, or `min(--terrain-collider-
-depth, cap)` when the dial is set. So raising `--terrain-depth` alone draws more
-mesh without moving the ground a hull stands on (#1576). The math is `terrainColliderDepth` over
-`terrainColliderDepthLaw` (terragen.h) -- the leaf law's value held at 12, so a mesh cap
-raise cannot move the ground (#1568) -- applied in `TerrainBody::AttachRoot` and
-read by `GeoPatch` (terrain.cpp:324); the old rule was `depth >= max_depth`. The
+depth, cap)` when the dial is set. Raising `--terrain-depth` alone draws more
+mesh without moving the ground a hull stands on -- that was #1576's rule, and
+`e17b6cd7` (#1355/#1694) took it away: the law now returns the leaf depth
+unchanged, so the collider level IS the visual cap and a cap raise moves the
+ground too. The math is `terrainColliderDepth` over
+`terrainColliderDepthLaw` (terragen.h), applied in `TerrainBody::AttachRoot` and
+read by `GeoPatch` (terrain.cpp:324); the older rules were `depth >= max_depth`
+and, from #1576, the law clamped to 12. The
 set is therefore a function of the camera's *distance* — the measure is
 camera-to-patch-centroid, so view direction never prunes the tree (`patchCulled`
 is a render-side thing) — plus the half-budget hysteresis and whenever the
@@ -62,6 +65,11 @@ not move.) The free-camera rows add `--free-cam-llh 89.65 -12.85 <metres> --free
 | free camera 100 m over the pad | 14 | 874 | 14 | 12 | 64 |
 | free camera 100 m, `--terrain-depth 16` | 16 | 958 | 16 | 12 | 64 |
 | free camera 20 km over the pad | 14 | 386 | 8 | 12 | **0** |
+
+Caveat: the table predates `e17b6cd7` (#1355/#1694, 2026-12-21), which put the
+collider level at the leaf cap -- the `collider` column's 12 and the
+cap-independence claim below are from the #1576 regime. Re-measure (recipe above)
+before quoting.
 
 Two things this table now says that the old one could not. A camera 100 m up
 does drill to the cap: pre-#1573 the ask stopped at 13 there and the row read
@@ -163,12 +171,14 @@ was the hull's own ground.
    and the camera all read the loose one, so a hull the tripwire calls buried is
    reported as landed.
 4. **A pose whose ask stops above the level has no ground at all.** At 20 km the
-   ask stops at depth 8 while the level is the law's 12, so the body logs
-   `collision=0` with the whole landscape drawn. Raising the cap no longer
-   widens this — the level is the law, not the cap (#1576) — but it does not
-   close it either, and #1568's visual win (the 100 m band going from 0.35 to
-   0.79 of the field, docs/terrain-quality.md finding 4.6) is now measurable
-   without the ground moving under the ship.
+   ask stops at depth 8 while the level is the leaf cap, so the body logs
+   `collision=0` with the whole landscape drawn. Raising the cap used to leave
+   this alone — #1576 held the level at 12 — but the level now rides the cap
+   (`e17b6cd7`), so a cap raise widens it for a shallow ask; what closes it is
+   the hull-keyed floor (§5 step 4), not either knob. And #1568's visual win
+   (the 100 m band going from 0.35 to 0.79 of the field,
+   docs/terrain-quality.md finding 4.6) is now one surface with the collider
+   level.
 5. **Nothing repairs a collider lost mid-visit.** #1570 drills one column per hull per
    attach, which is why arrival stopped being a race, but a hull that *rolls* across the
    tree after that leaves its column behind: nothing re-drills, and the LOD only catches up
@@ -323,11 +333,13 @@ that pinning would paper over rather than solve.
 4. **Hull-keyed collider floor** for the airborne-near-ground state. Acceptance:
    no pose reports `collision=0` while a hull is within the band; a landing at
    speed still prints its `[flash]`.
-5. **#1568's cap** landed 2026-12-17 (`a271d5d3`): the leaf law is [8,14],
-   `terrainColliderDepthLaw` holds Bullet at 12, and at px 512 two levels cost
-   +136 patches / +85 draws / +0.13 ms of work. It did not close this section's
-   point, and at px 128 it made the arrival of colliders *worse* (708 -> 564
-   by t=24 s) because the mesh and the collider frontier share one builder.
+5. **#1568's cap** landed 2026-12-17 (`a271d5d3`): the leaf law is [8,14], and
+   at px 512 two levels cost +136 patches / +85 draws / +0.13 ms of work. The
+   Bullet clamp of that era (#1576, level held at 12) went with `e17b6cd7`,
+   which rides the collider level on the leaf cap (§3.7). It did not close this
+   section's point, and at px 128 it made the arrival of colliders *worse*
+   (708 -> 564 by t=24 s) because the mesh and the collider frontier share one
+   builder.
 
 ## 6 · What is still unmeasured
 

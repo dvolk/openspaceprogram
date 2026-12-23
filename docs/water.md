@@ -72,9 +72,10 @@ free below `kSplashSafeSpeed` (20 m/s), then the usual `--impact-damage` /
 
 Worth knowing before writing a bed, because none of it is visible from `water.h`:
 
-- **Not a collider.** The visible ocean is a render shell; `terrain.h` builds it at
-  `seaLevelRadius() + 0.1` and there is no Bullet shape there. A hull in the water is held
-  by `applyWaterForces` alone — the ground pass has nothing at the sea surface.
+- **Not a collider.** The visible ocean is a per-pixel sphere solve on a screen quad
+  (`oceanShader.fs`, #1585); there is no mesh and no Bullet shape at the sea surface.
+  A hull in the water is held by `applyWaterForces` alone — the ground pass has
+  nothing at the datum.
 - **Not sampled continuously.** Wetness is read once per substep (`h <= kMaxSubStep = 0.1 s`).
   A hull that crosses the datum and comes back inside one substep never reads wet: no splash,
   no buoyancy, no drag. Out of reach on Kerbin by falling — the air caps an entry near
@@ -144,9 +145,11 @@ different volume in one hull, compared through `frac=`); which part witnesses a 
 whether a floating hull drifts; and everything about kerbals in water — a `Kerbal` IS a
 `Vehicle` (eva.h:16), so stage 1 already gives one buoyancy and water drag, which is either a
 nice accident or the premise of #1653. Open: #1663 (the applier missing the COM-offset torque
-cancellation), #1664 (the datum the law uses is a render-side float that appears mid-flight), #1665 (a
+cancellation), #1665 (a
 part with no valid water hull is silently skipped), #1667 (`feltAccel` ignores water drag, so
 the HUD and the screen shake never feel a splash), #1668, #1669, #1670.
+(#1664's render-side datum float is dead: `204eb350` deleted the shell's offset and
+the law now rests on `seaLevelRadius()` in doubles from boot.)
 
 ## Diagnostics
 

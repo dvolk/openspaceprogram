@@ -15,10 +15,12 @@ One program now spells its contract once, in `src/shader.h`:
 
 ```cpp
 namespace OceanU {
-enum Slot : int { MVP, Normal, CameraPos, SeaColor, LightDirection, Time, CamRel,
-                  HazeColor, HazeParams, COUNT };
+enum Slot : int { Normal, SeaColor, LightDirection, Time, CamRel,
+                  HazeColor, HazeParams, Atmos, SeaParams, CloudParams, CloudTex,
+                  OceanRadius, CamAlt, CamRadial, CamFwd, CamRight, CamUp,
+                  TanHalf, Viewport, ZNear, COUNT };
 inline constexpr std::array<const char *, COUNT> NAMES = { ... };
-static_assert(NAMES.size() == (size_t)COUNT, "oceanShader: slots and names drifted");
+static_assert(noHoles(NAMES), "oceanShader: NAMES has a hole, COUNT is wrong");
 }
 ```
 
@@ -59,12 +61,15 @@ though the guard is lexical: a loop spelled with `./` or `../` never repeats the
 joined string, so a 16-deep cap backs it. Expansion is textual, so an include
 above `#version` reaches the driver and the driver refuses it. Nothing is
 include-ONCE: a diamond of chunks injects a chunk twice and the driver calls it a
-redefinition. One chunk exists so far -- `res/shaders/common/haze.glsl`, the
-#1497 haze law that was byte-identical in `terrainShader.fs` and
-`oceanShader.fs` (their comments said "keep in sync", which was the whole bug
-class). It expects `camRel`, `hazeColor` and `hazeParams` from whoever includes
-it, so the uniform declarations stay in the programs. #1499's skylight law is the
-next candidate, and it will want a second chunk shared with the sky dome.
+redefinition. Seven chunks live in `res/shaders/common/`: `haze.glsl` (the #1497
+law; expects `camRel`, `hazeColor`, `hazeParams`), `daylight.glsl` (the #1624 day
+gate; terrain, ocean, clouds and atmosphere all read it), `skylaw.glsl` (#1715 and
+#1707: one sky colour for the dome that paints it and the sea that mirrors it),
+`water.glsl` and `waterfog.glsl` (terrain and ocean), `cloudshadow.glsl` (terrain
+and ocean), `noise.glsl` (terrain). Each expects its inputs from whoever includes
+it, so the uniform declarations stay in the programs. `partsShader.fs` includes
+nothing yet -- #1499 (ships reading the same air as the sea) and #1711 (parts
+going murk) are the open seams.
 
 ## 2 · What is still positional, and where the traps are
 

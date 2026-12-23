@@ -1590,9 +1590,10 @@ biome buckets instead of four. Re-spacing those payouts is a design call, not a 
 ### Earth's sea: two thirds of the planet is one colour (#1584, 2026-12-15)
 
 Every number here is the map's own, from `res/heightmaps/earth/earth_hm.i16`
-(2700x1350 int16, -8000..6281 m), not a frame. Earth is `"ocean": "flat"`, so
-`terrainHeightFade()` clamps relief to `sea_level` — "the clamp IS the sea" — and
-`terrainSurfaceColorH()` paints the result with one constant, `sea_color`. The
+(2700x1350 int16, -8000..6281 m), not a frame. Earth was `"ocean": "flat"` when
+this was measured -- it shipped as `"mesh"` in `48c9d64c` (2026-12-19) -- so
+`terrainHeightFade()` clamped relief to `sea_level`, "the clamp IS the sea", and
+`terrainSurfaceColorH()` painted the result with one constant, `sea_color`. The
 detail texture can only darken (`terrainShader.fs`: map at 181±23 of 255, product
 0.28..0.85), so it adds mottling and no depth cue.
 
@@ -1700,9 +1701,20 @@ Two things this is NOT: it is not the height path (the clamp stays, so physics,
 spawning and orbits cannot see it), and it is not a fix for the sea-floor datum being
 wrong — "depth" here is map metres below 0, so the Dead Sea reads as sea (#757, #755).
 The height-side twin, where an ungated near-field band lifts seabeds *through* the
-plane, is #1581.
+plane, was #1581 — closed 2026-12-16 as superseded by #1601: `58c8c710` shares one
+`mapHeadroom` ceiling across the near-field bands, which zeroes them at or below the
+datum, and #1598 (`b6774b4b`) then deleted the redundant second gate.
 
 ### What the sea's texture actually is, and the glint dial (#1585, 2026-12-15)
+
+caveat: 2026-12-23 audit -- this section measures the 2026-12-15 two-path regime.
+`204eb350` (2026-12-22, #1585's own fix) deleted the 128x128 ocean shell mesh: the
+sea is now solved per-pixel on one screen quad (`oceanShader.fs`), and Earth has
+shipped `"mesh"` since `48c9d64c` (2026-12-19)). Every "shell" claim and the "flip Earth to mesh" breakage
+below are historical. What remains: the quad path and the Flat path in
+`terrainShader.fs`, both including `common/water.glsl`; the glint-lobe split (#1594,
+the quad's `mix(512, 24, unres)` against the Flat path's pow-256) and the float
+precision limits (#1596) survive the switch.
 
 Flip Earth to `"ocean": "mesh"` and two things break at once, so it is not a data
 edit: the shell is not drawn below ~5 km (rms against `--no-ocean`: 0.0014 at 40 m,

@@ -504,6 +504,8 @@ and banded giants answer `None`. Classify only a `ready` body (#54).
   3.20 ms paint against 302 and 3.02 ms with `--no-sea-veto`; low over a coast, where
   the leaf set is deep, the walk cost 477 of 1271 draws and 1.04 of 11.12 ms paint
   (75.2 fps), against 794 draws / 10.08 ms / 82.0 fps with `--no-sea-veto`.
+  Historical: both figures predate the `landMaskMatters` cull below, which cut the
+  coast walk to 174 draws (#1714); re-measure before quoting any of them.
   `GeoPatch::Draw` now rejects the leaves the veto cannot change
   (`landMaskMatters`), on two brackets `buildGridGeom` publishes. `aux_asl_hi` is the
   vertex max of the exact value the `seaMask` discard reads -- the FULL-detail ASL, not
@@ -770,9 +772,10 @@ Known problems (#1494): the underwater view (above) has no sun disc or glitter i
 its window yet, and the mirror outside the window reflects a murk constant rather
 than the actual floor. An analytic ray-sphere
 sea with no shell at all was attempted and PARKED once: its coastline degenerated to
-terrain error measured at the datum (`stash@{0}`, exported to
-`reports/ocean-analytic-experiment2026_12_10/analytic-ocean.patch` — read both
-before re-attempting, and don't drop the stash without it). What ships keeps that
+terrain error measured at the datum (exported to
+`reports/ocean-analytic-experiment2026_12_10/analytic-ocean.patch` — the stash it
+came from no longer lists; the export is the durable copy, read it before
+re-attempting). What ships keeps that
 coast anchored by the veto instead of by the solve. Earth moved from Flat to Mesh
 once the exact-sphere depth, per-sample ray and the sea mask veto (section 4) made
 the shell hold up at 6371 km; the screen quad is what made it hold up near the coast.
@@ -978,10 +981,13 @@ the palette ramp reads it.
   on screen"; Earth's heightmap is low-res (the ticket says ~11 km texels; the
   shipped 2700x1350 bake is ~15 km at the equator) and the gen doesn't really
   work with it. Wants measurements and a plan, not a rewrite first.
-- **#1494** Ocean shell rendering problems (XL): shell disappears near camera,
-  terrain pokes through on Earth. An analytic-sea attempt is parked in
-  `stash@{0}` / `reports/ocean-analytic-experiment2026_12_10/` (section 6);
-  the approach question is still open.
+- **#1494** Ocean rendering umbrella (XL): its two shell symptoms -- disappears
+  near the camera, terrain pokes through -- are solved (`204eb350`'s per-pixel
+  quad, `704e8326`'s land veto); the ticket stays open on the underwater-view
+  gaps section 6 lists (no sun disc or glitter in the window, the mirror
+  reflecting a murk constant). The analytic-sea attempt is parked in
+  `reports/ocean-analytic-experiment2026_12_10/` (section 6; the stash it was
+  exported from no longer lists).
 - **#1495** Water physics umbrella (XL): stage 1 floating/sinking landed as
   #1650 (`docs/water.md`); Flat clamp kept for now by decision; ships/subs/
   swimming/polish are #1651–#1654.

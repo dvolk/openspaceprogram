@@ -39,8 +39,9 @@ fixtures fake `armedThrust` on defs that have no propellant rate at all.
   runs nothing. `Part::setHealth()` is the clamping writer, and `Vehicle::checkPartInvariants`
   asserts the range, so a load path that does not clamp aborts in a debug build rather than
   feeding a law a nonsense number.
-* **Health has no writer yet.** #1553 is the impact code that will write it, and the game options
-  that decide what an impact costs.
+* **Health's writer is the impact seam** (`applyImpactCost`, tick.cpp; #1553's destroy half
+  landed). What an impact costs is a career option -- see "Who writes health" below; #1553
+  stays open on the option brainstorm.
 
 ### Every carrier the pair rides
 
@@ -187,8 +188,8 @@ function rather than in a printer and its two callers:
   are gated on it. A discarded stage slamming downrange is a `[lost]` line. What a non-active
   loss should cost its crew — today they walk home from another world — is #1557, and what an
   impact should cost a kerbal at all is #1556.
-* Both endings print the SoI journal through one `printFlightJournal`; the rest of the
-  choreography they still copy from each other is #1558.
+* Both endings print the SoI journal through one `printFlightJournal`, and the rest of the
+  shared choreography lives in one `Game::endFlight` (#1558, fixed in `29a508d4`).
 
 ## Adding a function bit
 
