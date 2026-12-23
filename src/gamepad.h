@@ -22,6 +22,8 @@ public:
     // event-queue drain order.
     void poll();
     void close();
+    // Stick dead zone for this frame's read; the main loop feeds the setting.
+    void setDeadzone(float d);
 
     bool connected() const { return pad_ != nullptr; }
 
@@ -50,8 +52,8 @@ public:
             || throttle_up_ || throttle_down_;
     }
 
-    // A fixed stick dead zone. SDL notes stick rest can sit well off centre on
-    // cheap pads, so a drifting pad may need a larger value here (#1766).
+    // Default stick dead zone; setDeadzone overrides it live. Stick rest can sit
+    // well off centre on cheap pads, so a drifting pad may need more (#1766).
     static constexpr float kDeadzone = 0.15f;
     // Triggers do not drift, but a small throw eats a resting offset.
     static constexpr float kTriggerDeadzone = 0.05f;
@@ -62,6 +64,7 @@ private:
     SDL_Gamepad *pad_ = nullptr;
     bool init_tried_ = false;   // probe the backend once, do not re-probe per frame
     bool init_ok_ = false;      // SDL_InitSubSystem returned true
+    float deadzone_ = kDeadzone;  // current stick dead zone (setDeadzone)
     float pitch_ = 0.0f;
     float roll_ = 0.0f;
     float yaw_ = 0.0f;

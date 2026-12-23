@@ -40,6 +40,7 @@ int main() {
     s.flip_pitch = true;
     s.flip_yaw = false;
     s.flip_roll = true;
+    s.pad_deadzone = 0.3f;
 
     nlohmann::json j;
     settings_write(s, j);
@@ -77,6 +78,7 @@ int main() {
     assert(r.flip_pitch == true);
     assert(r.flip_yaw == false);
     assert(r.flip_roll == true);
+    assert(r.pad_deadzone == 0.3f);
 
     /* The two plane toggles share a neighbourhood in the file, so pin that each
        key feeds its OWN field: with one key present and the field starting
@@ -309,6 +311,17 @@ int main() {
     assert(idist.indicator_dist == 100.0f);
     settings_read(nlohmann::json::parse(R"({"indicator_dist": 25})"), idist);
     assert(idist.indicator_dist == 25.0f);   // in range: untouched
+
+    // 11) a hand-edited pad_deadzone outside the 0-0.5 range is clamped: past
+    //     half the throw the dead zone eats half the stick and stretches the
+    //     rest. !(x >= 0) also catches a NaN.
+    SettingsData dz;
+    settings_read(nlohmann::json::parse(R"({"pad_deadzone": 0.9})"), dz);
+    assert(dz.pad_deadzone == 0.5f);
+    settings_read(nlohmann::json::parse(R"({"pad_deadzone": -1})"), dz);
+    assert(dz.pad_deadzone == 0.0f);
+    settings_read(nlohmann::json::parse(R"({"pad_deadzone": 0.2})"), dz);
+    assert(dz.pad_deadzone == 0.2f);   // in range: untouched
 
     printf("test_settings: all checks passed\n");
     return 0;

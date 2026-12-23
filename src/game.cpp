@@ -211,6 +211,7 @@ static SettingsData collect_settings(Game &g) {
     s.flip_pitch = g.flip_pitch;
     s.flip_yaw = g.flip_yaw;
     s.flip_roll = g.flip_roll;
+    s.pad_deadzone = g.pad_deadzone;
     s.keybinds = g.binds;
     return s;
 }
@@ -276,6 +277,7 @@ static void apply_settings_game(Game &g, const SettingsData &s) {
     g.flip_pitch = s.flip_pitch;
     g.flip_yaw = s.flip_yaw;
     g.flip_roll = s.flip_roll;
+    g.pad_deadzone = s.pad_deadzone;
     g.binds = s.keybinds;
 }
 

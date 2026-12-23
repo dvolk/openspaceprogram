@@ -388,6 +388,7 @@ void drawUIReadouts(Game &g) {
     bool &flip_pitch = g.flip_pitch;
     bool &flip_yaw = g.flip_yaw;
     bool &flip_roll = g.flip_roll;
+    float &pad_deadzone = g.pad_deadzone;   // Settings writes; main.cpp feeds the pad
 
     // Forget rails whose hull is gone (#1471): no sampler keeps a pointer past its own call.
     pruneOrbitCaches(g);
@@ -711,6 +712,7 @@ void drawUIReadouts(Game &g) {
         ImGui::Checkbox("Flip pitch", &flip_pitch);
         ImGui::Checkbox("Flip yaw", &flip_yaw);
         ImGui::Checkbox("Flip roll", &flip_roll);
+        ImGui::SliderFloat("Pad dead zone", &pad_deadzone, 0.0f, 0.5f, "%.2f");
         ImGui::Spacing();
         if(ImGui::Button("Save settings", ImVec2(240.0f, 0.0f))) {
             if(g.save_settings()) {

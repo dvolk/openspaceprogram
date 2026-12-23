@@ -57,6 +57,7 @@ void settings_write(const SettingsData &s, nlohmann::json &j) {
     j["sas_policy"] = s.sas_policy;
     j["flip_yaw"] = s.flip_yaw;
     j["flip_roll"] = s.flip_roll;
+    j["pad_deadzone"] = s.pad_deadzone;
     // keybinds: every slot is written (cleared slots as empty lists) so
     // save->load round-trips exactly.
     nlohmann::json kb = nlohmann::json::object();
@@ -217,6 +218,13 @@ void settings_read(const nlohmann::json &j, SettingsData &s) {
     }
     if(j.contains("flip_roll") && j["flip_roll"].is_boolean()) {
         s.flip_roll = j["flip_roll"].get<bool>();
+    }
+    if(j.contains("pad_deadzone") && j["pad_deadzone"].is_number()) {
+        // Clamp: past half the throw the dead zone eats half the stick and
+        // stretches the rest. !(x >= 0) also catches a NaN.
+        s.pad_deadzone = j["pad_deadzone"].get<float>();
+        if(!(s.pad_deadzone >= 0.0f)) { s.pad_deadzone = 0.0f; }
+        if(s.pad_deadzone > 0.5f) { s.pad_deadzone = 0.5f; }
     }
     // keybinds: per-slot merge; a present-but-empty list clears that slot.
     /* #1148: the four slots it moved (cam speed, next/prev ship) are ignored

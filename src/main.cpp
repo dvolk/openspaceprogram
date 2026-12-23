@@ -2108,7 +2108,9 @@ int main(int argc, char **argv)
         */
         emit_sim_events(game);
         poll_events(game);
-        // One gamepad read per frame, before the logic phase reads it.
+        // One gamepad read per frame, before the logic phase reads it. The dead
+        // zone is a live setting, so it is fed on every frame.
+        game.gamepad.setDeadzone(game.pad_deadzone);
         game.gamepad.poll();
         // Camera turntable + one-shot face buttons, per frame (not per tick).
         gamepadActions(game);

@@ -11,14 +11,14 @@ constexpr float kAxisMax = (float)SDL_JOYSTICK_AXIS_MAX;
 
 // Normalize a stick axis and eat its dead zone. |v| below the dead zone reads
 // 0; the rest maps linearly onto 0..1 so fine control near centre survives.
-float stickAxis(Sint16 raw) {
+float stickAxis(Sint16 raw, float dz) {
     float v = (float)raw / kAxisMax;
     if(v < -1.0f) { v = -1.0f; }
     if(v >  1.0f) { v =  1.0f; }
     const float a = std::fabs(v);
-    if(a < Gamepad::kDeadzone) { return 0.0f; }
+    if(a < dz) { return 0.0f; }
     const float s = (v < 0.0f) ? -1.0f : 1.0f;
-    return s * (a - Gamepad::kDeadzone) / (1.0f - Gamepad::kDeadzone);
+    return s * (a - dz) / (1.0f - dz);
 }
 
 // A trigger runs 0..1 from rest; eat a small throw so a resting offset reads 0.
@@ -40,6 +40,12 @@ SDL_GamepadButton Gamepad::sdlButton(Button b) {
         case Button::RightStick: return SDL_GAMEPAD_BUTTON_RIGHT_STICK;
     }
     return SDL_GAMEPAD_BUTTON_INVALID;
+}
+
+void Gamepad::setDeadzone(float d) {
+    if(!(d >= 0.0f)) { d = 0.0f; }   // !< catches NaN
+    if(d > 0.5f) { d = 0.5f; }
+    deadzone_ = d;
 }
 
 Gamepad::~Gamepad() { close(); }
@@ -81,8 +87,8 @@ void Gamepad::poll() {
 
     // Left stick: pitch (Y) and roll (X). Stick-forward is pitch-down, matching
     // the keyboard's screen-direction baseline.
-    pitch_ = stickAxis(SDL_GetGamepadAxis(pad_, SDL_GAMEPAD_AXIS_LEFTY));
-    roll_  = stickAxis(SDL_GetGamepadAxis(pad_, SDL_GAMEPAD_AXIS_LEFTX));
+    pitch_ = stickAxis(SDL_GetGamepadAxis(pad_, SDL_GAMEPAD_AXIS_LEFTY), deadzone_);
+    roll_  = stickAxis(SDL_GetGamepadAxis(pad_, SDL_GAMEPAD_AXIS_LEFTX), deadzone_);
 
     // Yaw from the triggers: right trigger is yaw right, left trigger yaw left.
     yaw_ = triggerAxis(SDL_GetGamepadAxis(pad_, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER))
@@ -93,8 +99,8 @@ void Gamepad::poll() {
     throttle_down_ = SDL_GetGamepadButton(pad_, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER);
 
     // Right stick: the camera turntable.
-    cam_x_ = stickAxis(SDL_GetGamepadAxis(pad_, SDL_GAMEPAD_AXIS_RIGHTX));
-    cam_y_ = stickAxis(SDL_GetGamepadAxis(pad_, SDL_GAMEPAD_AXIS_RIGHTY));
+    cam_x_ = stickAxis(SDL_GetGamepadAxis(pad_, SDL_GAMEPAD_AXIS_RIGHTX), deadzone_);
+    cam_y_ = stickAxis(SDL_GetGamepadAxis(pad_, SDL_GAMEPAD_AXIS_RIGHTY), deadzone_);
 
     // One-shot buttons: latch the press edge (down this frame, was not last frame).
     for(int i = 0; i < 5; ++i) {

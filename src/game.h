@@ -974,6 +974,8 @@ struct Game {
     bool flip_pitch = false;
     bool flip_yaw = false;
     bool flip_roll = false;
+    // Gamepad stick dead zone (Settings writes; the main loop feeds the pad).
+    float pad_deadzone = 0.15f;
 
     /* PILOT vs SAS on one axis (#421, #425 D-2): Settings writes it, --sas-policy
        overrides settings.json, tick.cpp mirrors it onto every ship each tick. Here

@@ -57,6 +57,8 @@ struct SettingsData {
     bool flip_pitch = false;
     bool flip_yaw = false;
     bool flip_roll = false;
+    // Gamepad stick dead zone (0..0.5); a drifty pad's rest sits off centre (#1766).
+    float pad_deadzone = 0.15f;
     // pilot-vs-SAS on one axis: the SasPolicy index (vehicle.h). Range-checked:
     // a hand-edited file cannot invent a third rule.
     int sas_policy = 0;
