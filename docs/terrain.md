@@ -974,6 +974,15 @@ the palette ramp reads it.
   Takes `,oct=|amp=|freq=|pers=|det=m` to override the height policy for that
   dump only, which makes a generator A/B one run. Read with
   `utils/terrain_audit.py`.
+- `--terrain-stats BODY|*` — a body's height distribution on the census grid
+  (`--surfmap-n` wide, cos-lat rows), as elev above the mean radius: min/max/mean,
+  then a quantile row that IS the `sea_level` a target water share needs (95 % water
+  reads the 95 % column), then a share row reading back what the biome census would
+  say at a 0 m datum and at the authored one. Datum tuning is one calculation
+  instead of a census boot-walk (#1720). Quantiles are grid-quantised and a coarse
+  grid misses peaks: Shay's 95 % column reads ~971 m and its max is 2153 m at 1024
+  where a 256 census saw nothing above 1800 -- so run fine for the datum you ship,
+  and a fully ocean world needs its datum above the fine max, not above the coarse one.
 
 ## 11 · Tickets that define the frontier
 

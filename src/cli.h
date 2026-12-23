@@ -73,6 +73,9 @@ struct GameArgs {
        height signal, at full detail and as each depth of a ladder bakes it, for
        utils/terrain_audit.py to spectra. */
     std::string terrain_transect;
+    /* --terrain-stats BODY or "*": a body's height distribution on the census grid, so
+       the datum a target water share needs is one read of the quantile row (#1720). */
+    std::string terrain_stats;
     /* --ground-colour BODY,LON,LAT[,ASL], repeatable: one point's painted colour and the
        two ramps that made it (#1633). */
     std::vector<std::string> ground_colour;

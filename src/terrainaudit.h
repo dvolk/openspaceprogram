@@ -20,6 +20,11 @@ void logTerrainMesh(const TerrainBody *b, double t, double cam_r, double deep_of
    measurement rather than an impression. */
 int runTerrainTransect(System &sys, const std::string &spec);
 
+/* BODY or "*" -- a body's height distribution sampled on the census grid and weighted
+   cos-lat, as elev above the MEAN radius: the quantile row is the datum a target water
+   share needs (#1720), and the share row reads back what the census would say at a datum. */
+int runTerrainStats(System &sys, const std::string &want, int width);
+
 /* BODY,LON,LAT[,ASL] -- the colour the painter puts on one point, split into the height
    ramp, the latitude ramp and the weight between them. Facts, not judgements. */
 int runGroundColour(System &sys, const std::vector<std::string> &specs);

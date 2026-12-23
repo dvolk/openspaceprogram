@@ -7,6 +7,7 @@
 #include <limits>
 #include <numbers>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "system.h"
@@ -817,6 +818,76 @@ int runGroundMesh(System &sys, const std::vector<std::string> &specs) {
                    now.r, now.g, now.b, bd,
                    nearc.r, nearc.g, nearc.b, off_km, law.r, law.g, law.b, ld);
         }
+    }
+    return 0;
+}
+
+/* #1720: the water share of a body's height distribution, so a datum is one read of a
+   quantile instead of a census boot-walk. Same grid and weighting as the biome census,
+   elev above the MEAN radius: the quantile row IS the datum a target share needs. */
+int runTerrainStats(System &sys, const std::string &want, int width) {
+    const int w = std::max(16, width);
+    const int h = std::max(8, w / 2);
+    bool any = false;
+    for(TerrainBody *b : sys.bodies) {
+        if(want != "*" && b->name != want) { continue; }
+        if(!b->hasClassifiableSurface()) {
+            printf("[tstats] %s: skipped -- %s has no solid ground to sample\n",
+                   b->name.c_str(), b->isStar() ? "the star" : "a banded world");
+            continue;
+        }
+        any = true;
+        const EquirectTrig trig = equirectTrig(w, h);
+        const TerrainParams tp = b->params();
+        std::vector<std::pair<double, double>> s;   // elev above mean radius, row weight
+        s.reserve((size_t)w * h);
+        double tot = 0.0, sum = 0.0;
+        for(int j = 0; j < h; j++) {
+            const double cw = trig.cos_lat[(size_t)j];
+            for(int i = 0; i < w; i++) {
+                const double e = (double)terrainHeight((glm::vec3)equirectDirAt(trig, i, j), tp)
+                                 - (double)b->radius;
+                s.emplace_back(e, cw);
+                tot += cw;
+                sum += e * cw;
+            }
+        }
+        std::sort(s.begin(), s.end(), [](const std::pair<double, double> &a,
+                                          const std::pair<double, double> &z) {
+            return a.first < z.first; });
+        auto quantile = [&](double frac) {
+            double cum = 0.0, pe = s.front().first;
+            for(const auto &e : s) {
+                if(cum + e.second >= frac * tot) {
+                    const double f = e.second > 0.0 ? (frac * tot - cum) / e.second : 0.0;
+                    return pe + f * (e.first - pe);
+                }
+                cum += e.second;
+                pe = e.first;
+            }
+            return s.back().first;
+        };
+        auto share = [&](double datum) {
+            double cum = 0.0;
+            for(const auto &e : s) {
+                if(e.first > datum) { break; }
+                cum += e.second;
+            }
+            return 100.0 * cum / tot;
+        };
+        printf("[tstats] %s: %dx%d grid, %d samples, cos-lat weighted; elev above the mean"
+               " radius: min %.1f  max %.1f  mean %.1f m\n", b->name.c_str(), w, h, w * h,
+               s.front().first, s.back().first, sum / tot);
+        printf("[tstats]   sea_level for a water share of: 50%% %.1f  90%% %.1f  95%% %.1f"
+               "  99%% %.1f  100%% %.1f m\n", quantile(0.50), quantile(0.90), quantile(0.95),
+               quantile(0.99), quantile(1.0));
+        printf("[tstats]   water share: %.1f%% at a 0 m datum, %.1f%% at the authored %g m"
+               " datum\n", share(0.0), share((double)b->surface.sea_level),
+               b->surface.sea_level);
+    }
+    if(!any) {
+        printf("error: --terrain-stats '%s' matched no sampleable body\n", want.c_str());
+        return 1;
     }
     return 0;
 }

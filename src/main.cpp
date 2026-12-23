@@ -1286,6 +1286,9 @@ int main(int argc, char **argv)
         if(!args.terrain_transect.empty()) {
             return runTerrainTransect(sys, args.terrain_transect);
         }
+        if(!args.terrain_stats.empty()) {
+            return runTerrainStats(sys, args.terrain_stats, args.surfmap_n);
+        }
         if(!args.ground_colour.empty()) {
             return runGroundColour(sys, args.ground_colour);
         }

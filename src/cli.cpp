@@ -1138,6 +1138,14 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                  "body. Pair it with --terrain-sync so the tree is the sim's, not "
                  "the frame rate's; --terrain-log adds the counts");
 
+    app.add_option("--terrain-stats", args.terrain_stats,
+                   "BODY or *: a body's height distribution on the census grid "
+                   "(--surfmap-n wide, cos-lat rows), as elev above the mean radius, "
+                   "then leave. The quantile row is the sea_level a target water share "
+                   "needs -- 95% water reads the 95% column -- and the share row reads "
+                   "back what the biome census would say at a datum, so tuning a datum "
+                   "is one calculation instead of a census boot-walk (#1720).");
+
     app.add_option("--sun-place", args.sun_place,
                    "Print the star's elevation [deg] over LON LAT (the local "
                    "body) on the --orbit-interval cadence: [sun] with the "
