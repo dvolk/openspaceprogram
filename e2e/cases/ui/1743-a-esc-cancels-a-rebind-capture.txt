@@ -1,0 +1,29 @@
+# ESC pressed while a rebind capture is armed must cancel it, not bind ESC:
+# ESC is the game's cancel key everywhere else (question cards, VAB link mode),
+# and a capture that bound it would silently replace the slot's whole key list
+# with a key that also opens the menu.
+# Reddens on: the capture branch binding ESC (the row flips to "Esc" and the
+# slot's real key dies with it); the capture not releasing (the ESC at 6000
+# would be eaten instead of popping the hub).
+# Blind to: every other captured key (the bind path itself), and the +/- and
+# clear buttons -- 1154-a and tests/test_keys.cpp own those.
+NAME esc-cancels-a-rebind-capture
+CLAIM ESC during a rebind capture cancels it: the slot keeps its key and the next ESC still pops the scene.
+KIND invariant
+ARGS --time-accel 1 --startship racer,res/ships/racer.json,Kerbin,pad
+ARGS --timeout 10
+# Flight -> hub, then arm the capture on a row that is visible without scrolling.
+ARGS --sim-press 1000,0,ESCAPE
+ARGS --ui-click 2000,"Game Menu/Controls"
+ARGS --ui-click 3000,"Controls/rebind##toggle_cam_mode"
+# The cancel press: binds nothing (the row still reads its default C; a bound
+# ESC would leave no plain "C" row anywhere -- the Menu slot's own row reads Esc).
+ARGS --sim-press 4000,0,ESCAPE
+ARGS --ui-list 5000
+EXPECT label="C"
+# The capture released: ESC does what it always did in the hub, pop to flight.
+ARGS --sim-press 6000,0,ESCAPE
+EXPECT [scene] spacecenter -> flight (pop)
+FORBID FAILED
+FORBID error:
+LIMIT 40

@@ -8,11 +8,11 @@ world (`e2e/fixtures/world`), uniformly (#1542); content correctness is
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 654 |
+| `invariant` | a behaviour or a player route the game must keep | 655 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 92 |
 | `harness` | CLI/test-engine plumbing, not game spec | 27 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **777** |
+| | **total** | **778** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -577,7 +577,7 @@ witness that stopped witnessing asserts nothing.
 | `save/1554-c-engine-switch-survives-save-load.txt` | invariant | An engine switched off in flight is still off after a quicksave and a quickload: the save file names the switch and the loaded hull still refuses to push. |
 | `save/1642-a-held-terrain-build-dies-with-its-system.txt` | invariant | A held root build is dropped when the run switches systems, not posted for a dead body. |
 
-## ui (101)
+## ui (102)
 
 | case | kind | pins |
 |---|---|---|
@@ -682,6 +682,7 @@ witness that stopped witnessing asserts nothing.
 | `ui/1507-digits-free-by-default.txt` | invariant | Number keys 1-4 do not jump scenes out of the box. |
 | `ui/1510-hub-surface-cam-steerable.txt` | invariant | The surface-mode hub accepts an RMB drag and keeps the dragged angle. |
 | `ui/1554-a-engine-switch-in-the-part-window.txt` | invariant | Clicking Thrust in an engine's part window arms and disarms that engine: throttle on a switched-off engine drains nothing and pushes nothing, and clicking it again lights the burn. |
+| `ui/1743-a-esc-cancels-a-rebind-capture.txt` | invariant | ESC during a rebind capture cancels it: the slot keeps its key and the next ESC still pops the scene. |
 
 ## render (138)
 

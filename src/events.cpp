@@ -609,7 +609,13 @@ void poll_events(Game &g) {
                 || (sc == SDL_SCANCODE_RSHIFT) || (sc == SDL_SCANCODE_LCTRL)
                 || (sc == SDL_SCANCODE_RCTRL)  || (sc == SDL_SCANCODE_LALT)
                 || (sc == SDL_SCANCODE_RALT);
-            if(sc != SDL_SCANCODE_UNKNOWN && !modKey) {
+            /* ESC cancels the capture instead of binding: it is this game's
+               cancel key everywhere else (cards, link mode), and a bound ESC
+               would also open the menu. Clicking the armed button cancels too. */
+            if(sc == SDL_SCANCODE_ESCAPE) {
+                g.rebind_capture_slot = -1;
+                g.rebind_capture_append = false;
+            } else if(sc != SDL_SCANCODE_UNKNOWN && !modKey) {
                 /* Alt is not a bindable modifier (#1164): relevantMods strips it,
                    so no chord that the matching rule can never fire gets recorded. */
                 const Uint16 mods = relevantMods(ev.key.mod);
