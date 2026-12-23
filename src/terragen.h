@@ -67,7 +67,7 @@ inline glm::vec3 paletteAt(const std::vector<PaletteStop> &stops, float t) {
 }
 
 /* How a body's sea renders (system JSON "surface.ocean"; default "mesh").
-   Mesh: true relief everywhere, a transparent shell at sea_level paints the
+   Mesh: true relief everywhere, an opaque shell at sea_level paints the
    water. Flat: the terrain is clamped to sea_level -- scale-proof, for a body
    whose flat faces would otherwise sit below the sea-level sphere. */
 enum class OceanMode : unsigned char {

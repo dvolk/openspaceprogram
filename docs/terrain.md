@@ -1317,11 +1317,13 @@ for a symbol, `git log --follow -- <path>` for a file that moved.
     the water's own level). That band is ~55 px wide because the floor there is ~170 m down
     and a 0.5 deg ray never descends that far: the ray crosses ~10.5 km of water and leaves
     the shell into empty space, so the pixel behind the water holds only the skybox.
-  `alpha = 1.0` on both sides; the `GL_BLEND` pair around the quad draw left with it, and
-  `test_skylaw` pins the window out. Deliberately not fixed: showing a bottom, or an object
-  under the surface, wants the water column per fragment -- which is also #1713's chord bound,
-  so it should be one mechanism, not two. The pale near-horizon band (#1715) is mirrored dome
-  plus haze and does not move with alpha.
+  `alpha = 1.0` is written literally at the single `fragColor` write, which is what
+  `test_skylaw` pins. The `GL_BLEND` pair around the quad draw left with it, and the draw now
+  asserts blend is off -- an inherited additive blend would composite the sea even at alpha 1.
+  Tracked as #1717, not fixed here: showing a bottom, or an object under the surface, wants the
+  water column per fragment -- which is also #1713's chord bound, so it should be one
+  mechanism, not two. The pale near-horizon band (#1715) is mirrored dome plus haze and does
+  not move with alpha.
 
 ## 15 · Reports and measurement records
 

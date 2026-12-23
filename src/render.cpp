@@ -1379,9 +1379,9 @@ void paintWorld(Game &g) {
         }
     }
 
-    /* Transparent shells over the opaque bodies; cloud decks draw first (under the
-       rim). The sea writes depth so the dome cannot veil the far water (#1494); the
-       rest still only test depth. */
+    /* Shells over the opaque bodies; cloud decks draw first (under the rim). The sea
+       is opaque and writes depth so the dome cannot veil the far water (#1494, #1716);
+       the rest are transparent and only test depth. */
     if(g.world_drawing == true) {
         for(auto&& planet : planets) {
             const bool under_here = underwater && planet == localBody;

@@ -128,8 +128,9 @@ void main()
                    + vec3(1.0, 0.96, 0.88) * (0.25 * pow(rs, 12.0) * dayUp));
     float F = 0.02 + 0.98 * pow(1.0 - cosTheta, 5.0);   // Schlick: water's F0 is 2%
 
-    // Depth approximation: looking straight down = more water between
-    // camera and sea floor = darker.  Glancing = shallow = lighter.
+    /* Depth stand-in, not depth: nothing in this pass knows the water column, so the
+       view angle proxies it -- straight down reads deep, grazing reads shallow. #1717
+       wants the real number, which would replace these two lines. */
     vec3 deepColor = seaColor * 0.25;
     vec3 waterColor = mix(seaColor, deepColor, cosTheta);
 
@@ -152,11 +153,6 @@ void main()
         color = mix(seaColor * 0.12, sky, window) * cloudVis;
     }
 
-    /* Opaque on both sides. This pass blends over whatever an earlier pass left in the
-       pixel and no term here knows how much water the ray would cross, so the old
-       Fresnel window drew seabed murk as a coastline and, past the floor, raw space (#1716). */
-    float alpha = 1.0;
-
     /* Air haze above the datum; below it the water is the medium, so the
        camera->surface segment absorbs red first and scatters murk back. */
     if (camAlt >= 0.0) {
@@ -165,5 +161,8 @@ void main()
         color = applyWaterFog(color, camRel, bodyRot * pHit, oceanRadius,
                               seaColor, sunDir);
     }
-    fragColor = vec4(color, alpha);
+    /* The alpha stays a literal 1.0: this pass has no water-column term, so any alpha
+       below 1 is a window onto whatever an earlier pass left in the pixel -- seabed
+       murk read as a coastline, and raw space past the floor (#1716). */
+    fragColor = vec4(color, 1.0);
 }

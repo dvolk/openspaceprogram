@@ -278,8 +278,8 @@ void main()
                            smoothstep(0.74, 1.0, shelf)
                            * 0.55 * step(0.5, seaShelfDepth));
             } else {
-                // Mesh sea: the shell blends 0.82+, so paint the submerged floor
-                // sea-toned instead of leaking the land palette through it.
+                // Mesh sea: the camera can go under the shell, where this floor IS
+                // visible and the murk chord works on the colour it lands on.
                 float depth = clamp(-aux0.y / max(colourParams.x, 1.0),
                                     0.0, 1.0);
                 base = mix(seaColour, seaColour * 0.25, depth);

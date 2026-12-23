@@ -660,6 +660,8 @@ struct TerrainBody {
         GLint boundShader = 0;
         glGetIntegerv(GL_CURRENT_PROGRAM, &boundShader);
         assert(boundShader == (GLint)ocean->shader->m_program);
+        // An inherited blend would composite the sea over the pixel even at alpha 1 (#1716).
+        assert(!glIsEnabled(GL_BLEND));
         ocean->mesh->Draw();
         if(veto) {
             glDisable(GL_STENCIL_TEST);
