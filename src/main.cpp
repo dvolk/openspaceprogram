@@ -2502,6 +2502,17 @@ int main(int argc, char **argv)
     delete air_retrograde_indicator;
     delete target_indicator;
 
+    /* Main-owned render objects: the camera and the reference-circle / gizmo /
+       ladder meshes. NOT registry-owned (get_*), so unlike the shaders/textures
+       above they are ours to free; the GL context is still live (display scope). */
+    delete game.ref_circle_xz;
+    delete game.ref_circle_xy;
+    delete game.ref_node_an;
+    delete game.ref_node_dn;
+    delete game.cam_gizmo_seg;
+    delete game.ladder_sq;
+    delete game.camera;
+
     game.audio.shutdown();
 
     ImGui_ImplOpenGL3_Shutdown();
