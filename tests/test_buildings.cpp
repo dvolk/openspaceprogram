@@ -2623,8 +2623,8 @@ int main(int argc, char **argv) {
            1e-9 a lattice change shows up as, so a re-graded site still goes red. */
         struct StripWant { const char *id; double ground; };
         static const StripWant kStripWant[] = {
-            // Re-pinned again for #1721: the measured ground under both strips moved
-            // after the #1655 re-survey; why is still open in that ticket.
+            // Re-pinned for #1721: the drift was 260e9bd8's shelf-floor resolution --
+            // Kerbin's shelf lifts the valley-carve dry floor to a true 0.5 m ASL.
             {"ksc_runway", 3.45},
             {"antipodal_airstrip", 2.21},
         };
