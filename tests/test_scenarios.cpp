@@ -443,8 +443,8 @@ static int check_air(const char *path, const System &sys) {
         n++;
         const DragAtmosphere da = dragAtm(a, *b);
         // The g a body's air is weighed in is mu read AT THE DATUM SPHERE (#697,
-        // #708), not at the mean radius: identical for every shipped world
-        // (sea_level 0), 3.9 % apart on a 12 km sea.
+        // #708), not at the mean radius: the two coincide only where sea_level
+        // is 0, so Shay (3700 m) puts them 1.3 % apart, and a 12 km sea 3.9 %.
         const double r_sea = b->seaLevelRadius();
         const double want_g = b->mu / (r_sea * r_sea);
         if(!(da.gravity == want_g) || !(da.radius == b->seaLevelRadius())
@@ -1344,8 +1344,9 @@ static void check_wind() {
     }
 }
 
-/* Every shipped file has sea_level 0 or absent (#412), so the line above cannot
-   tell a datum from a radius. Load a MUTATED copy with Kerbin's sea 12 km up:
+/* Every shipped body but Shay authors sea_level 0 or absent (#412), so on those
+   the line above cannot tell a datum from a radius. Load a MUTATED copy with
+   Kerbin's sea 12 km up:
    the shell must ride with the datum, the low/high orbit cut -- which is what a
    player's science tier turns on -- must not move, and the air must be weighed in
    the field that raised sphere actually sits in (#697). */
@@ -1448,9 +1449,9 @@ static void check_raised_sea() {
    cancelling out (the datum T the H implies is g H M / R, so M drops of p0 = rho0 (R/M) T0),
    and that g is the DATUM sphere's -- mu / seaLevelRadius()^2, #697 -- rather than the
    one at the mean radius.
-   Every shipped air body authors sea_level 0, so there the two g are one number and the
-   factor is invisible -- exactly the kind of branch a wrong variable walks through with
-   every file still green. So: raise an exponential world's sea. Since #625 made every
+   Every shipped EXPONENTIAL column sits at sea_level 0 -- the one body with a non-zero
+   sea_level, Shay, wears a table -- so there the two g are one number and the factor is
+   invisible. So: raise an exponential world's sea. Since #625 made every
    KSP air body a table, the fixture below puts Duna's old H 13.6 km back to have an
    exponential to break. A 12 km sea on Duna is
    7.1 % less g at the datum (its radius is only 320 km), so the same authored 600.372 Pa

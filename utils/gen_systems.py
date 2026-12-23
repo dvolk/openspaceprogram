@@ -407,8 +407,8 @@ SURFACES = {
         "frequency": 1.1,
         "sea_density": 1000,
         # A fully ocean world by design (#1495's subsea roadmap): the datum sits
-        # above the tallest peak so the census reads 100% water, at Earth-like mean
-        # depth; the glint/waves pair mirrors Earth's (#1585's authors).
+        # above the tallest peak so nothing breaks the surface, at Earth-like mean
+        # depth; the glint/waves pair is Earth's authored one.
         "sea_level": 3700,
         "sea_glint": 0.3,
         "sea_waves": 1.0,
