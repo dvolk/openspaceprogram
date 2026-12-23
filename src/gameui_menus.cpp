@@ -613,9 +613,15 @@ void drawSaveLoad(Game &g) {
         const int slotSel = resolveSelection(slots, slotKey);
 
         // --- save-as: capture the live ships + crew + clock ----------------
-        ImGui::TextWrapped(
-            "Save the current game (%s) -- its ships, crew and clock -- "
-            "into a slot of it.", g.gameName.c_str());
+        // gameName outlives the game it named (#314), so the title would
+        // otherwise promise to save a game that is not running.
+        if(gameRunning(g)) {
+            ImGui::TextWrapped(
+                "Save the current game (%s) -- its ships, crew and clock -- "
+                "into a slot of it.", g.gameName.c_str());
+        } else {
+            ImGui::TextDisabled("No game is running: start or load one first.");
+        }
         ImGui::SetNextItemWidth(220);
         ImGui::InputText("##newslot", nameBuf, sizeof(nameBuf));
         ImGui::SameLine();
