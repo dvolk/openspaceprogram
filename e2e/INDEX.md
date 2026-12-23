@@ -814,7 +814,7 @@ witness that stopped witnessing asserts nothing.
 | `render/1583-a-the-sun-row-says-whether-a-place-is-lit.txt` | harness | --sun-place prints the star's elevation over the place a shot is taken at, so a terrain pose can be marked night instead of guessed from pixel luma. |
 | `render/1583-b-half-a-place-refuses-the-boot.txt` | harness | --sun-place wants both numbers of a place; a bare longitude is refused at the door rather than half-answer |
 | `render/1607-a-the-region-name-follows-the-latitude-the-ground-colour-paints.txt` | invariant | A body that authors a latitude colour ramp names its dry and polar belts in the census and under the cursor, not only its height buckets. |
-| `render/1611-a-boot-never-asks-for-a-uniform-no-stage-names.txt` | invariant | A default boot prints no "which no stage names" line: every uniform the C++ side names appears in some shader stage's source. |
+| `render/1611-a-boot-never-asks-for-a-uniform-no-stage-names.txt` | invariant | A default boot prints no loader-audit line: no "which no stage names" uniform typo and no "bound attrib" unlink ERROR. |
 | `render/1615-a-no-draw-site-asks-for-a-name-that-was-never-registered.txt` | invariant | Every uniform a draw site asks for by name is registered on the program it binds, so no draw silently skips setting one. |
 | `render/1633-a-the-ice-sheet-keeps-its-colour-above-the-fade-line.txt` | invariant | the latitude colour reaches a 2 km polar upland and leaves a 3.4 km slope alone |
 | `render/1634-a-the-biome-word-and-the-ground-colour-agree-below-the-cut.txt` | invariant | the ground under a biome word takes that word's colour, to the height where mountains start |

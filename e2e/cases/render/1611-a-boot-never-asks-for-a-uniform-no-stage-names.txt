@@ -1,17 +1,22 @@
-# THREE "the compiler optimized it out" LINES PRINT ON EVERY BOOT (#1611): sunShader.vs asks for
-# Normal, lightDirection and color, the program links, and the linker keeps none of them. #1586
-# took the WARNING off those lines because a healthy run that shouts costs someone a debugging
-# session. What that bought is what is pinned here: a FOURTH such line, from a name the C++ side
-# mistyped, looked identical and grepped as clean. The loader can tell the two apart without a GPU
-# -- a name that appears in neither stage's source, comments stripped, was never declared -- so
-# the typo gets its own sentence, WARNING and all, and this case forbids that sentence at boot.
-# Deliberately NOT pinned: how many routine lines a boot prints. That count belongs to the shader
-# compiler, not to us -- three on this box's driver, possibly another number elsewhere -- so the
-# bed stays blind to it and grades only the typo sentence, which is driver-independent.
+# THREE "the compiler optimized it out" LINES printed on every boot before the shader cleanup
+# (#1611): sunShader.vs asked for Normal, lightDirection and color, the program linked, and the
+# linker kept none of them. #1586 took the WARNING off those lines because a healthy run that
+# shouts costs someone a debugging session. What that bought is what is pinned here: a FOURTH such
+# line, from a name the C++ side mistyped, looked identical and grepped as clean. The loader can
+# tell the two apart without a GPU -- a name that appears in neither stage's source, comments
+# stripped, was never declared -- so the typo gets its own sentence, WARNING and all, and this
+# case forbids that sentence at boot. The cleanup removed the sun's three dead uniforms, so a
+# healthy boot prints none of them; the routine-line count is still NOT pinned -- it belongs to the
+# shader compiler, not to us -- and the bed grades only the typo sentence, driver-independent.
+# Also forbidden: the loader's attrib-unlink ERROR ("bound attrib ... linked at -1"). The sun keeps
+# its normal attrib active only via an unread normal0 (#1529, sunShader.fs); a stricter compiler
+# dropping that chain would print the line every boot. Noise this bed catches, not swallows -- the
+# sun's pixels are unaffected either way (it paints only its baked color).
 NAME boot-never-asks-for-a-uniform-no-stage-names
-CLAIM A default boot prints no "which no stage names" line: every uniform the C++ side names appears in some shader stage's source.
+CLAIM A default boot prints no loader-audit line: no "which no stage names" uniform typo and no "bound attrib" unlink ERROR.
 KIND invariant
 ARGS --timeout 3 --no-paint
 EXPECT Shader m_program
 EXPECT Main loop starting
 FORBID which no stage names
+FORBID bound attrib
