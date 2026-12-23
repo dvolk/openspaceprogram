@@ -9901,8 +9901,14 @@ RailEnd Vehicle::railAdvance(double t, const double step) {
             Frame *rot = frame->getRotFrame();
             const glm::dvec3 com =
                 frame->GetOrientRelTo(rot) * rail_pos + frame->GetPositionRelTo(rot);
-            const double ground =
+            double ground =
                 m_parent->GetTerrainHeight(glm::vec3(glm::normalize(com)));
+            /* A Mesh sea's terrain height is the SEA FLOOR: without this the
+               warp landing freezes a hull under the water. The water sphere is
+               the ground a floating hull rests on (isGrounded). */
+            if(m_parent->surface.has_sea) {
+                ground = std::max(ground, m_parent->waterSurfaceRadius());
+            }
             if(r < ground) {
                 // Land the COM on the surface; the ground park below freezes it.
                 rail_pos *= ground / r;
