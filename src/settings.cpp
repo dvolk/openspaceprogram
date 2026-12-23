@@ -30,6 +30,7 @@ void settings_write(const SettingsData &s, nlohmann::json &j) {
     j["haze"] = s.draw_haze;
     j["reference_circles"] = s.draw_ref_circles;
     j["orbital_plane"] = s.draw_orbit_plane;
+    j["indicator_dist"] = s.indicator_dist;
     j["sky_dim"] = s.sky_dim;
     j["sky_dim_cone"] = s.sky_dim_cone;
     j["postfx"] = s.postfx_enabled;
@@ -116,6 +117,14 @@ void settings_read(const nlohmann::json &j, SettingsData &s) {
     }
     if(j.contains("orbital_plane") && j["orbital_plane"].is_boolean()) {
         s.draw_orbit_plane = j["orbital_plane"].get<bool>();
+    }
+    if(j.contains("indicator_dist") && j["indicator_dist"].is_number()) {
+        /* Clamp: a hand-edited file must not put the marker quads where the 1 m
+           world-size quad fills the screen, or so far out they read as specks.
+           !(x >= 1) also catches a NaN the same way the fov clamp does. */
+        s.indicator_dist = j["indicator_dist"].get<float>();
+        if(!(s.indicator_dist >= 1.0f)) { s.indicator_dist = 1.0f; }
+        if(s.indicator_dist > 100.0f) { s.indicator_dist = 100.0f; }
     }
     // Clamp to the --sky-dim / --sky-dim-cone ranges: a hand-edited file must
     // not put the fade outside the range the sliders can show.

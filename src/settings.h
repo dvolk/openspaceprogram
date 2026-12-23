@@ -29,6 +29,9 @@ struct SettingsData {
     bool draw_haze = true;
     bool draw_ref_circles = false;
     bool draw_orbit_plane = false;
+    // The HUD indicator quads stand this far (m) from the eye (Billboard::Draw).
+    // Fixed world size, so this also scales how big the markers read.
+    float indicator_dist = 10.0f;
     // star-field exposure (render.cpp skyGain); cone half-angle in degrees,
     // the same units as --sky-dim-cone
     float sky_dim = 0.25f;

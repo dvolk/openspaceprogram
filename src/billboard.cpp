@@ -49,13 +49,13 @@ Billboard *mk_billboard(Shader *shader, Texture *texture, float sizex, float siz
     return b;
 }
 
-void Billboard::Draw(const Camera * camera, double angle) {
+void Billboard::Draw(const Camera * camera, double angle, double dist) {
     glm::dmat4 View = camera->GetView();
     glm::dmat4 _View = glm::dmat4(glm::dmat3(View));
 
     glm::dmat4 inv_rot = glm::dmat4(transpose(glm::mat3(View)));
     glm::dmat4 model =
-        glm::translate(10.0 * glm::normalize(pos)) *
+        glm::translate(dist * glm::normalize(pos)) *
         glm::rotate(angle, pos) *
         inv_rot;
 

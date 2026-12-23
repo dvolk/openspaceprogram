@@ -380,6 +380,7 @@ void drawUIReadouts(Game &g) {
     bool &draw_haze = g.draw_haze;
     bool &draw_ref_circles = g.draw_ref_circles;
     bool &draw_orbit_plane = g.draw_orbit_plane;
+    float &indicator_dist = g.indicator_dist;
     float &sky_dim = g.sky_dim;
     float &sky_dim_cone = g.sky_dim_cone;
     // The Settings window writes these; tick.cpp reads.
@@ -591,6 +592,10 @@ void drawUIReadouts(Game &g) {
         // Orbit plane (cyan), map reference plane (yellow), cross tick (white): Inc
         // reads as an angle. F3 mirrors this from anywhere, mid-burn.
         ImGui::Checkbox("Orbital plane", &draw_orbit_plane);
+        // The markers stand this far from the eye; the quads are fixed world size,
+        // so this also scales how big they read.
+        ImGui::SliderFloat("Indicator distance", &indicator_dist, 1.0f, 100.0f,
+                           "%.0f m");
         // Prototype (render.cpp skyGain): how far stars fade while the sun is in view
         // and the camera is in sunlight.
         ImGui::SliderFloat("Sky dim", &sky_dim, 0.0f, 1.0f, "%.2f");

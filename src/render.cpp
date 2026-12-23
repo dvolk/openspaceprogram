@@ -1560,7 +1560,7 @@ void paintWorld(Game &g) {
     /* The nose billboard needs no roll of its own: Billboard::Draw aligns the quad
        to the SCREEN basis, not the hull's. In the ground frame a rolled hull now
        looks rolled and the horizon stays level (#876). */
-    g.front_indicator->Draw(camera, std::numbers::pi);
+    g.front_indicator->Draw(camera, std::numbers::pi, g.indicator_dist);
     /* Prograde and the normal pair are the CONIC's: they read marker_vel (orbital
        velocity in this frame), not vel -- frame-relative velocity misses the ground's
        motion, putting the markers off the plane the overlay draws. Both pairs are gated
@@ -1570,24 +1570,24 @@ void paintWorld(Game &g) {
        pos is the hull's offset from the building, pointing along the station. */
     if(view.prograde_ok) {
         g.prograde_indicator->pos = view.marker_vel;
-        g.prograde_indicator->Draw(camera, std::numbers::pi);
+        g.prograde_indicator->Draw(camera, std::numbers::pi, g.indicator_dist);
         g.retrograde_indicator->pos = - view.marker_vel;
-        g.retrograde_indicator->Draw(camera, std::numbers::pi);
+        g.retrograde_indicator->Draw(camera, std::numbers::pi, g.indicator_dist);
     }
     if(view.radial_ok) {
         g.radial_in_indicator->pos = - view.marker_radial_hat;
-        g.radial_in_indicator->Draw(camera, std::numbers::pi);
+        g.radial_in_indicator->Draw(camera, std::numbers::pi, g.indicator_dist);
         g.radial_out_indicator->pos = view.marker_radial_hat;
-        g.radial_out_indicator->Draw(camera, std::numbers::pi);
+        g.radial_out_indicator->Draw(camera, std::numbers::pi, g.indicator_dist);
     }
     if(view.normal_ok) {
         /* The conic's own normal, unit and already lifted into this frame
            (updateShipView), so the flag above describes this very vector -- and this
            pair cannot disagree with the ring the overlay draws beside it. */
         g.normal_plus_indicator->pos = view.marker_h_hat;
-        g.normal_plus_indicator->Draw(camera, std::numbers::pi);
+        g.normal_plus_indicator->Draw(camera, std::numbers::pi, g.indicator_dist);
         g.normal_minus_indicator->pos = -view.marker_h_hat;
-        g.normal_minus_indicator->Draw(camera, std::numbers::pi);
+        g.normal_minus_indicator->Draw(camera, std::numbers::pi, g.indicator_dist);
     }
     /* Air-relative prograde/retrograde (#498): the direction the AIR sees the ship
        moving -- what the aero law and a pilot in it answer to. Only while there is air
@@ -1596,15 +1596,15 @@ void paintWorld(Game &g) {
        pushes air. The overlay and normal pair stay the conic's. */
     if(view.air_dir_valid) {
         g.air_prograde_indicator->pos = view.air_dir;
-        g.air_prograde_indicator->Draw(camera, std::numbers::pi);
+        g.air_prograde_indicator->Draw(camera, std::numbers::pi, g.indicator_dist);
         g.air_retrograde_indicator->pos = -view.air_dir;
-        g.air_retrograde_indicator->Draw(camera, std::numbers::pi);
+        g.air_retrograde_indicator->Draw(camera, std::numbers::pi, g.indicator_dist);
     }
     // Transfer burn direction (TARGET window, with "Compute transfer" on --
     // xfer.valid is what the planner clears when planning goes off).
     if(planner.xfer.valid && glm::length(planner.xfer.burn_dir) > 0.0) {
         g.burn_indicator->pos = planner.xfer.burn_dir;
-        g.burn_indicator->Draw(camera, std::numbers::pi);
+        g.burn_indicator->Draw(camera, std::numbers::pi, g.indicator_dist);
     }
     /* The transfer target, resolved and lifted ONCE for this paint frame: the
        relative-velocity pair below reads its inertial velocity, the target mark
@@ -1667,10 +1667,10 @@ void paintWorld(Game &g) {
             if(glm::length(relvel) > 1e-9) {
                 // you − target: the prograde (diamond) icon
                 g.relvel_indicator->pos = -relvel;
-                g.relvel_indicator->Draw(camera, std::numbers::pi);
+                g.relvel_indicator->Draw(camera, std::numbers::pi, g.indicator_dist);
                 // target − you: the retrograde (X) icon
                 g.relvel_retro_indicator->pos = relvel;
-                g.relvel_retro_indicator->Draw(camera, std::numbers::pi);
+                g.relvel_retro_indicator->Draw(camera, std::numbers::pi, g.indicator_dist);
             }
             /* --relvel-log: the relative state the two markers are placed from, at the
                --orbit-interval gate -- INCLUDING samples where the markers were skipped
@@ -1690,8 +1690,8 @@ void paintWorld(Game &g) {
     }
     /* And the target itself (#1145): the pair above answer "which way do I burn," this
        one "which way is the thing," so a selected target is visible in the world, not
-       just as TARGET-window text. Drawn like every marker (Draw stands the quad 10 m from
-       the eye, screen size fixed). Deliberately NOT gated on planner.xfer.valid -- a
+       just as TARGET-window text. Drawn like every marker (Draw stands the quad at
+       indicator_dist from the eye). Deliberately NOT gated on planner.xfer.valid -- a
        target with no solution yet is still the target. Depth is off for this block, so
        it shows through the world; for a body target that is not a courtesy (its centre is
        inside the body by construction). */
@@ -1704,7 +1704,7 @@ void paintWorld(Game &g) {
         const bool placed = dist > 1e-9;
         if(placed) {
             g.target_indicator->pos = eye2tgt;
-            g.target_indicator->Draw(camera, std::numbers::pi);
+            g.target_indicator->Draw(camera, std::numbers::pi, g.indicator_dist);
         }
         /* --tgtmark-log: what the marker was actually GIVEN (this pass's frame, at the
            --orbit-interval gate). com = the target's point; r_f = its distance from the

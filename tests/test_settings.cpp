@@ -22,6 +22,7 @@ int main() {
     s.draw_starfield = true;
     s.draw_ref_circles = true;
     s.draw_orbit_plane = true;
+    s.indicator_dist = 25.0f;
     s.postfx_enabled.push_back("crt");
     s.postfx_enabled.push_back("color");
     s.postfx_params["color"]["gamma"] = 1.25f;
@@ -56,6 +57,7 @@ int main() {
     assert(r.draw_starfield == true);
     assert(r.draw_ref_circles == true);
     assert(r.draw_orbit_plane == true);
+    assert(r.indicator_dist == 25.0f);
     assert(r.postfx_enabled.size() == 2);
     assert(r.postfx_enabled[0] == "crt");
     assert(r.postfx_enabled[1] == "color");
@@ -292,6 +294,19 @@ int main() {
     assert(tp.terrain_px == kTerrainPxMax);
     settings_read(nlohmann::json::parse(R"({"terrain_px": 256})"), tp);
     assert(tp.terrain_px == 256);   // in range: untouched
+
+    // 10) a hand-edited indicator_dist outside the slider's 1-100 m range is
+    //     clamped: at the floor the 1 m quads fill the screen, past the top they
+    //     read as specks. !(x >= 1) also catches a NaN.
+    SettingsData idist;
+    settings_read(nlohmann::json::parse(R"({"indicator_dist": 0})"), idist);
+    assert(idist.indicator_dist == 1.0f);
+    settings_read(nlohmann::json::parse(R"({"indicator_dist": -5})"), idist);
+    assert(idist.indicator_dist == 1.0f);
+    settings_read(nlohmann::json::parse(R"({"indicator_dist": 9999})"), idist);
+    assert(idist.indicator_dist == 100.0f);
+    settings_read(nlohmann::json::parse(R"({"indicator_dist": 25})"), idist);
+    assert(idist.indicator_dist == 25.0f);   // in range: untouched
 
     printf("test_settings: all checks passed\n");
     return 0;

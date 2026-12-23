@@ -13,10 +13,10 @@ struct Billboard {
     Shader *shader;
     Mesh *mesh;
     glm::vec4 color;
-    // A DIRECTION, not a place: Draw stands the quad 10 m from the eye along it.
+    // A DIRECTION, not a place: Draw stands the quad `dist` m from the eye along it.
     glm::dvec3 pos;
 
-    void Draw(const Camera *camera, double angle);
+    void Draw(const Camera *camera, double angle, double dist);
 };
 
 Billboard *mk_billboard(Shader *shader, Texture *texture, float sizex, float sizey, glm::vec4 color);

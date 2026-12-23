@@ -186,6 +186,7 @@ static SettingsData collect_settings(Game &g) {
     s.draw_haze = g.draw_haze;
     s.draw_ref_circles = g.draw_ref_circles;
     s.draw_orbit_plane = g.draw_orbit_plane;
+    s.indicator_dist = g.indicator_dist;
     s.sky_dim = g.sky_dim;
     s.sky_dim_cone = g.sky_dim_cone;
     for(const std::string &fx : PostFX::Available()) {
@@ -250,6 +251,7 @@ static void apply_settings_game(Game &g, const SettingsData &s) {
     g.draw_haze = s.draw_haze;
     g.draw_ref_circles = s.draw_ref_circles;
     g.draw_orbit_plane = s.draw_orbit_plane;
+    g.indicator_dist = s.indicator_dist;
     g.ui_style = s.ui_style;
     g.window_rounding = s.window_rounding;
     g.ui_alpha = s.ui_alpha;

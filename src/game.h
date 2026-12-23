@@ -932,8 +932,8 @@ struct Game {
     Billboard *air_prograde_indicator = nullptr;
     Billboard *air_retrograde_indicator = nullptr;
     /* #1145: the selected transfer target, marked the way the burn markers are
-       marked -- a quad 10 m from the eye, along the eye->target direction
-       instead of along a burn. Fixed size on screen like the rest of the HUD. */
+       marked -- a quad at indicator_dist from the eye, along the eye->target
+       direction instead of along a burn. */
     Billboard *target_indicator = nullptr;
 
     // --- the draw toggles (the Settings window writes, render.cpp reads) --
@@ -943,6 +943,7 @@ struct Game {
     bool draw_haze = true;           // distance fog on terrain + ocean (#1497)
     bool draw_ref_circles = false;   // the render frame's XZ + XY rings
     bool draw_orbit_plane = false;   // orbital plane + reference plane + node line
+    float indicator_dist = 10.0f;    // the marker quads stand this far (m) from the eye
     /* F4: force arrows on the active ship -- engine, RCS and the aero law
        (gameui.cpp drawForceOverlay). Debug-facing, so not a Settings
        checkbox and not saved: it should be off by default for a fresh

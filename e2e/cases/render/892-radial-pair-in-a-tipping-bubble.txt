@@ -47,7 +47,7 @@ EXPECT [slew]
 FORBID error:
 CHECK len(plane) >= 3
 CHECK all(p["frame"] == "bubble" for p in plane)
-# Unit, not a dimensioned state: Billboard::Draw places the icon at 10 * normalize(pos),
+# Unit, not a dimensioned state: Billboard::Draw places the icon at dist * normalize(pos),
 # so a zero vector is a NaN model matrix and anything that is not a direction is a bug in
 # the lift.
 CHECK all(abs(sum(c * c for c in p["rdl"]) - 1.0) < 1e-4 for p in plane)

@@ -1457,8 +1457,8 @@ int main(int argc, char **argv)
     Billboard *air_retrograde_indicator =
         mk_billboard(billboardshader, retrograde_indicator_texture, 1.0, 1.0, aircolor);
     /* #1145: the selected transfer target's own mark -- its square icon (#1157),
-       1.0 x 1.0 like the rest, so the mark's screen size comes from Draw's 10 m
-       sphere and not from the art. */
+       1.0 x 1.0 like the rest, so the mark's screen size comes from Draw's
+       sphere at indicator_dist and not from the art. */
     Billboard *target_indicator =
         mk_billboard(billboardshader, target_icon_texture, 1.0, 1.0, target_color);
 
