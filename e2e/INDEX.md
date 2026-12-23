@@ -45,7 +45,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/02-staging-basic.txt` | invariant | Staging drops the spent stage into a ship of its own, taking its mass with it and leaving the rest flying under the next one. |
 | `flight/03-thrust-ascent.txt` | invariant | A full-throttle ascent gains altitude and speed while the engine burns. |
 | `flight/04-orbit-burn.txt` | invariant | A prograde burn raises the apoapsis and turns a coast into an orbit. |
-| `flight/05-rails-warp.txt` | invariant | Rails warp advances the conic and reports the orbit at the warp rate. |
+| `flight/05-rails-warp.txt` | invariant | Rails warp parks a hull on rails around Kerbin and lets it leave again, and the time-accel toast names the rails mode on the way in. |
 | `flight/06-ship-switch.txt` | invariant | F6 cycles the fleet and hands the camera and HUD to the next vessel, recentring a panned aim for the new subject. |
 | `flight/07-spin-regression.txt` | invariant | Radial-test stacks hold attitude with no phantom spin and no NaN. |
 | `flight/08-mouse-orbit.txt` | invariant | RMB drag orbits the camera by exactly yaw -dx/200 and pitch +dy/200. |

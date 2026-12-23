@@ -1,5 +1,12 @@
+# The toggle, not the rate: this bed pins that asking for rails warp parks the hull
+# and that asking again leaves it, with the toast naming the rails mode on the way in.
+# Reddens on: the park/leave lines or the toast going missing (the warp toggle stopping
+# its report), or a boot that refuses the warp. Blind to: the conic advancing at the
+# warp rate -- no orbit rows are sampled and the parked line's sma= is not pinned --
+# and the leaving toast. The rails' own law (heading vs. time on a coasting conic)
+# is flight/1056's bed, not this one's.
 NAME rails-warp
-CLAIM Rails warp advances the conic and reports the orbit at the warp rate.
+CLAIM Rails warp parks a hull on rails around Kerbin and lets it leave again, and the time-accel toast names the rails mode on the way in.
 KIND invariant
 ARGS --time-accel 10 --startship racer,res/ships/racer.json,Kerbin,rot-orbit
 ARGS --timeout 10
