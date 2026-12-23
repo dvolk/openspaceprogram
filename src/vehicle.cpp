@@ -1920,8 +1920,8 @@ void spin_log(Vehicle *ship, double time) {
            time, ship->displayName().c_str(), ship->parts.size(), ship->getMass(),
            com.x, com.y, com.z, ship->onRails ? 1 : 0, kin);
 
-    const double G = 6.674e-11;
-    const double M = ship->m_parent->mass;
+    // The same mu applyGravity pulls with (#708), or the probe quotes a different field.
+    const double mu = ship->m_parent->mu;
     glm::dvec3 tau(0, 0, 0);
     for(size_t i = 0; i < ship->parts.size(); i++) {
         /* compoundHost: this row claims to be the torque applyGravity is spending, so
@@ -1929,7 +1929,7 @@ void spin_log(Vehicle *ship, double time) {
         const glm::dvec3 p = ship->partPos(ship->compoundHost(ship->parts[i]));
         const double r = glm::length(p);
         // effectiveMass: same mass basis as applyGravity
-        const glm::dvec3 F = -G * M * ship->parts[i]->effectiveMass() * p / (r * r * r);
+        const glm::dvec3 F = -mu * ship->parts[i]->effectiveMass() * p / (r * r * r);
         tau += glm::cross(p - com, F);
     }
     printf("[spin]   tidal gravity torque |tau|=%.3e\n", glm::length(tau));
@@ -3884,8 +3884,10 @@ const glm::dvec3& Vehicle::get_center_of_mass(void) {
 }
 
 glm::dvec3 Vehicle::applyGravity() {
-    const double& parent_mass = m_parent->mass;
-    const double G = 6.674e-11;
+    /* The ONE gravity law (#708): the body's mu, the same figure the conics,
+       the map and the rails read -- not G * the float `mass`, a second law a
+       rounding away from the first. */
+    const double mu = m_parent->mu;
     const glm::dvec3 com = comPos();
     glm::dvec3 gf(0.0);
     glm::dvec3 ff_total(0.0);
@@ -3905,9 +3907,8 @@ glm::dvec3 Vehicle::applyGravity() {
            frame, offset for a building frame (#850). The force lever stays
            part-minus-COM -- it is about the hull, not the body. */
         const glm::dvec3 b1b2 = pp - frame->gravity_center;
-        const double m1m2 = m * parent_mass;
         const double invrsqr = 1.0 / glm::length2(b1b2);
-        const double mag = G * m1m2 * invrsqr;
+        const double mag = mu * m * invrsqr;
         const glm::dvec3 f = mag * sqrt(invrsqr) * -b1b2;
         /* Applied AT the part, not the COM: the lever delivers the tidal torque, the
            only legitimate external torque on a rigid ship. */
@@ -5932,9 +5933,9 @@ double Vehicle::strutGain() {
     for(Part *p : gearParts) { note(p->def->wheel_spring, p->def->wheel_travel); }
     for(Part *p : legParts) { note(p->def->leg_spring, p->def->leg_travel); }
     if(sumK <= 0.0) { return 1.0; }
-    const double G = 6.674e-11;
     const glm::dvec3 com = get_center_of_mass();
-    const double gLocal = G * m_parent->mass / glm::length2(com - frame->gravity_center);
+    // The body's mu (#708), the field applyGravity actually pulls in.
+    const double gLocal = m_parent->mu / glm::length2(com - frame->gravity_center);
     return wheel::sizingFactor(getMass() * gLocal, sumK, shortest);
 }
 
@@ -6024,8 +6025,8 @@ void Vehicle::applyWaterForces(double h, bool logParts) {
         const glm::dvec3 rel = com - frame->gravity_center;
         const double r2 = glm::length2(rel);
         if(r2 > 0.0) {
-            aDown = -(6.674e-11 * (double)m_parent->mass) * rel
-                    / (r2 * std::sqrt(r2));
+            // The body's mu (#708): the same field the hull falls in.
+            aDown = -m_parent->mu * rel / (r2 * std::sqrt(r2));
         }
         if(frame->isNonInertial()) {
             aDown += frame->GetFictitiousAccel(com, glm::dvec3(0.0));
@@ -6944,8 +6945,8 @@ void Vehicle::att_log(double time) {
 
 void Vehicle::tq_log(double time) {
     if(hull == nullptr || parts.empty()) { return; }
-    const double G = 6.674e-11;
-    const double& parent_mass = m_parent->mass;
+    // The same mu applyGravity pulls with (#708), or the probe quotes a different field.
+    const double mu = m_parent->mu;
     glm::dvec3 F(0.0);
     // effectiveMass: same mass basis as applyGravity
     for(Part *p : parts) {
@@ -6955,7 +6956,7 @@ void Vehicle::tq_log(double time) {
         const glm::dvec3 pp = partPos(gp);
         const glm::dvec3 b1b2 = pp - frame->gravity_center;   // matches applyGravity
         const double r2 = glm::length2(b1b2);
-        F += G * m * parent_mass * (-b1b2) / (r2 * sqrt(r2));
+        F += mu * m * (-b1b2) / (r2 * sqrt(r2));
         if(frame->isNonInertial()) {
             F += m * frame->GetFictitiousAccel(pp, partVel(gp));
         }
