@@ -197,7 +197,7 @@ part that would have turned #1681 from a two-day hunt into one line of the boot 
 - **What:** parts declare capabilities; subsystems (fuel, power, thermal, crew,
   attitude, staging) are small structs + laws that consume them; `Vehicle` becomes
   wiring. `staging.h` is the closest thing we have to this shape — a law header over
-  small structs like `FuelContent` — but its logic sits in a 1,710-line `staging.cpp`,
+  small structs like `StageRow`/`StagingSeed` — but its logic sits in a 1,710-line `staging.cpp`,
   so copy the header's shape, not the pair.
 - **Unlocks:** new resources/systems (batteries, monoprop, heat, life support) without
   editing a 10k-line file; many-vessel simulation at scale; balance via data;

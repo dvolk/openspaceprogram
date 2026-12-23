@@ -1099,7 +1099,7 @@ static void fuelCutRanks(const BuildShip &ship, const std::vector<int> &order,
         wall[i] = ship.parts[i].def != nullptr && ship.parts[i].def->isFuelBarrier();
         /* A group is a CONNECTED tree stretch, so it cannot straddle a cut as long as every cut
            is a wall -- and the parser forces fuel_barrier wherever it sees a decoupler
-           (shipdef.cpp:664). Everything below asks the inside/outside question per GROUP, so a
+           (shipdef.cpp:799). Everything below asks the inside/outside question per GROUP, so a
            decoupler that was not a wall would quietly rank the wrong cuts. */
         assert(!isDec[i] || wall[i]);
     }
