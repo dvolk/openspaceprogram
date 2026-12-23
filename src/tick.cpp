@@ -538,7 +538,8 @@ void tick(Game &g) {
                             slotActive.held(Slot::ThrottleUp) || slotActive.held(Slot::ThrottleDown) ||
                             slotActive.held(Slot::RcsForward) || slotActive.held(Slot::RcsBack) ||
                             slotActive.held(Slot::RcsUp) || slotActive.held(Slot::RcsDown) ||
-                            slotActive.held(Slot::RcsLeft) || slotActive.held(Slot::RcsRight);
+                            slotActive.held(Slot::RcsLeft) || slotActive.held(Slot::RcsRight) ||
+                            g.gamepad.anyActive();
                 if(g.ship->isEva()) { wake = wake || slotActive.held(Slot::Space); }
                 if(wake) {
                     g.ship->leaveRails(g.time);
@@ -591,6 +592,24 @@ void tick(Game &g) {
             // not on the warped sim interval Thrust takes.
             if (slotActive.held(Slot::ThrottleUp)) { g.ship->Command(ShipCmd(ThrottleUp), game_running, g.dt); }
             if (slotActive.held(Slot::ThrottleDown)) { g.ship->Command(ShipCmd(ThrottleDown), game_running, g.dt); }
+
+            /* The gamepad, after the keyboard: an actively-used pad wins a stick,
+               an idle one issues nothing and leaves the keys in charge. flip_*
+               inverts the pad too -- the one control preference the player owns. */
+            if (g.gamepad.connected()) {
+                const float gp_pitch = g.gamepad.pitch();
+                const float gp_yaw   = g.gamepad.yaw();
+                const float gp_roll  = g.gamepad.roll();
+                if (gp_pitch != 0.0f) { g.ship->Command(ShipCmd(Pitch, f_pitch * gp_pitch), game_running); }
+                if (gp_yaw != 0.0f)   { g.ship->Command(ShipCmd(Yaw,   f_yaw   * gp_yaw),   game_running); }
+                if (gp_roll != 0.0f)  { g.ship->Command(ShipCmd(Roll,  f_roll  * gp_roll),  game_running); }
+                /* Trigger past its throw drives throttle and thrust together;
+                   below it the pad leaves the lever to the keyboard. */
+                if (g.gamepad.thrust()) {
+                    g.ship->Command(ShipCmd(ThrottleSet, g.gamepad.throttle()), game_running);
+                    g.ship->Command(ShipCmd(Thrust), game_running, g.tickSim());
+                }
+            }
 
             /* The ascent autopilot, after the keys and before the substeps: after, so
                the law sees this tick's throttle claim and yields to it; before, so its

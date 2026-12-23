@@ -2108,6 +2108,8 @@ int main(int argc, char **argv)
         */
         emit_sim_events(game);
         poll_events(game);
+        // One gamepad read per frame, before the logic phase reads it.
+        game.gamepad.poll();
         pf_a = std::chrono::steady_clock::now();
 
         /*

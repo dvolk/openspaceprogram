@@ -25,6 +25,7 @@
 #include "crew.h"     // CrewRoster (the named crew pool)
 #include "display.h"  // Renderer
 #include "flightlog.h"
+#include "gamepad.h"  // Gamepad (the flight gamepad, polled per frame)
 #include "guidance.h" // AscentLaw (the ascent autopilot)
 #include "hsi_offscale.h"  // OffScale: the HSI card's latched off-scale marks (#1272)
 #include "job.h"      // JobRunner
@@ -989,6 +990,11 @@ struct Game {
     bool rebind_capture_append = false;
     // Thrust latch (events.cpp toggles; tick.cpp keeps thrust on while set).
     bool thrust_latched = false;
+
+    /* The flight gamepad (gamepad.h): polled per frame in the main loop, read by
+       tick.cpp after the keyboard so an idle pad leaves the keys in charge and an
+       active one wins a stick. Held here because the whole Game shares it. */
+    Gamepad gamepad;
 
     /* The ascent autopilot (#400): a law that flies a ship to a circular orbit.
        Empty until the Guidance window's Go (or --ascent) arms it; tick.cpp steps
