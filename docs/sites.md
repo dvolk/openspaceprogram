@@ -96,8 +96,9 @@ air law: under the pre-#1546 column the same parked skiff read AoA +4.3 / Beta -
 `main_space_port` (140), -177.3 / -176.7 at `north_pad` (90), and -177.1 / +179.6 with
 `heading_deg` hand-set back to 0 (`tmp/probe/sys_head0.json`) -- same pad, same binary. The
 `north_pad` pair no longer reproduces (its wind flipped sign); the mechanism it illustrates
-is unchanged. Beds that need a particular wind azimuth now pick the site that authors it;
-#1520 stays open on whether they should instead pin the pose themselves.
+is unchanged. Beds that need a particular wind azimuth now pick the site that authors it,
+or ask `heading=` on the pad entry itself -- #1520 closed that question (`25c2a8b9`):
+a pad bed pins its own heading without moving the site.
 
 ## 5 · Where along a deck a spawn stands (#1533, 2026-12-13)
 

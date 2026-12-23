@@ -576,7 +576,7 @@ and banded giants answer `None`. Classify only a `ready` body (#54).
   its `PosInterface` sibling checks every call. A failed upload leaves an empty VBO: the patch
   draws nothing, the game carries on, and the Bullet hull underneath still holds. It now drains
   UNGATED (`check_gl_upload`, one `glGetError` per patch build, not per frame) and names the
-  size. Proven by poisoning one call: `GL_INVALID_ENUM - src/mesh.cpp:239 after posnorcol grid
+  size. Proven by poisoning one call: `GL_INVALID_ENUM - src/mesh.cpp:237 after posnorcol grid
   195252 B` printed 94 times in a 6 s Kerbin-pad run and reddened every case
   (`GL_` is in DEFAULT_FORBID). An ungated drain is shared, so an older undrained error can
   surface on this line too — it names where the error was found, not what caused it.
@@ -612,7 +612,7 @@ counts are only pinnable with `--terrain-sync`.
   makes the birth deterministic. A hull parked on a deck is immune because a
   surface pad's collider is never gated out; a hull on raw terrain with neither
   gear nor legs has no support law at all (`applyGroundForces` returns at
-  vehicle.cpp:5862), so for it the leaf mesh IS the ground. docs/ground-contact.md
+  vehicle.cpp:6167), so for it the leaf mesh IS the ground. docs/ground-contact.md
   is the design note for who holds up a resting hull.
 - **The analytic height is always there.** `TerrainBody::GetTerrainHeight` (the
   full-detail `terrainHeight`) needs no collision and no `ready` tree. Spawning
@@ -990,8 +990,9 @@ the palette ramp reads it.
 
 - **#1488** Improve terrain generation (XXL): the current gen is "get something
   on screen"; Earth's heightmap is low-res (the ticket says ~11 km texels; the
-  shipped 2700x1350 bake is ~15 km at the equator) and the gen doesn't really
-  work with it. Wants measurements and a plan, not a rewrite first.
+  bake has since gone native -- `c8d16fac` 2026-12-19 shipped 5400x2700, ~7.4 km
+  texels at the equator, finer than the ticket's figure) and the gen doesn't
+  really work with it. Wants measurements and a plan, not a rewrite first.
 - **#1494** Ocean rendering umbrella (XL): its two shell symptoms -- disappears
   near the camera, terrain pokes through -- are solved (`204eb350`'s per-pixel
   quad, `704e8326`'s land veto); the ticket stays open on the underwater-view

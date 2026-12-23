@@ -335,7 +335,7 @@ and rings: ~7.2 s period, and in an 80 s probe an envelope of 59.9° → 11.6° 
 amplitude gone per cycle over ~9.5 cycles, a damping ratio near 0.027, with the per-cycle ratios
 themselves running 0.85..0.93, so that is an average and not a fitted ζ. The strip bill is
 24.3 = `drag_cd 1.2 × drag_side 1.1 × 18.4 m² of un-shadowed strip`: `refused` is in that product
-(vehicle.cpp:5427-5431), and a strip and a silhouette are different numbers for the same box, so
+(vehicle.cpp:5109-5123), and a strip and a silhouette are different numbers for the same box, so
 "24.3 against 32.4" is not "75% of the silhouette is billed crossflow".
 
 Mutating the fuel_tank family's `drag_side` ×0.5 kills the crossflow peak, the >6 m² angle-coupling

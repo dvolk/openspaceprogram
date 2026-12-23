@@ -41,17 +41,17 @@ The whole measurement is in `wc -l src/*` and `python3 utils/incgraph.py blast`:
 
 | File / symbol | Size | What's wrong with it |
 | --- | --- | --- |
-| `vehicle.cpp` / `vehicle.h` | 9,933 / 3,081 lines | Own header comment names three unrelated jobs: Vehicle methods + ship building + spawn beds. The spawn half already has a boundary — `vehicle.cpp:257-1329`, with `spawn_vehicle` alone at 637-1329 (P4 cuts it). |
-| `gameui.cpp` / `drawUIReadouts` | 4,275 / 2,599 lines (`gameui.cpp:355-2953`) | One function, every HUD window. First 50 lines alias ~50 `Game` members just to keep names short. |
-| `main.cpp` / `main()` | 2,508 / 1,874 lines (`main.cpp:635-2508`) | Boot, CLI validation, fixture setup, loop, teardown. Sections already have banner comments; the seams are drawn, just not cut. |
-| `cli.cpp` / `parse_cli` | 2,456 / ~2,400 lines (`cli.cpp:46`) | One function, every flag. |
+| `vehicle.cpp` / `vehicle.h` | 10,033 / 3,096 lines | Own header comment names three unrelated jobs: Vehicle methods + ship building + spawn beds. The spawn half already has a boundary — `vehicle.cpp:257-1327`, with `spawn_vehicle` alone at 637-1081 (P4 cuts it). |
+| `gameui.cpp` / `drawUIReadouts` | 4,277 / 2,600 lines (`gameui.cpp:356-2955`) | One function, every HUD window. First 50 lines alias ~50 `Game` members just to keep names short. |
+| `main.cpp` / `main()` | 2,523 / 1,889 lines (`main.cpp:635-2523`) | Boot, CLI validation, fixture setup, loop, teardown. Sections already have banner comments; the seams are drawn, just not cut. |
+| `cli.cpp` / `parse_cli` | 2,480 / ~2,430 lines (`cli.cpp:46-2480`) | One function, every flag. |
 | `game.h` / `struct Game` | 1,392 / 779-line struct | ~dozens of members plus nested structs: sim state, GL handles, UI drafts, input gesture state, recorder, clock hacks for scripted runs. 37 includes. 22 files include it — 18 of them `.cpp` — which is the blast radius `incbudget` records for it. |
-| `vehicle.h`/`vehicle.cpp` coupling | 199 `Game &` parameters across `src/*.cpp` | Free functions reach into the whole aggregate. Blast radius of a field is the program. |
+| `vehicle.h`/`vehicle.cpp` coupling | 200 `Game &` parameters across `src/*.cpp` | Free functions reach into the whole aggregate. Blast radius of a field is the program. |
 | `physics.cpp` | global `PhysicsEngine *physics` (line 22) | The engine is a class, but the process owns exactly one via free functions. |
-| `tick.cpp` | 1,982 lines, 129 `printf`/`fprintf` calls, `SDL_GetTicks` | Sim tick reads the wall clock and writes stdout mid-step; `Game` carries `sim_steps_left >= 0` branches (`schedClockMs`, `logClockMs`, `smoothingDt`) to make scripted runs reproducible. |
+| `tick.cpp` | 2,028 lines, 130 `printf`/`fprintf` calls, `SDL_GetTicks` | Sim tick reads the wall clock and writes stdout mid-step; `Game` carries `sim_steps_left >= 0` branches (`schedClockMs`, `logClockMs`, `smoothingDt`) to make scripted runs reproducible. |
 
-Other mass: `system.cpp` 3,274, `game.cpp` 2,999, `shipdef.cpp` 2,845,
-`terragen.h` 2,431, `save.cpp` 1,921, `render.cpp` 1,861, `staging.cpp` 1,710,
+Other mass: `system.cpp` 3,345, `game.cpp` 2,999, `shipdef.cpp` 2,845,
+`terragen.h` 2,498, `save.cpp` 1,921, `render.cpp` 1,870, `staging.cpp` 1,710,
 `save.h` 1,705. Some of that is legitimate data tables; some is accretion.
 
 **What already works in our favour:**
@@ -61,9 +61,9 @@ Other mass: `system.cpp` 3,274, `game.cpp` 2,999, `shipdef.cpp` 2,845,
   header. Blast radius is a cost, not a verdict. `water.h` is not tracked at all.
 - `docs/*.md` already carry design history and "the one spelling of X" laws
   (`dragAtm` #552, `formatAlphaDeg` #1058, `acosUnit` #622, `groundTemperature`).
-- Issue refs in code are abundant (670 distinct `#NNNN` in `src/`), so intent is findable.
+- Issue refs in code are abundant (684 distinct `#NNNN` in `src/`), so intent is findable.
 - `utils/ci_lint.py`, `utils/incgraph.py`, `utils/headercost.py`, 70 unit tests,
-  775 e2e cases: the beach has lifeguards.
+  778 e2e cases: the beach has lifeguards.
 
 ---
 
@@ -154,11 +154,11 @@ part that would have turned #1681 from a two-day hunt into one line of the boot 
   renderer, no global physics singleton; the main loop becomes an adapter that
   collects input, calls `step`, renders, drains output.
 - **Unlocks:** sim tests running thousands of ticks in milliseconds (instead of
-  775 e2e cases doing integration work); bots/AI iterations; replay/branching;
+  778 e2e cases doing integration work); bots/AI iterations; replay/branching;
   faster debugging ("print the state at tick 4213" without booting GL).
 - **First step (S):** make the physics world an owned object instead of
   `PhysicsEngine *physics` (`physics.cpp:22`) and have `tick()` stop calling
-  `SDL_GetTicks()` (`tick.cpp:363`) and writing stdout directly (129 `printf`s).
+  `SDL_GetTicks()` (`tick.cpp:405`) and writing stdout directly (130 `printf`s).
   Route logs to a `Sink&`. Then write one `tests/` case that steps a parked ship
   N ticks with no `SDL_Init`.
 - **Done when:** a unit test boots a minimal world and steps it without video/UI;
@@ -202,11 +202,11 @@ part that would have turned #1681 from a two-day hunt into one line of the boot 
 - **Unlocks:** new resources/systems (batteries, monoprop, heat, life support) without
   editing a 10k-line file; many-vessel simulation at scale; balance via data;
   headless simulation of fleets (performance is a stated project priority).
-- **First step (S/M):** lift the spawn half out of `vehicle.cpp:257-1329` (scenario
-  tables, named-point floors, deck placement, `spawn_vehicle` at 637-1329) into
+- **First step (S/M):** lift the spawn half out of `vehicle.cpp:257-1327` (scenario
+  tables, named-point floors, deck placement, `spawn_vehicle` at 637-1081) into
   `spawn_bed.h` + tests — pure motion, and immediately testable, because a spawn bed is
   geometry over (site, ground sample, deck) and nothing else. Do **not** start at line 37:
-  `build_ship_structure`/`build_ship` (44-238) own the Bullet compound shape and are a
+  `build_ship_structure`/`build_ship` (44-237) own the Bullet compound shape and are a
   different slice with a different test. Then move the fuel/solar/power fields behind one
   subsystem struct.
 - **Done when:** a new consumable's state, law and test live in one subsystem unit, and

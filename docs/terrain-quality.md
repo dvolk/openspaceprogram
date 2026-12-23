@@ -14,6 +14,13 @@ Every number below is re-derivable from the commit it cites. When a number is
 retracted, the retraction stays here — a doc that silently rewrites itself is
 how the same wrong theory gets re-proposed a month later.
 
+caveat: the Earth heightmap re-baked to native res on 2026-12-19 (`c8d16fac`:
+5400x2700, ~7.4 km texels; the full-res default landed in `d423ed6f`). Every
+"14.8 km texel" / "2700x1350" figure in the Earth sections is the pre-re-bake
+baseline and needs re-derivation before it is quoted; the "re-bake at native
+5400x2700 is the cheap next step" proposal (§4) has since landed. docs/survey.md
+carries the re-measured ground bill.
+
 ## 1 · The instruments
 
 | Instrument | Answers | Never answers |
@@ -31,7 +38,7 @@ how the same wrong theory gets re-proposed a month later.
 | `./osp --terrain-depth N` | pins every body's leaf depth past the radius law's cap, so the ceiling is an A/B instead of an argument: the transect's baked depths, `--terrain-mesh`'s rows and `--terrain-log`'s `deepest`/`collision` all follow it (the law's own cap is [8,14] since #1568) | the cap's own law (0 = leave it alone); nothing stops a deep cap from outrunning the builder, which is the point of measuring (#1568) — and until #1576 it also moved the ground a hull stands on, which `--terrain-collider-depth` now separates |
 | `./osp --terrain-collider-depth L` | which patch depth holds the Bullet ground, apart from the visual cap: at `cap 16 + collider 12` Earth draws at 16 and keeps the collider coverage it ships with at 12, for the same wall cost. That is now also the **default** -- unset means the body's law depth clamped to the cap, so a deeper cap needs no second flag (#1576) | a tree that stopped above `L` (a 20 km camera asks only depth 10, so any deeper level logs `collision=0`); and whether the ground level should track the camera at all, which is #1355's question, not the dial's |
 | `./osp --sun-place LON LAT` | the star's elevation over one place, and the subsolar meridian beside it: `[sun] ... elev=-40.86 deg subsolar=+15.88,-23.03`. This is what says whether an appearance shot is lit at all — mean luma cannot, because a shadowed foreground measures as dark as a body turned away (a night ocean frame averaged 37.6 luma with a ground of 2.6) | the geometric horizon only: a hill shadows a frame this calls day, and the hull's own shadow test is `--sky-dim-log`'s `lit=`, taken at the ship (#1583) |
-| `./osp --terrain-site-floor M` | the metres an authored site's **core** stands above the datum, without re-authoring: `surface.relief_site_floor` holds the ground up under a deck whose map cell reads at or under the waterline — at 14.8 km texel pitch heathrow, schiphol, jfk and changi all do (#1602) | a floor is not a coastline: it rides the site's own `terrainSiteMask` core, so it cannot make the land around it dry. An *authored* floor on a body with no sites refuses the boot; the dial on such a body is zeroed out and the load summary says it landed on none (#1602) |
+| `./osp --terrain-site-floor M` | the metres an authored site's **core** stands above the datum, without re-authoring: `surface.relief_site_floor` holds the ground up under a deck whose map cell reads at or under the waterline — on the re-baked native map changi, wenchang, sriharikota and pameungpeuk do (#1602; the pre-rebake list was heathrow, schiphol, jfk, changi) | a floor is not a coastline: it rides the site's own `terrainSiteMask` core, so it cannot make the land around it dry. An *authored* floor on a body with no sites refuses the boot; the dial on such a body is zeroed out and the load summary says it landed on none (#1602) |
 | `./osp --terrain-pal-lat W [ALT] [POLAR_ALT]` | how much of a body's land colour comes from **latitude**: `surface.palette_lat` is a second ramp keyed on \|sin(lat)\|, blended over the height colour and faded out above `ALT` metres (`surface.palette_lat_alt`), that line rising to `POLAR_ALT` at \|lat\| 90 (`surface.palette_lat_alt_polar`, #1633), so rock and snow stay the height ramp's. Earth puts 58% of its land inside one span of its height ramp, so height alone paints every lowland one colour (#1599) | which colour *should* go there — the stops are authored, and a latitude-only key draws belts, not biomes: it cannot tell a west coast from an east coast. `0` removes the ramp and `0.8 1500 0` flattens its line, which is how the look arms below were shot |
 | `./osp --ground-colour BODY,LON,LAT[,ASL]` | what the painter puts on one point and **which law put it there**: `painted / height / lat` rgb, `latw` (the latitude ramp's blend weight), `fade` (the metres where `latw` hits zero *at that latitude* — the number #1633 was missing), the ramp line's `cut`/`pin` (the measured p95 under the line and the dial over it, #1634), `tt`, the biome word, and `sea` / `sat` markers. Given ASL the point is painted there rather than read from the ground, so an ice sheet can be asked about without a hill. Repeatable; it exits before the window opens | whether the colour is *right*, and it reads the analytic painter, so no texture, lighting, atmosphere or sea shader is in the frame. A body whose root geometry was never built answers `max_height` 1 and says so: that is what a load-only unit test sees, which is why the colour bill lives in `1633-a` and not in `make test` |
 | `./osp --ground-mesh BODY,LON,LAT[,LEVELS]` | **what the mesh under one point carries**, per detail level: each patch's mean baked vertex rgb (`bake`) against that bake re-run from the params the body publishes now (`now`) — `bake_d` is zero only if the bake saw what the analytic probes see — then the colour of the baked vertex nearest the point (`near`, and how far off it is) against what the colour law says at the point (`law`, which is `--ground-colour`'s `painted`), so `law_d` is what the mesh's coarseness costs | the shaded colour *between* vertices — it compares a vertex to the law, not a pixel; and no texture, lighting, atmosphere or sea shader. Deep rows are real bakes drilled with #1570's `seedColumnTo`, so the probe mutates the tree: run it and leave |
@@ -424,7 +431,8 @@ Same body, different luck — see per-cut rms in §2.
    player's.
 
    And the blocker, measured rather than asserted: `has_collision = depth >=
-   body->max_depth` (terrain.cpp:329). With md pinned at 14 at a pose whose ask
+   body->max_depth` (terrain.cpp:329 before `902a0edf`; the line now holds the
+   fixed gate). With md pinned at 14 at a pose whose ask
    stops at 13, Kerbin logged `collision=0` — no collider anywhere in the tree. A
    deeper cap raises the depth a column must reach before the ground exists, so
    #1568 could not ship while the collider rode the leaf cap (#1355). The hole
@@ -989,7 +997,7 @@ an anchor and ~200 skirt stencils ≈ **5.1k mask calls**, each a linear scan ov
 `relief_sites` with no spatial index. 34 sites is a shipped count, not a ceiling;
 at a few hundred the scan stops being free, and `Surface` now holds that vector, so
 every `TerrainParams` copy heap-allocates — once per subdivision job
-(`terrain.cpp:245`) and twice per body in `BuildRootGeoms`. Neither is worth fixing
+(`terrain.cpp:248`) and twice per body in `BuildRootGeoms`. Neither is worth fixing
 today; both are why the next number here should be calls per patch, not seconds. Patches and colliders are untouched (230/24): the band
 moves heights, not the tree. What the numbers cannot decide is whether 200-400 m
 of near-field relief reads as Earth or as noise, and whether a 3 km flat disc
@@ -1046,7 +1054,8 @@ the ground around it should have. Height above the datum (#1578) does neither.
 `Heightmap::buildRoughness()` fills, once per map at load, the peak-to-peak of the
 map's own height over a ±2 texel window — 10 reads per texel by a separable min/max
 over a rolling row ring, longitude wrapping and latitude clamping exactly like
-`sample()` — stored as `uint16` metres (7.3 MB for 2700x1350, 75 ms to fill).
+`sample()` — stored as `uint16` metres (29.2 MB for 5400x2700, 300 ms to fill; the
+pre-rebake 2700x1350 map was 7.3 MB / 75 ms).
 `terrainRelief` multiplies the band by `terrainRoughScale(rough, surface)` =
 `clamp(rough / relief_rough_ref, floor, cap)`, and `--terrain-rough REF [FLOOR]
 [CAP]` dials it from the command line. `ref 0` (the default, and every authored
@@ -1176,10 +1185,10 @@ and after.
 
 **What it does not fix.** That cap reads the coarse map, so a coastal basin whose texel
 stands 19 m up gets a 19 m band even where its neighbourhood carries 1578 m of
-roughness — Los Angeles and the Netherlands stay flat. That is the 14.8 km texel, not
-the generator: the source GeoTIFFs are 5400x2700 (7.4 km) and the bake decimates 2x, so
-re-baking at native 5400x2700 is the cheap next step and a land-only 30 m DEM is the
-real one.
+roughness — Los Angeles and the Netherlands stay flat. That was the 14.8 km texel, not
+the generator: the bake decimated the 5400x2700 (7.4 km) source 2x, and the re-bake at
+native 5400x2700 has since landed (`c8d16fac`, 2026-12-19), so a land-only 30 m DEM is
+the remaining real one.
 
 **Cost.** At the 120 m Tibet cost pose (800x450, `--terrain-px 512`, `--terrain-sync`,
 400 steps, offscreen, median of 3 whole-run wall): 2.02 s before, 2.54 s now, +25%.

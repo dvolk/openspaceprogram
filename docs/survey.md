@@ -63,22 +63,25 @@ site — strips *and* pads, since the site exemption stands on all of them — p
 
 ```
 [survey] res/systems/solar_system_full.json ground: site floor 15 m above the datum over a 3000 m margin -- map=/tex= heightmap, floor= the law's ask, ana= drawn, gen= ana-map, deep= lowest map in the margin, dry= ring samples it outcrops, m asl
-[survey] --ground schiphol             52.2932/   4.7536 strip map=     0.0 tex=     0 floor=   15.0 ana=   15.0 gen=   15.0 deep=     0.0 dry=32/32
-[survey] --authored Earth ground: 5 of 34 rows lie at or under the datum ON THE MAP; 7 stand where the floor outcrops most of its own apron (worst wenchang, 100% of the ring); the generator stands up to 73.1 m above the map (#1608)
+[survey] --ground schiphol             52.2932/   4.7536 strip map=    13.0 tex=    13 floor=   15.0 ana=   15.0 gen=    2.0 deep=    13.0 dry=16/32
+[survey] --authored Earth ground: 4 of 34 rows lie at or under the datum ON THE MAP; 4 stand where the floor outcrops most of its own apron (worst changi, 100% of the ring); the generator stands up to 94.9 m above the map (#1608)
 ```
 
 The columns separate three things that used to be argued about with one number:
 
 - `map=` is the bilinear sample at the row's pin, `tex=` the nearest texel. Earth's map is
-  2700x1350, a ~14.8 km cell, so a pin near a coastline can read +14.6 while its own texel
-  neighbour is a 4.4 km ocean floor. Docs that quote "the cell" and tools that quote the
-  sample part by hundreds of metres; `pameungpeuk` is the case (see docs/terrain-quality.md
-  §4, where the −160 m figure is a reading a few hundred metres off the pin, not the pin's).
+  5400x2700 -- native res since `c8d16fac` (2026-12-19) -- a ~7.4 km cell, so a pin near a
+  coastline still parts by metres from its texel neighbour. On the pre-rebake 2700x1350 map
+  (~14.8 km cells) the parts ran to hundreds: a pin read +14.6 while its texel neighbour was
+  a 4.4 km ocean floor, and `pameungpeuk` was the case (docs/terrain-quality.md §4 tells
+  that story against the old map; its −160 m figure is a reading a few hundred metres off
+  the pin, not the pin's -- the pin now reads −79.9).
 - `floor=` is what `surface.relief_site_floor` asks at that pin and `ana=` what the engine
   draws. The ask is ABSOLUTE (`sea_level + floor x the site mask`), so a deep map error
   makes the flat patch WIDER, never taller: the floor cannot stand more than `floor` metres
   above the datum anywhere. `gen= ana-map` is every generator term together, floor included
-  (negative means the bands cut the ground down, which they do at 14 of Earth's 34 rows).
+  (negative would mean the bands cut the ground down -- none does on the re-baked map; the
+  2026-12-16 bill had 14 rows there).
 - `dry=n/32` is the one that shows the artifact a player actually sees: 32 samples ringing
   the site at the CENTRES of a quartered margin (750/1500/2250/3000 m would put a ring ON
   `relief_site_margin`, where `terrainSiteMask` answers 0 and, a hair inside it, answers a
@@ -89,15 +92,18 @@ The columns separate three things that used to be argued about with one number:
   the 0.5 m threshold and `tex=` are pinned by unit checks in tests/test_buildings.cpp on a
   constant-valued 8x8 map, where every ring's answer is hand-computable.
 
-Measured on the shipped Earth tables, 2026-12-16 (the survey prints the first system file it
-grades; Earth's four `solar_system*` variants share a terrain signature, so one pass answers
-for all four): 7 of 34 rows outcrop over half their own ring — wenchang, schiphol,
-sriharikota, changi and jfk at 32/32, alcantara 27/32, barreira_do_inferior 26/32 — three
-more do it partly (pameungpeuk 16/32, mumbai 14/32, narita 13/32), and the other 24 read 0.
-Zeroing the floor (`relief_site_floor: 0`) takes `dry` to 0/32 at every row AND reddens
-`make test_buildings` on schiphol and changi, which stand under water without it — so the
-shelves are the price of those decks standing dry, and the bill exists to put that price on a
-table rather than under a low pass.
+Re-measured on the shipped Earth tables 2026-12-23, after the native-res re-bake (the survey
+prints the first system file it grades; Earth's four `solar_system*` variants share a terrain
+signature, so one pass answers for all four): 4 of 34 rows outcrop over half their own ring —
+changi 32/32, pameungpeuk 27/32, sriharikota 26/32, wenchang 25/32 — five more do it partly
+(schiphol 16/32, jfk 16/32, mumbai 14/32, barreira_do_inferior 11/32, sydney 2/32), and the
+other 25 read 0. The 2026-12-16 bill this replaced (7 rows over half, alcantara 27/32 among
+them) measured the pre-re-bake 2700x1350 map. Zeroing the floor (`relief_site_floor: 0`)
+takes `dry` to 0/32 at every row by arithmetic; on the new map four pins read at or under
+the datum (wenchang −0.7, sriharikota −1.0, pameungpeuk −79.9, changi −16.0), so those are
+the decks the shelf stands dry -- schiphol's cell now reads 13 m and no longer needs it.
+Which CHECKs redden without the floor is unverified since the re-bake. The bill exists to
+put that price on a table rather than under a low pass.
 
 ## Re-siting after a generator change (the #1655 recipe, 2026-12-20)
 

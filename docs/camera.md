@@ -10,7 +10,7 @@ sentence here in the same commit.
 | Piece | Where |
 | --- | --- |
 | Modes, orbit math, clamps, pan | `src/camera.h`, `src/camera.cpp` |
-| Per-frame framing + state half | `refreshWorld`, `src/render.cpp` (~480-790) |
+| Per-frame framing + state half | `refreshWorld`, `src/render.cpp` (~499-871) |
 | Scene stack, snapshots, hub pose | `src/scene.cpp`, `src/scene.h` |
 | Focus targets / render frame | `Game::focusWorldPos`, `src/game.cpp` |
 | Frame tree (rot / inertial) | `src/frame.h`, `TerrainBody::frame` |

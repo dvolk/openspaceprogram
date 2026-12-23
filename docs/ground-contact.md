@@ -3,7 +3,8 @@
 Design note for #1355 ("Ships falling through terrain"). It came out of the
 #1568 leaf-depth work, which made the collider set measurable: `--terrain-depth`
 plus `--terrain-log` turn "the ground is missing" into a row of numbers. Numbers
-below are from 2026-12-14; reproduction commands are inline.
+below are from 2026-12-14 (the §2 table re-measured 2026-12-20); line refs
+re-synced 2026-12-23; reproduction commands are inline.
 
 ## 1 · What actually supports a hull
 
@@ -11,23 +12,23 @@ Three channels touch the ground and only one of them holds anything up.
 
 | channel | where | answers | needs a terrain collider |
 |---|---|---|---|
-| strut / leg ground law | `Vehicle::groundContact` (vehicle.cpp:5750), `analyticGroundDist` (5789) | how far down is the ground under this foot | **no** — it falls back to the analytic height field, offset by `terrainMargin()` (physics.cpp:37) |
+| strut / leg ground law | `Vehicle::groundContact` (vehicle.cpp:5804), `analyticGroundDist` (5843) | how far down is the ground under this foot | **no** — it falls back to the analytic height field, offset by `terrainMargin()` (physics.cpp:38) |
 | Bullet manifolds | post-solve scan, physics.cpp:197 | what hit what, how fast → `[flash]`, `[damage]` | yes |
-| contact probe | `PhysicsEngine::BodyInContact` (physics.cpp:420) | EVA only | yes |
+| contact probe | `PhysicsEngine::BodyInContact` (physics.cpp:485) | EVA only | yes |
 
-`isGrounded()` (vehicle.cpp:9239) is analytic for terrain: COM within
+`isGrounded()` (vehicle.cpp:9650) is analytic for terrain: COM within
 `kShipGroundBand` = 100 m of the analytic surface and slower than
-`kShipGroundSpeed` = 3 m/s (constants.h:256). It only asks Bullet inside a
-building bubble — the air-platform branch at 9249-9255, which must find the deck.
+`kShipGroundSpeed` = 3 m/s (constants.h:257). It only asks Bullet inside a
+building bubble — the air-platform branch at 9654-9666, which must find the deck.
 
 So **a hull on gear or legs stands on maths, not on the mesh.** The mesh matters
 for shape — cliffs, banks, crater rims — for impacts, and for the hull that has
 nothing to ray down: `applyGroundForces` returns immediately when the hull has
-neither gear nor legs (vehicle.cpp:5862).
+neither gear nor legs (vehicle.cpp:6167).
 
 ## 2 · What the collider set is
 
-`GeoPatch::Update` (terrain.cpp:488) subdivides a patch while it projects
+`GeoPatch::Update` (terrain.cpp:665) subdivides a patch while it projects
 wider than the px budget and **deletes its four children at half budget**;
 `~GeoPatch` removes the children's Bullet bodies with them. A collider exists
 only where `depth == collider_depth` -- the body's one collision level, which is
@@ -38,7 +39,7 @@ mesh without moving the ground a hull stands on -- that was #1576's rule, and
 unchanged, so the collider level IS the visual cap and a cap raise moves the
 ground too. The math is `terrainColliderDepth` over
 `terrainColliderDepthLaw` (terragen.h), applied in `TerrainBody::AttachRoot` and
-read by `GeoPatch` (terrain.cpp:324); the older rules were `depth >= max_depth`
+read by `GeoPatch` (terrain.cpp:329); the older rules were `depth >= max_depth`
 and, from #1576, the law clamped to 12. The
 set is therefore a function of the camera's *distance* — the measure is
 camera-to-patch-centroid, so view direction never prunes the tree (`patchCulled`
@@ -158,16 +159,16 @@ was the hull's own ground.
    the player or the proximity manager decides to rail it), or by nothing. The
    game has no state that says "this hull is resting and here is what holds it".
 2. **The hulls that do need Bullet are the ones with no springs**: gearless
-   hulls (vehicle.cpp:5862) and geared hulls past their bump stops, where the
+   hulls (vehicle.cpp:6167) and geared hulls past their bump stops, where the
    strut curve deliberately hands the hull to collision at `kStopMax × travel`
    = 1.25 × travel (wheel.h:50). That handover has no witness row and no check
    that a collider exists. The beds that used to witness it — `flight/1216-a/b`,
    `flight/1268-a/b` — are dead: `e2e/INDEX.md` says they now red for a missing
    scripted arrival, not for the struts. So the handover currently has no live
    witness at all.
-3. **`isGrounded()` has no lower bound.** `alt < kShipGroundBand` (vehicle.cpp:9261)
+3. **`isGrounded()` has no lower bound.** `alt < kShipGroundBand` (vehicle.cpp:9678)
    calls a COM up to 100 m *under* the surface Landed, while
-   `reportMissingGround` speaks at 10 m (tick.cpp:121). Science, recovery, rails
+   `reportMissingGround` speaks at 10 m (tick.cpp:122). Science, recovery, rails
    and the camera all read the loose one, so a hull the tripwire calls buried is
    reported as landed.
 4. **A pose whose ask stops above the level has no ground at all.** At 20 km the
@@ -280,7 +281,7 @@ which, unlike the collider set, always exists:
 
 - **grounded-pinned**: at rest (`|v|` under a threshold) with the analytic ground
   inside the band and its struts or a deck carrying it. Out of the Bullet world,
-  pose held in the body frame. `railFrozen` (vehicle.h:608) is already this
+  pose held in the body frame. `railFrozen` (vehicle.h:627) is already this
   mechanism; it is just driven by warp and proximity rather than by resting. A
   pinned hull cannot fall, and the park stops costing a `NeverSleep` re-solve
   every substep (vehicle.cpp:2179).
