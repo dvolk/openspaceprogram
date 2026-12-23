@@ -1444,6 +1444,39 @@ static void check_raised_sea() {
            "orbit cut at %.0f m\n", tmp.c_str(), dry_cut);
 }
 
+/* Shay is a water world (f5fb3217): pin authoredPeak() -- terrainRelief's ceiling,
+   exact here since Shay authors no sparse features -- under the datum, so raising
+   amplitude cannot grow continents without reddening this. */
+static void check_fully_ocean() {
+    System sys;
+    if(!load_shipped("res/systems/ksp_system.json", sys)) { return; }
+    TerrainBody *b = find_body(sys, "Shay");
+    if(b == nullptr) {
+        printf("  no Shay in the shipped system: the fully-ocean claim has no body\n");
+        g_failures++;
+        return;
+    }
+    const Surface &s = b->surface;
+    if(!s.has_sea || s.sea_level <= 0.0) {
+        printf("  Shay lost its sea: has_sea %d, sea_level %.0f -- the water world"
+               " claim needs both\n", (int)s.has_sea, (double)s.sea_level);
+        g_failures++;
+        return;
+    }
+    const float peak = s.authoredPeak();
+    if(!(peak < s.sea_level)) {
+        printf("  Shay's terrain can reach %.0f m, at or above its %.0f m datum:"
+               " fully-ocean is now false -- raise sea_level or lower the relief"
+               " (amplitude, craters, volcanoes, dunes, terrace)\n",
+               (double)peak, (double)s.sea_level);
+        g_failures++;
+        return;
+    }
+    printf("  Shay: fully ocean -- terrain tops out at %.0f m under the %.0f m"
+           " datum (%.0f m of margin)\n", (double)peak, (double)s.sea_level,
+           (double)(s.sea_level - peak));
+}
+
 /* #739 moved which datum figure a file states, and one branch of that inversion has no
    shipped example to prove it: on an EXPONENTIAL column rho0 = p0 / (g H) with the gas
    cancelling out (the datum T the H implies is g H M / R, so M drops of p0 = rho0 (R/M) T0),
@@ -3484,6 +3517,7 @@ int main() {
     check_body_claims();
     check_gravity_derived();
     check_raised_sea();
+    check_fully_ocean();
     check_exponential_anchor();
     check_fixture_air();
     check_lat_ramp_fixture();
