@@ -101,8 +101,9 @@ going murk) are the open seams.
   a dead location once per patch. Nothing breaks and nothing says so. #1527.
 - **Dead slots**: `sunShader`'s `Normal`, `lightDirection`, `color` are declared
   in GLSL but unused by its `main()`, so the linker drops them and their
-  locations are `GL_INVALID_INDEX` (the load-time `WARNING: ... has no uniform
-  named ...` lines). `terrainShader.color` was the fourth and is gone (#1528):
+  locations are `GL_INVALID_INDEX` (the load-time `[shader] ... asks for no
+  uniform named ...` lines; #1586 renamed them off the `WARNING` spelling).
+  `terrainShader.color` was the fourth and is gone (#1528):
   dropping it was two lines of C++, one line of GLSL, and the slots after it
   moved by themselves -- which is the edit #1505 bought.
 - **PostFX builds its list at runtime** from `FX_DEFS` and uses name-based
