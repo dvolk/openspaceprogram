@@ -80,8 +80,10 @@ Worth knowing before writing a bed, because none of it is visible from `water.h`
   A hull that crosses the datum and comes back inside one substep never reads wet: no splash,
   no buoyancy, no drag. Out of reach on Kerbin by falling — the air caps an entry near
   104 m/s (measured 102.98 m/s from 3 km and 104.30 m/s from 3 km with 200 m/s asked
-  downward), and a 1/120 s step at that speed is ~0.9 m against a hull several metres long.
-  An airless body with a sea would expose it; the shipped system has none.
+  downward), and the default substep covers ~0.6 m of that speed against a hull several
+  metres long: 1/180 s, three Bullet substeps per 60 Hz tick (timestep.h's floor of 3,
+  kMaxSubStep 0.1 s never binds at 1x). An airless body with a sea would expose it; the
+  shipped system has none.
 - **Not an equipotential.** Effective gravity tilts off radial on a rotating body, so a hull
   afloat has no equilibrium ALONG the surface even though buoyancy opposes the effective
   field. Measured: a parked `racer_legs` at lat -0.17 creeps ~0.015 m/s (0.32 m of arc over
