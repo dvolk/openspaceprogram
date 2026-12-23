@@ -1749,8 +1749,8 @@ inline int terrainOctaveCeil(const Surface &s) {
 inline double terrainHeight(const glm::vec3& p, const TerrainParams& t);
 
 /* One Flat-sea colour for both the 3D bake and the atlas picture (#1584).
-   One-sided: 1.9% of earth_hm.i16 sits EXACTLY at the datum (a shoal mask in
-   the source DEM), so a cue bright at depth 0 paints 45 km artefact plateaus. */
+   One-sided: the tint only darkens with depth. It was written against datum-shoal
+   cells painting bright plateaus; the bake now lifts every cell off the datum. */
 inline float seaShelfFactor(const Surface &s, const glm::vec3 &dir) {
     if (s.sea_shelf_depth <= 0.0f || !s.heightmap) { return 1.0f; }
     const float depth = std::max(0.0f, s.sea_level - s.heightmap->sample(dir));

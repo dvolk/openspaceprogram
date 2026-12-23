@@ -940,8 +940,9 @@ the palette ramp reads it.
   ways: a deeper *mesh* competes for that same builder, and at px 128 the
   [8,14] cap leaves 564 collider patches where cap 12 left 708 (#1568).
 - `--terrain-depth N` — debug: pin every body's leaf depth, past the radius law's
-  `[8,14]` cap; 0 = the law. Colliders stay at `terrainColliderDepthLaw` (12)
-  unless `--terrain-collider-depth` says otherwise. The dial for measuring a deeper leaf (#1568), and the
+  `[8,14]` cap; 0 = the law. Colliders stay at `terrainColliderDepthLaw` -- the
+  same law since e17b6cd7, where it used to hold at 12 -- unless
+  `--terrain-collider-depth` says otherwise. The dial for measuring a deeper leaf (#1568), and the
   reason `collision=0` poses are now visible (docs/ground-contact.md §2).
 - `--terrain-transect 'NAME,CIRCLES,SAMPLES[,at=SITE][,len=][,step=]'` — asl along a line at
   each depth, so the collider level and the drawn level can be compared directly. How far
