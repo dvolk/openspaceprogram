@@ -268,9 +268,9 @@ for the VAB picker and the atlas's site rows + ranked strip list (#1329):
 `groundLineProbe` (buildings.cpp, #1535/#1537) walks a line across one site
 and prints BOTH ground answers a wheel's law gives — `ray=` the collision
 world (a deck's hull, or nothing) and `ana=` the analytic fall-through — then
-exits. Spec `SITE,ALONG_M,AZ_DEG,LEN_M,STEP_M`, bounds ALONG/LEN in
-[-10000, 10000] and STEP in [0.05, 100]; a driven site is refused (no deck to
-walk). `ray=` and `ana=` hand off at a collider outline, and the `wheel=`
+exits. Spec `SITE,ALONG_M,AZ_DEG,LEN_M,STEP_M`, bounds ALONG in [-10000,
+10000], LEN in [0, 10000] and STEP in [0.05, 100]; a driven site is refused
+(no deck to walk). `ray=` and `ana=` hand off at a collider outline, and the `wheel=`
 column is `wheel::strutGround` — the same call `Vehicle::groundContact` makes
 (#1537: one spelling for both). It is a tool, not a law: no e2e bed walks it;
 #1535 (the wheel's ground jumps on the runway bank) and #1537 (no test puts a

@@ -159,7 +159,7 @@ author dates. Revocable on purpose — disagree with the reason, not with the fi
 - `36155cc6` 2026-09-22 — predecode becomes a per-family parameter: SFX
   predecode (tiny WAVs, free), music STREAMS (a full decode was ~200 MB of RAM
   and ~1 s of CPU that dominated startup). The title says "for music"; what
-  landed is the reverse — search the body, not the subject.
+  landed is the reverse — read the diff, not the subject.
 - `8b2d6d44` 2026-10-12 — `--audio-log`: every audio event traced as an `[aud]`
   row, the module's text face.
 - `7de52045` 2026-10-26 — the stop-fade stopped re-arming on its own silent

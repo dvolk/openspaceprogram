@@ -43,8 +43,8 @@ static const double kLadderTorque  = 300.0; // N m attitude authority (ground's)
 static const double kLadderGrabRange = 1.5; // m COM-to-segment grab reach
 static const double kLadderTransfer  = 0.9; // m end-of-segment transfer reach
 static const double kLadderTransferEnd = 0.5;// m of the NEXT segment's opposite
-                                            // end the suit must enter at (half
-                                            // the reach: gap yes, overlap no)
+                                            // end the suit must enter at -- the
+                                            // takeover band, inside kLadderTransfer
 static const double kLadderEndEps    = 0.1; // m of the end counts as "at the end"
                                             // (> the gravity sag g/kLadderP, which
                                             // on a vertical ladder holds the suit

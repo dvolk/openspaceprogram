@@ -26,7 +26,7 @@ suit's three regimes, and the control laws.
 | Roster data | `res/data/kerbals.json` | parsed by `load_crew_roster`; id 0 refused (#394). |
 | Unit tests | `tests/test_eva.cpp`, `tests/test_roster.cpp` | the pure math and the complexion literal. |
 | e2e | `e2e/cases/crew/` (43 at writing) | `e2e/INDEX.md` "## crew (43)". |
-| Log oracle | `--eva-log` (`src/cli.cpp:1317`) | the `[crew]`/`[evalog]` rows the e2e assertions read (#421's regime rows, #1158's `hangOffLine`). |
+| Log oracle | `--eva-log` (`src/cli.cpp:1317`) | the `[crew]`/`[evalog]` rows the e2e assertions read (#578's regime rows, #1158's `hangOffLine`). |
 
 There is no `src/crew/` directory and no `src/eva_math.*`: the roster is two
 files and the math is one header.
@@ -183,9 +183,9 @@ remembered.
 - **Ends**: two hysteresis gates guard transfers, because a junction is the
   bottom of one segment and the top of the next: the climb demand must push
   PAST the end (a disarmed hang keeps its segment), and the suit must enter
-  the NEXT segment at its opposite end (`kLadderTransferEnd` = half the reach:
-  gap yes, overlap no) — overlapping ladders otherwise transfer into each
-  other's end bands and ping-pong every tick.
+  the NEXT segment at its opposite end (`kLadderTransferEnd`: the takeover
+  band, inside the 0.9 m find reach) — overlapping ladders otherwise transfer
+  into each other's end bands and ping-pong every tick.
 - **The bottom-end ground drop** is a ray, not contact or analytic altitude
   (a capsule rim touches the hull; a raised pad sits metres above the
   analytic terrain), only while climbing DOWN, and never onto a vehicle hull —
