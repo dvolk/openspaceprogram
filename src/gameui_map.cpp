@@ -687,7 +687,8 @@ void drawUIMap(Game &g) {
            No ship (retired mid-frame, or a new game before first launch): frame
            home, as the Tracking copy already does (#810). */
         TerrainBody *focus = ship ? ship->m_parent : g.home;
-        fitMapView(g.map, *focus, &g.hud.view);
+        // Without a ship the view describes a dead vessel: fit the body's disk (#810).
+        fitMapView(g.map, *focus, ship ? &g.hud.view : nullptr);
         const float avail_w = ImGui::GetContentRegionAvail().x;
         const float avail_h = ImGui::GetContentRegionAvail().y;
         const float isp = ImGui::GetStyle().ItemSpacing.y;
@@ -758,9 +759,10 @@ void drawUIMap(Game &g) {
         }
 
         // The map plane: a normal in the focus's inertial frame; OrbitMap derives an in-plane basis.
+        // Without a ship the view's stale target normal must not leak into the basis.
         glm::dvec3 plane_n, plane_x;
-        mapPlaneBasis(focus->frame, orbit_pos, orbit_vel, true, map_plane,
-                      g.hud.view.target_h_hat, plane_n, plane_x);
+        mapPlaneBasis(focus->frame, orbit_pos, orbit_vel, ship != nullptr, map_plane,
+                      ship ? g.hud.view.target_h_hat : glm::dvec3(0.0), plane_n, plane_x);
 
         const ImVec4 bg = ImGui::GetStyle().Colors[ImGuiCol_WindowBg];
         const ImU32 ink       = contrastingColor(bg);
@@ -928,23 +930,25 @@ void drawUIMap(Game &g) {
         labels.block(focus_px, focus_r_px, 0);
         // Lines end here: every body disc lands as one solid layer, so later markers stay legible.
         labels.flushDiscs(dl);
-        const ImVec2 ship_px = proj.px(orbit_pos);
-        dl->AddLine(focus_px, ship_px, ink, 1.0f);
-        dl->AddCircleFilled(ship_px, 5.0f, ink);
-        dl->AddCircle(ship_px, 8.0f, col_ship, 0, 1.5f);
-        // The ship's name is the one name it keeps: the orbiting body sits under it at any zoom.
-        labels.block(ship_px, 9.0f, kLabelShip);
-        proj.drawArrow(dl, orbit_pos, orbit_vel, 24.0f, col_ship, 1.5f);
-        // Apside markers only mean anything for a non-circular orbit.
-        if(o.ecc > 1e-3) {
-            if(have_peri) { proj.drawDot(dl, peri_p, 4.0f, col_apsis); }
-            if(have_apo)  { proj.drawDot(dl, apo_p,  4.0f, col_apsis); }
-        }
-        drawMapNodes(proj, dl, o, mu);
+        // Ship marker + the other ships of this body: both read the ship's state, so
+        // the whole pair stays off when there is no ship, as the Tracking copy does (#810).
+        if(ship) {
+            const ImVec2 ship_px = proj.px(orbit_pos);
+            dl->AddLine(focus_px, ship_px, ink, 1.0f);
+            dl->AddCircleFilled(ship_px, 5.0f, ink);
+            dl->AddCircle(ship_px, 8.0f, col_ship, 0, 1.5f);
+            // The ship's name is the one name it keeps: the orbiting body sits under it at any zoom.
+            labels.block(ship_px, 9.0f, kLabelShip);
+            proj.drawArrow(dl, orbit_pos, orbit_vel, 24.0f, col_ship, 1.5f);
+            // Apside markers only mean anything for a non-circular orbit.
+            if(o.ecc > 1e-3) {
+                if(have_peri) { proj.drawDot(dl, peri_p, 4.0f, col_apsis); }
+                if(have_apo)  { proj.drawDot(dl, apo_p,  4.0f, col_apsis); }
+            }
+            drawMapNodes(proj, dl, o, mu);
 
-        // Every other ship in this body: its orbit (when closed) plus a dot + label. An escaping
-        // ship has no closed orbit -- sample() returns empty -- so only its marker shows.
-        {
+            // Every other ship in this body: its orbit (when closed) plus a dot + label. An escaping
+            // ship has no closed orbit -- sample() returns empty -- so only its marker shows.
             Frame *inertial = ship->frame->getNonRotFrame();
             for(auto *s : vehicles) {
                 if(s == ship || !s->frame || s->frame->body != focus) {
