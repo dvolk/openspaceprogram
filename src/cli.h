@@ -339,8 +339,8 @@ struct GameArgs {
     float camFovDeg = 60.0f;
     // terrain LOD: a patch subdivides while it projects wider than this [px].
     int terrain_px = 512;
-    // Debug: pin every body's terrain leaf depth, past the radius law's [8,12] cap.
-    // 0 = the law. This is the dial that measures #1568's ceiling.
+    // Debug: pin every body's terrain leaf depth, past the radius law's cap
+    // ([8,14] since #1568). 0 = the law; the dial that measures #1568's ceiling.
     int terrain_depth = 0;
     // Debug: which depth holds the Bullet collider, separate from the visual cap
     // (0 = follow it). The A/B that keeps --terrain-depth from booby-trapping the
