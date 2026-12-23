@@ -1,0 +1,21 @@
+# The six fitted ortho views (#1229) set camera->ortho on the ONE shared camera,
+# and nothing but vabExit/vabAimCamera clears it. Reddened by deleting the ortho
+# clear from vabExit: the pop path lands in Flight with the hull-sized ortho box
+# still live, and DrawOcean's assert(!camera->ortho) (terrain.h) aborts the run --
+# FORBID assert goes red. No numbers to source: the scene lines are the anchors.
+# The bed is blind to the launch path (setBaseScene unwinds through the same
+# vabExit hook, but this case only pins pop), and to what the flight camera
+# looks like afterwards -- the pop restores the parked orbit pose, checked by
+# [cam] restored: orbit, not by pixels.
+NAME ortho-exit-leaves-no-behind
+CLAIM Leaving the VAB from a fitted ortho view pops to Flight without the leaked ortho box aborting DrawOcean.
+KIND invariant
+WRITE settings.json {"keybinds": {"go_vab": [{"sc": 33, "mods": 0}]}}
+ARGS --timeout 12 --startship test,res/ships/racer.json,Kerbin,pad
+ARGS --sim-press 2000,0,4 --sim-press 3000,0,9 --sim-press 4000,0,ESCAPE
+EXPECT [scene] flight -> vab (push)
+EXPECT [vab] view dorsal:
+EXPECT [scene] vab -> flight (pop)
+EXPECT [cam] restored: orbit
+FORBID assert
+FORBID error:

@@ -1377,6 +1377,12 @@ void vabExit(Game &g) {
     vabClearHover(g);
     g.vab.linkMode = false;
     g.vab.linkFromId.clear();
+    /* The fitted views' ortho box rides the shared camera and nothing else
+       clears it: leaked into a world scene it aborts DrawOcean's assert and
+       renders the flight inside the hull-sized depth window. */
+    if(g.camera != nullptr && g.camera->ortho) {
+        g.camera->setOrtho(false, 20.0, 0.05, 1000.0);
+    }
 }
 
 /* Leave the editor: pop the stack (hands the parked flight camera back). */
