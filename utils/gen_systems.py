@@ -406,6 +406,12 @@ SURFACES = {
         "persistence": 0.55,
         "frequency": 1.1,
         "sea_density": 1000,
+        # A fully ocean world by design (#1495's subsea roadmap): the datum sits
+        # above the tallest peak so the census reads 100% water, at Earth-like mean
+        # depth; the glint/waves pair mirrors Earth's (#1585's authors).
+        "sea_level": 3700,
+        "sea_glint": 0.3,
+        "sea_waves": 1.0,
         "atmosphere": {"color": [0.40, 0.65, 0.70], "thickness": 22000,
                        "power": 4.0, "intensity": 0.7,
                        # US76 datum pair, same as Kerbin (#700, #739).

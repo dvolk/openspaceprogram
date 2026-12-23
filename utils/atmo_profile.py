@@ -105,8 +105,8 @@ class Profile:
                              % self.name)
         self.mu = G * float(body['mass'])
         # #697: the column is stacked on the DATUM sphere, so this is the field AT that
-        # sphere -- mu / datum radius^2. Every shipped body authors sea_level 0, where
-        # that is the same number the dossier prints at the mean radius.
+        # sphere -- mu / datum radius^2. A body with sea_level 0 (every shipped body but
+        # Shay) makes that the same number the dossier prints at the mean radius.
         self.g = self.mu / (self.radius * self.radius) if self.radius > 0.0 else 0.0
         # #739: the file states the datum PRESSURE, and the density every law reads is
         # the consequence. Resolved here the way system.cpp resolves it: an exponential
