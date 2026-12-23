@@ -22,7 +22,7 @@ save.h as a pure function returning the builders' own sentence.
 |---|---|---|
 | Pure format + slot helpers | `src/save.h` | `SaveMeta`/`SaveShip`/`SavePart`/`SavePose`/`SaveDock`/`SaveKerbal`, `kSaveFormat`, `slugUsable`/`gameNameUsable`, `list_saves`/`find_slot`/`latestSave`, the quicksave pool, `delete_save`, `saveShipBodies`. |
 | Capture/restore + load transaction | `src/save.cpp` | `save_game`, `load_game`, `preflightSave`, `buildSaveWorld`, `commitSaveWorld`, `discardSaveWorld`, `BuiltSave`, `RosterRollback`, the builders (`buildShipFromSaveParts`, `buildKerbalFromSave`, `buildSeatParts`, `buildInventoryItems`) and the validators (`validateShipParts`, `validateSeatArray`, `validateInventoryArray`, `validateKerbalDef`, `validateCrewPool`, `refuseDoubleClaim`). |
-| Data dir + the one JSON writer | `src/datadir.h` | `saves/`, `screenshots/`, `ships/`, `flights/`, `sweeps/`, `settings.json`; `writeJson` is write-then-rename (#304). |
+| Data dir + the one JSON writer | `src/datadir.h` | `saves/`, `screenshots/`, `ships/`, `flights/`, `sweeps/`, `settings.json`; `writeJson` is write-then-rename (#304) -- every writer except the VAB's ship-def save (#1762). |
 | Boot `--load` | `src/main.cpp` | resolves the slot, switches the system, syncs the save's bodies into the heavy phase, calls `load_game`. |
 | In-game paths | `src/game.cpp` | `Game::loadFrom`, `Game::ensureSystemForSave`, `quicksave`/`quickload`, `startNewGame`/`mintGameDir`/`ensureGameDir`, `save_settings`, `openRecorder`, `saveSystemFile`. |
 | UI | `src/gameui_menus.cpp` | `drawSaveLoad` (Save-as / Load / Delete), `navTitle`'s "Load last save", `drawNewGame`, `safeSlotName`. |
@@ -272,10 +272,12 @@ save gets a refusal, not an assert".
 
 ## 5 · The write discipline (#304)
 
-`datadir::writeJson` is the one way the game writes a JSON file, and it is
-write-then-rename (`4ab8351c`, "A save file is whole or it is absent (#271,
+`datadir::writeJson` is the one way the game writes a career JSON file, and it
+is write-then-rename (`4ab8351c`, "A save file is whole or it is absent (#271,
 #304)"): an `ofstream` truncates its target the moment it opens, so a crash
-mid-write leaves a half-written file. The sequence, and why each step is
+mid-write leaves a half-written file. The one writer outside it today is the
+VAB's ship-def save (`save_ship_def`, src/shipdef.cpp), a plain truncating
+ofstream -- #1762. The sequence, and why each step is
 there:
 
 1. serialize BEFORE opening anything — `dump()` throws on invalid UTF-8, and a
