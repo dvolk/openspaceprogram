@@ -1415,7 +1415,7 @@ def main():
                 "mesh pins: %d assets regenerated from %d generators, %d drifted"
                 % (pinned, len({s for s, _, _ in PINS}), len(drift) - len(st_fail)))
         print("%s, %d paintable-topology checks, %d style checks over the catalogue "
-              "(%d rows excused), %d self-test rules, %d self-test failures, %d claims "
+              "(%d rows excused), %d self-test rules, %d self-test red, %d claims "
               "excused, %d claims unpinned"
               % (head, topo_ran, style_ran, len(STYLE_OK), len(SELFTEST) + len(SELFTEST_STYLE),
                  len(st_fail), len(UNPINNED), len(unclaimed)))

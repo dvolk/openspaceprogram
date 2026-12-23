@@ -196,7 +196,7 @@ def main():
     for flag, prose, rg in notes:
         print(f'note {flag}: {prose} vs validator {rg}')
     print(f'{judged} judged dials of {guarded} with numeric validators'
-          f' ({len(unbound)} not judged: {unbound}); {len(fails)} fail, '
+          f' ({len(unbound)} not judged: {unbound}); {len(fails)} red, '
           f'{len(notes)} notes, {len(blind)} unjudged defaults: {[f for f, _ in blind]}')
     return 1 if (check and fails) else 0
 
