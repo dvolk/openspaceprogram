@@ -280,8 +280,8 @@ static void toggleSlew(Game &g, SlewMode m, const char *name) {
     g.toast("Autopilot: %s %s", name, engaged ? "engaged" : "off");
 }
 
-// Time-warp ladder and the brake toggle, shared by the key path below and the
-// gamepad's face buttons (gamepadActions at the end of this file).
+// Time-warp ladder, the brake toggle and the thrust latch, shared by the key
+// path below and the gamepad's buttons (gamepadActions at the end of this file).
 static void warpUp(Game &g) {
     // Crossing into rails warp (>= kRailsWarp) requires every ship
     // to be rail-eligible; otherwise the step is refused.
@@ -320,6 +320,12 @@ static void toggleBrakes(Game &g) {
     if(g.ship == nullptr) { return; }
     g.ship->brakesOn = !g.ship->brakesOn;
     g.toast("Brakes %s", g.ship->brakesOn ? "on" : "off");
+}
+
+static void toggleThrustLatch(Game &g) {
+    g.thrust_latched = !g.thrust_latched;
+    printf("Thrust latch: %s\n", g.thrust_latched ? "engaged" : "off");
+    g.toast("Thrust latch %s", g.thrust_latched ? "engaged" : "off");
 }
 
 /* Time-warp slots are scene-neutral: dispatched in poll_events. */
@@ -465,11 +471,7 @@ void flightKeyActions(Game &g, SDL_Scancode ksc, Uint16 kmod, bool repeat) {
     // The latch keeps engines lit with the key released; a plain thrust press
     // takes manual control back.
     if(slotFired(Slot::ThrustLatch, ksc, kmod, g.binds)) {
-        if(!repeat) {
-            g.thrust_latched = !g.thrust_latched;
-            printf("Thrust latch: %s\n", g.thrust_latched ? "engaged" : "off");
-            g.toast("Thrust latch %s", g.thrust_latched ? "engaged" : "off");
-        }
+        if(!repeat) { toggleThrustLatch(g); }
     } else if(slotFired(Slot::Thrust, ksc, kmod, g.binds)
               && !repeat && g.thrust_latched) {
         g.thrust_latched = false;
@@ -874,7 +876,7 @@ void poll_events(Game &g) {
 constexpr double kPadTurnRate = 2.5;
 
 /* Per-frame gamepad input that is not a flight stick command: the camera
-   turntable and the one-shot face buttons. The main loop calls this after
+   turntable and the one-shot buttons. The main loop calls this after
    gamepad.poll(); the flight sticks are read per tick in tick.cpp instead. */
 void gamepadActions(Game &g) {
     const Gamepad &pad = g.gamepad;
@@ -890,9 +892,10 @@ void gamepadActions(Game &g) {
         g.camera->Pitch( cy * kPadTurnRate * g.dt);
     }
 
-    // Face buttons on the press edge: time warp, brakes, the UI windows.
-    if(pad.pressed(Gamepad::Button::Triangle)) { warpUp(g); }
-    if(pad.pressed(Gamepad::Button::Cross))    { warpDown(g); }
-    if(pad.pressed(Gamepad::Button::Square))   { toggleBrakes(g); }
-    if(pad.pressed(Gamepad::Button::Circle))   { g.toggle_windows(); }
+    // Buttons on the press edge: time warp, brakes, the UI windows, thrust latch.
+    if(pad.pressed(Gamepad::Button::Triangle))   { warpUp(g); }
+    if(pad.pressed(Gamepad::Button::Cross))      { warpDown(g); }
+    if(pad.pressed(Gamepad::Button::Square))     { toggleBrakes(g); }
+    if(pad.pressed(Gamepad::Button::Circle))     { g.toggle_windows(); }
+    if(pad.pressed(Gamepad::Button::RightStick)) { toggleThrustLatch(g); }
 }

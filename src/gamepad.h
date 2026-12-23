@@ -1,16 +1,16 @@
-// gamepad.h -- gamepad input: flight sticks plus camera, warp, brake and UI.
+// gamepad.h -- gamepad input: flight sticks plus camera, warp, brake, latch and UI.
 
 #pragma once
 
 #include <SDL3/SDL.h>
 
 /* A connected gamepad, polled once per frame. Fixed mapping: left stick is
-   pitch/roll, triggers are yaw, shoulders are throttle, the right stick turns
-   the camera, face buttons do warp/brake/UI. No pad -> nothing is issued. */
+   pitch/roll, triggers yaw, shoulders throttle, right stick turns the camera
+   (click latches thrust), face buttons do warp/brake/UI. No pad -> no input. */
 class Gamepad {
 public:
-    // The four face buttons, read as one-shot (press-edge) actions.
-    enum class Button { Triangle, Cross, Square, Circle };
+    // One-shot buttons (press-edge): the face buttons plus the right stick click.
+    enum class Button { Triangle, Cross, Square, Circle, RightStick };
 
     Gamepad() = default;
     ~Gamepad();
@@ -41,8 +41,8 @@ public:
     float camX() const { return cam_x_; }
     float camY() const { return cam_y_; }
 
-    // A face button pressed THIS frame (edge), for the one-shot actions.
-    bool pressed(Button b) const { return face_pressed_[(int)b]; }
+    // A one-shot button pressed THIS frame (edge), for the one-shot actions.
+    bool pressed(Button b) const { return btn_pressed_[(int)b]; }
 
     // Any flight control off its neutral -- wakes a railed ship, like a held key.
     bool anyActive() const {
@@ -69,6 +69,6 @@ private:
     float cam_y_ = 0.0f;
     bool throttle_up_ = false;
     bool throttle_down_ = false;
-    bool face_pressed_[4] = {false, false, false, false};  // this frame's edges
-    bool face_prev_[4] = {false, false, false, false};     // last frame's state
+    bool btn_pressed_[5] = {};  // this frame's edges
+    bool btn_prev_[5] = {};     // last frame's state
 };

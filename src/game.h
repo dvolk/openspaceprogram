@@ -993,7 +993,7 @@ struct Game {
 
     /* The gamepad (gamepad.h): polled per frame in the main loop. tick.cpp reads
        the flight sticks; gamepadActions() (events.cpp) takes the camera and the
-       one-shot face buttons. Held here because the whole Game shares it. */
+       one-shot buttons. Held here because the whole Game shares it. */
     Gamepad gamepad;
 
     /* The ascent autopilot (#400): a law that flies a ship to a circular orbit.

@@ -37,6 +37,7 @@ SDL_GamepadButton Gamepad::sdlButton(Button b) {
         case Button::Cross:    return SDL_GAMEPAD_BUTTON_SOUTH;
         case Button::Square:   return SDL_GAMEPAD_BUTTON_WEST;
         case Button::Circle:   return SDL_GAMEPAD_BUTTON_EAST;
+        case Button::RightStick: return SDL_GAMEPAD_BUTTON_RIGHT_STICK;
     }
     return SDL_GAMEPAD_BUTTON_INVALID;
 }
@@ -52,7 +53,7 @@ void Gamepad::close() {
     pitch_ = roll_ = yaw_ = 0.0f;
     cam_x_ = cam_y_ = 0.0f;
     throttle_up_ = throttle_down_ = false;
-    for(int i = 0; i < 4; ++i) { face_pressed_[i] = face_prev_[i] = false; }
+    for(int i = 0; i < 5; ++i) { btn_pressed_[i] = btn_prev_[i] = false; }
 }
 
 void Gamepad::poll() {
@@ -95,11 +96,11 @@ void Gamepad::poll() {
     cam_x_ = stickAxis(SDL_GetGamepadAxis(pad_, SDL_GAMEPAD_AXIS_RIGHTX));
     cam_y_ = stickAxis(SDL_GetGamepadAxis(pad_, SDL_GAMEPAD_AXIS_RIGHTY));
 
-    // Face buttons: latch the press edge (down this frame, was not last frame).
-    for(int i = 0; i < 4; ++i) {
+    // One-shot buttons: latch the press edge (down this frame, was not last frame).
+    for(int i = 0; i < 5; ++i) {
         const Button b = static_cast<Button>(i);
         const bool down = SDL_GetGamepadButton(pad_, sdlButton(b));
-        face_pressed_[i] = down && !face_prev_[i];
-        face_prev_[i] = down;
+        btn_pressed_[i] = down && !btn_prev_[i];
+        btn_prev_[i] = down;
     }
 }
