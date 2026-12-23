@@ -594,15 +594,15 @@ void tick(Game &g) {
             if (slotActive.held(Slot::ThrottleDown)) { g.ship->Command(ShipCmd(ThrottleDown), game_running, g.dt); }
 
             /* The gamepad, after the keyboard: an actively-used pad wins a stick,
-               an idle one issues nothing and leaves the keys in charge. flip_*
-               inverts the pad too -- the one control preference the player owns. */
+               an idle one issues nothing and leaves the keys in charge. The pad
+               keeps its own stick direction -- flip_* is a keyboard preference. */
             if (g.gamepad.connected()) {
                 const float gp_pitch = g.gamepad.pitch();
                 const float gp_yaw   = g.gamepad.yaw();
                 const float gp_roll  = g.gamepad.roll();
-                if (gp_pitch != 0.0f) { g.ship->Command(ShipCmd(Pitch, f_pitch * gp_pitch), game_running); }
-                if (gp_yaw != 0.0f)   { g.ship->Command(ShipCmd(Yaw,   f_yaw   * gp_yaw),   game_running); }
-                if (gp_roll != 0.0f)  { g.ship->Command(ShipCmd(Roll,  f_roll  * gp_roll),  game_running); }
+                if (gp_pitch != 0.0f) { g.ship->Command(ShipCmd(Pitch, gp_pitch), game_running); }
+                if (gp_yaw != 0.0f)   { g.ship->Command(ShipCmd(Yaw,   gp_yaw),   game_running); }
+                if (gp_roll != 0.0f)  { g.ship->Command(ShipCmd(Roll,  gp_roll),  game_running); }
                 /* Trigger past its throw drives throttle and thrust together;
                    below it the pad leaves the lever to the keyboard. */
                 if (g.gamepad.thrust()) {

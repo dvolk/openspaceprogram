@@ -24,7 +24,7 @@ public:
 
     // Analog attitude demands, -1..1, deadzoned. Left stick is pitch/roll,
     // right stick X is yaw. The sign follows the keyboard's screen-direction
-    // baseline; the caller applies the flip_* settings.
+    // baseline; flip_* is keyboard-only and does not touch the pad.
     float pitch() const { return pitch_; }
     float roll()  const { return roll_;  }
     float yaw()   const { return yaw_;   }
