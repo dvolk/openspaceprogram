@@ -1484,6 +1484,9 @@ static void check_exponential_anchor() {
             at["scale_height"] = H;
         }
         bv["surface"]["sea_level"] = 12000.0;
+        // dunes is dry-ground relief: a 12 km sea makes the ground wet and the guard
+        // refuses the pair -- this check is about the column, so dunes goes.
+        bv["surface"].erase("dunes");
         patched = true;
     }
     if(!patched || !(p0 > 0.0)) {
@@ -2104,6 +2107,12 @@ static void check_body_claims() {
             o << bpatched("Kerbin", [](nlohmann::json &bv) {
                     bv["surface"]["ocean"] = "flat";
                     bv["surface"]["heightmap"] = "res/heightmaps/earth/earth_hm.i16";
+                    // valleys, shelf and glacial are procedural relief: a mapped body's
+                    // relief is the map, so the guard refuses the pair -- drop all three.
+                    // The dial under test, sea_shelf_depth, is the sea's, not the terrain's.
+                    bv["surface"].erase("valleys");
+                    bv["surface"].erase("shelf");
+                    bv["surface"].erase("glacial");
                     bv["surface"]["sea_shelf_depth"] = 7000.0;
                 });
         }
@@ -2325,6 +2334,12 @@ static void check_body_claims() {
             o << bpatched("Kerbin", [](nlohmann::json &bv) {
                     bv["surface"]["ocean"] = "flat";
                     bv["surface"]["heightmap"] = "res/heightmaps/earth/earth_hm.i16";
+                    // valleys, shelf and glacial are procedural relief: a mapped body's
+                    // relief is the map, so the guard refuses the pair -- drop all three.
+                    // The dials under test are the sites', not the terrain's.
+                    bv["surface"].erase("valleys");
+                    bv["surface"].erase("shelf");
+                    bv["surface"].erase("glacial");
                     bv["surface"]["relief_site_margin"] = 3000.0;
                     bv["surface"]["relief_site_floor"] = 15.0;
                 });
