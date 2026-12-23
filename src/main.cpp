@@ -1480,7 +1480,7 @@ int main(int argc, char **argv)
     Camera *cam = new Camera(camFocus, camFov, camAspect, camZNear, camZFar);
     cam->setViewport(display.get_width(), display.get_height());
     game.camera = cam;
-    // Orbit-camera targets. Seeded BEFORE the --vab / --free-cam framing below so
+    // Orbit-camera targets. Seeded BEFORE the --free-cam framing below so
     // that framing stays the last word. Boot seeds exactly once: [ship?] + current
     // bodies. A --load boot from a different system has already run switchSystem,
     // which rebuilds the list -- appending without clearing would double bodies (#298).
@@ -1497,10 +1497,9 @@ int main(int argc, char **argv)
            game.focusTargets.size(), (int)sys.bodies.size());
     fflush(stdout);
     if(ship == nullptr && args.load_name.empty()) {
-        /* No vessel and no loaded game: the floor scene is the TITLE screen. Decided
-           before the --vab entry below so an editor opened with nothing to fly sits
-           on [title, vab]. The stack is seeded as the Title, so this is the one boot
-           branch that logs no transition -- the print is its anchor. */
+        /* No vessel and no loaded game: the floor scene is the TITLE screen. The
+           stack is seeded as the Title, so this is the one boot branch that logs
+           no transition -- the print is its anchor. */
         enterTitle(game);
         game.parkTitleCamera();
         printf("[boot] no vessel: title screen\n");

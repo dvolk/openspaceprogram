@@ -701,8 +701,8 @@ void drawVabUI(Game &g) {
             ImGui::SetNextItemWidth(60);
             if(ImGui::InputInt("stage##sel", &st, 1, 1)) {
                 /* Clamped at both ends: a label outside the ship's own sequence
-                   becomes the top of its staging order (vehicle.cpp:1650). #517
-                   removed the cost reason for this ceiling, not the reason. */
+                   becomes the top of its staging order (vehicle.cpp finalize).
+                   #517 removed the cost reason for this ceiling, not the reason. */
                 st = std::clamp(st, 1, kMaxStage);
                 if(st != bp.stage) {
                     /* Recorded by ID, not `sel`: the ops under this box swap the
