@@ -1,14 +1,17 @@
-// gamepad.h -- gamepad input for flying (fixed airplane-style mapping, v1).
+// gamepad.h -- gamepad input: flight sticks plus camera, warp, brake and UI.
 
 #pragma once
 
 #include <SDL3/SDL.h>
 
-/* A connected gamepad, polled once per frame. v1 is a fixed airplane mapping:
-   the sticks feed ShipCmd(Pitch/Yaw/Roll) as analog -1..1, the right trigger is
-   the throttle. No pad -> connected() false, so tick.cpp issues nothing. */
+/* A connected gamepad, polled once per frame. Fixed mapping: left stick is
+   pitch/roll, triggers are yaw, shoulders are throttle, the right stick turns
+   the camera, face buttons do warp/brake/UI. No pad -> nothing is issued. */
 class Gamepad {
 public:
+    // The four face buttons, read as one-shot (press-edge) actions.
+    enum class Button { Triangle, Cross, Square, Circle };
+
     Gamepad() = default;
     ~Gamepad();
     Gamepad(const Gamepad &) = delete;
@@ -22,35 +25,50 @@ public:
 
     bool connected() const { return pad_ != nullptr; }
 
-    // Analog attitude demands, -1..1, deadzoned. Left stick is pitch/roll,
-    // right stick X is yaw. The sign follows the keyboard's screen-direction
-    // baseline; flip_* is keyboard-only and does not touch the pad.
+    // Left stick: pitch (Y) and roll (X), analog -1..1, deadzoned. The sign is
+    // the pad's own; flip_* is a keyboard preference and does not apply.
     float pitch() const { return pitch_; }
     float roll()  const { return roll_;  }
-    float yaw()   const { return yaw_;   }
 
-    // Right trigger throw, 0..1: the throttle setpoint.
-    float throttle() const { return throttle_; }
-    // Engines lit this tick: the trigger past its small throw.
-    bool thrust() const { return throttle_ > kThrottleThrow; }
-    // Any control off its neutral -- wakes a railed ship, like a held key.
+    // Yaw from the triggers: right trigger is yaw right, left trigger yaw left.
+    float yaw() const { return yaw_; }
+
+    // Shoulders held: throttle up / down, a rate like the R/F keys.
+    bool throttleUp()   const { return throttle_up_;   }
+    bool throttleDown() const { return throttle_down_; }
+
+    // Right stick: the camera turntable, analog -1..1, deadzoned.
+    float camX() const { return cam_x_; }
+    float camY() const { return cam_y_; }
+
+    // A face button pressed THIS frame (edge), for the one-shot actions.
+    bool pressed(Button b) const { return face_pressed_[(int)b]; }
+
+    // Any flight control off its neutral -- wakes a railed ship, like a held key.
     bool anyActive() const {
         return pitch_ != 0.0f || roll_ != 0.0f || yaw_ != 0.0f
-            || throttle_ > kThrottleThrow;
+            || throttle_up_ || throttle_down_;
     }
 
-    // A fixed dead zone. SDL notes stick rest can sit well off centre on cheap
-    // pads, so a drifting pad may need a larger value here (#1766); the rescale
-    // keeps the travel above it fine.
+    // A fixed stick dead zone. SDL notes stick rest can sit well off centre on
+    // cheap pads, so a drifting pad may need a larger value here (#1766).
     static constexpr float kDeadzone = 0.15f;
-    static constexpr float kThrottleThrow = 0.05f;
+    // Triggers do not drift, but a small throw eats a resting offset.
+    static constexpr float kTriggerDeadzone = 0.05f;
 
 private:
+    static SDL_GamepadButton sdlButton(Button b);
+
     SDL_Gamepad *pad_ = nullptr;
     bool init_tried_ = false;   // probe the backend once, do not re-probe per frame
     bool init_ok_ = false;      // SDL_InitSubSystem returned true
     float pitch_ = 0.0f;
     float roll_ = 0.0f;
     float yaw_ = 0.0f;
-    float throttle_ = 0.0f;
+    float cam_x_ = 0.0f;
+    float cam_y_ = 0.0f;
+    bool throttle_up_ = false;
+    bool throttle_down_ = false;
+    bool face_pressed_[4] = {false, false, false, false};  // this frame's edges
+    bool face_prev_[4] = {false, false, false, false};     // last frame's state
 };

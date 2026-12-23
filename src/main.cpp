@@ -2110,6 +2110,8 @@ int main(int argc, char **argv)
         poll_events(game);
         // One gamepad read per frame, before the logic phase reads it.
         game.gamepad.poll();
+        // Camera turntable + one-shot face buttons, per frame (not per tick).
+        gamepadActions(game);
         pf_a = std::chrono::steady_clock::now();
 
         /*

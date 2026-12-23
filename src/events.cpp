@@ -280,6 +280,48 @@ static void toggleSlew(Game &g, SlewMode m, const char *name) {
     g.toast("Autopilot: %s %s", name, engaged ? "engaged" : "off");
 }
 
+// Time-warp ladder and the brake toggle, shared by the key path below and the
+// gamepad's face buttons (gamepadActions at the end of this file).
+static void warpUp(Game &g) {
+    // Crossing into rails warp (>= kRailsWarp) requires every ship
+    // to be rail-eligible; otherwise the step is refused.
+    const int next = (g.time_accel == 0) ? 1 : g.time_accel * 10;
+    if(next > kMaxWarp) {
+        g.toast("Max warp reached (%dx)", kMaxWarp);
+    } else if(next < kRailsWarp || g.enter_rails_warp()) {
+        // enter_rails_warp toasted the refusal reason itself.
+        g.time_accel = next;
+        if(next >= kRailsWarp) {
+            g.toast("Time accel: %dx (rails)", next);
+        } else {
+            g.toast("Time accel: %dx", next);
+        }
+    }
+}
+
+static void warpDown(Game &g) {
+    if(g.time_accel > 1) {
+        const bool leaving_rails_warp =
+            (g.time_accel >= kRailsWarp) && (g.time_accel / 10 < kRailsWarp);
+        g.time_accel /= 10;
+        if(leaving_rails_warp && g.ship != nullptr) {
+            // Only the active ship re-enters physics; idle ones stay parked.
+            g.ship->leaveRails(g.time);
+        }
+        g.toast("Time accel: %dx", g.time_accel);
+    }
+    else if(g.time_accel == 1) {
+        g.time_accel = 0;
+        g.toast("Time accel: paused");
+    }
+}
+
+static void toggleBrakes(Game &g) {
+    if(g.ship == nullptr) { return; }
+    g.ship->brakesOn = !g.ship->brakesOn;
+    g.toast("Brakes %s", g.ship->brakesOn ? "on" : "off");
+}
+
 /* Time-warp slots are scene-neutral: dispatched in poll_events. */
 void flightKeyActions(Game &g, SDL_Scancode ksc, Uint16 kmod, bool repeat) {
     if(slotFired(Slot::CamSpeedUp, ksc, kmod, g.binds)) {
@@ -435,10 +477,7 @@ void flightKeyActions(Game &g, SDL_Scancode ksc, Uint16 kmod, bool repeat) {
         g.toast("Thrust latch off");
     }
     // Gear brakes latch on the active ship (transient, like the thrust latch).
-    if(slotFired(Slot::Brakes, ksc, kmod, g.binds) && !repeat && g.ship != nullptr) {
-        g.ship->brakesOn = !g.ship->brakesOn;
-        g.toast("Brakes %s", g.ship->brakesOn ? "on" : "off");
-    }
+    if(slotFired(Slot::Brakes, ksc, kmod, g.binds) && !repeat) { toggleBrakes(g); }
     /* Stow/drop the landing gear (#1305). Refused while a strut bears the hull:
        the wheel leaves the collision body and ground law, so a parked plane would
        sink onto its fuselage -- asking what the struts do, not where the hull is,
@@ -704,38 +743,8 @@ void poll_events(Game &g) {
                 }
             }
             /* Time warp is a GLOBAL clock, so pause/resume is reachable anywhere. */
-            if(slotFired(Slot::WarpUp, ksc, kmod, g.binds)) {
-                // Crossing into rails warp (>= kRailsWarp) requires every ship
-                // to be rail-eligible; otherwise the step is refused.
-                const int next = (g.time_accel == 0) ? 1 : g.time_accel * 10;
-                if(next > kMaxWarp) {
-                    g.toast("Max warp reached (%dx)", kMaxWarp);
-                } else if(next < kRailsWarp || g.enter_rails_warp()) {
-                    // enter_rails_warp toasted the refusal reason itself.
-                    g.time_accel = next;
-                    if(next >= kRailsWarp) {
-                        g.toast("Time accel: %dx (rails)", next);
-                    } else {
-                        g.toast("Time accel: %dx", next);
-                    }
-                }
-            }
-            if(slotFired(Slot::WarpDown, ksc, kmod, g.binds)) {
-                if(g.time_accel > 1) {
-                    const bool leaving_rails_warp =
-                        (g.time_accel >= kRailsWarp) && (g.time_accel / 10 < kRailsWarp);
-                    g.time_accel /= 10;
-                    if(leaving_rails_warp && g.ship != nullptr) {
-                        // Only the active ship re-enters physics; idle ones stay parked.
-                        g.ship->leaveRails(g.time);
-                    }
-                    g.toast("Time accel: %dx", g.time_accel);
-                }
-                else if(g.time_accel == 1) {
-                    g.time_accel = 0;
-                    g.toast("Time accel: paused");
-                }
-            }
+            if(slotFired(Slot::WarpUp, ksc, kmod, g.binds)) { warpUp(g); }
+            if(slotFired(Slot::WarpDown, ksc, kmod, g.binds)) { warpDown(g); }
 
             /* Scene-jump slots, unbound by default (#1507). Gated on
                gameRunning; GoFlight needs an active ship. Text-field digits
@@ -859,4 +868,31 @@ void poll_events(Game &g) {
             }
         }
     }
+}
+
+// Right-stick camera turntable rate, rad/s at full deflection.
+constexpr double kPadTurnRate = 2.5;
+
+/* Per-frame gamepad input that is not a flight stick command: the camera
+   turntable and the one-shot face buttons. The main loop calls this after
+   gamepad.poll(); the flight sticks are read per tick in tick.cpp instead. */
+void gamepadActions(Game &g) {
+    const Gamepad &pad = g.gamepad;
+    if(!pad.connected()) { return; }
+
+    // Right stick: the camera turntable. Signs match the mouse drag above, so
+    // the stick turns the view the way dragging does. Camera::RotateY/Pitch no-op
+    // outside orbit/free cam, so this is safe in every mode.
+    const float cx = pad.camX();
+    const float cy = pad.camY();
+    if(cx != 0.0f || cy != 0.0f) {
+        g.camera->RotateY(-cx * kPadTurnRate * g.dt);
+        g.camera->Pitch( cy * kPadTurnRate * g.dt);
+    }
+
+    // Face buttons on the press edge: time warp, brakes, the UI windows.
+    if(pad.pressed(Gamepad::Button::Triangle)) { warpUp(g); }
+    if(pad.pressed(Gamepad::Button::Cross))    { warpDown(g); }
+    if(pad.pressed(Gamepad::Button::Square))   { toggleBrakes(g); }
+    if(pad.pressed(Gamepad::Button::Circle))   { g.toggle_windows(); }
 }

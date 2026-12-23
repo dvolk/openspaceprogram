@@ -991,9 +991,9 @@ struct Game {
     // Thrust latch (events.cpp toggles; tick.cpp keeps thrust on while set).
     bool thrust_latched = false;
 
-    /* The flight gamepad (gamepad.h): polled per frame in the main loop, read by
-       tick.cpp after the keyboard so an idle pad leaves the keys in charge and an
-       active one wins a stick. Held here because the whole Game shares it. */
+    /* The gamepad (gamepad.h): polled per frame in the main loop. tick.cpp reads
+       the flight sticks; gamepadActions() (events.cpp) takes the camera and the
+       one-shot face buttons. Held here because the whole Game shares it. */
     Gamepad gamepad;
 
     /* The ascent autopilot (#400): a law that flies a ship to a circular orbit.

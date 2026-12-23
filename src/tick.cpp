@@ -603,12 +603,10 @@ void tick(Game &g) {
                 if (gp_pitch != 0.0f) { g.ship->Command(ShipCmd(Pitch, gp_pitch), game_running); }
                 if (gp_yaw != 0.0f)   { g.ship->Command(ShipCmd(Yaw,   gp_yaw),   game_running); }
                 if (gp_roll != 0.0f)  { g.ship->Command(ShipCmd(Roll,  gp_roll),  game_running); }
-                /* Trigger past its throw drives throttle and thrust together;
-                   below it the pad leaves the lever to the keyboard. */
-                if (g.gamepad.thrust()) {
-                    g.ship->Command(ShipCmd(ThrottleSet, g.gamepad.throttle()), game_running);
-                    g.ship->Command(ShipCmd(Thrust), game_running, g.tickSim());
-                }
+                /* Throttle is a rate on the shoulder buttons, ramping on wall
+                   time exactly like the R/F keys -- not a trigger setpoint. */
+                if (g.gamepad.throttleUp())   { g.ship->Command(ShipCmd(ThrottleUp),   game_running, g.dt); }
+                if (g.gamepad.throttleDown()) { g.ship->Command(ShipCmd(ThrottleDown), game_running, g.dt); }
             }
 
             /* The ascent autopilot, after the keys and before the substeps: after, so

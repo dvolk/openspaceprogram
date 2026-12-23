@@ -20,6 +20,25 @@ float stickAxis(Sint16 raw) {
     const float s = (v < 0.0f) ? -1.0f : 1.0f;
     return s * (a - Gamepad::kDeadzone) / (1.0f - Gamepad::kDeadzone);
 }
+
+// A trigger runs 0..1 from rest; eat a small throw so a resting offset reads 0.
+float triggerAxis(Sint16 raw) {
+    float v = (float)raw / kAxisMax;
+    if(v < 0.0f) { v = 0.0f; }
+    if(v > 1.0f) { v = 1.0f; }
+    if(v < Gamepad::kTriggerDeadzone) { return 0.0f; }
+    return (v - Gamepad::kTriggerDeadzone) / (1.0f - Gamepad::kTriggerDeadzone);
+}
+}
+
+SDL_GamepadButton Gamepad::sdlButton(Button b) {
+    switch(b) {
+        case Button::Triangle: return SDL_GAMEPAD_BUTTON_NORTH;
+        case Button::Cross:    return SDL_GAMEPAD_BUTTON_SOUTH;
+        case Button::Square:   return SDL_GAMEPAD_BUTTON_WEST;
+        case Button::Circle:   return SDL_GAMEPAD_BUTTON_EAST;
+    }
+    return SDL_GAMEPAD_BUTTON_INVALID;
 }
 
 Gamepad::~Gamepad() { close(); }
@@ -31,7 +50,9 @@ void Gamepad::close() {
         pad_ = nullptr;
     }
     pitch_ = roll_ = yaw_ = 0.0f;
-    throttle_ = 0.0f;
+    cam_x_ = cam_y_ = 0.0f;
+    throttle_up_ = throttle_down_ = false;
+    for(int i = 0; i < 4; ++i) { face_pressed_[i] = face_prev_[i] = false; }
 }
 
 void Gamepad::poll() {
@@ -57,14 +78,28 @@ void Gamepad::poll() {
         printf("gamepad connected: %s\n", SDL_GetGamepadName(pad_));
     }
 
-    // Left stick: pitch (Y) and roll (X); right stick X: yaw. Stick-forward is
-    // pitch-down, matching the keyboard's screen-direction baseline.
+    // Left stick: pitch (Y) and roll (X). Stick-forward is pitch-down, matching
+    // the keyboard's screen-direction baseline.
     pitch_ = stickAxis(SDL_GetGamepadAxis(pad_, SDL_GAMEPAD_AXIS_LEFTY));
     roll_  = stickAxis(SDL_GetGamepadAxis(pad_, SDL_GAMEPAD_AXIS_LEFTX));
-    yaw_   = stickAxis(SDL_GetGamepadAxis(pad_, SDL_GAMEPAD_AXIS_RIGHTX));
 
-    // Triggers carry no dead zone (they do not drift like sticks); the throw
-    // threshold in thrust() ignores a small resting offset.
-    float t = (float)SDL_GetGamepadAxis(pad_, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) / kAxisMax;
-    throttle_ = (t < 0.0f) ? 0.0f : ((t > 1.0f) ? 1.0f : t);
+    // Yaw from the triggers: right trigger is yaw right, left trigger yaw left.
+    yaw_ = triggerAxis(SDL_GetGamepadAxis(pad_, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER))
+         - triggerAxis(SDL_GetGamepadAxis(pad_, SDL_GAMEPAD_AXIS_LEFT_TRIGGER));
+
+    // Shoulders: throttle up / down, held like the R/F keys.
+    throttle_up_   = SDL_GetGamepadButton(pad_, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER);
+    throttle_down_ = SDL_GetGamepadButton(pad_, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER);
+
+    // Right stick: the camera turntable.
+    cam_x_ = stickAxis(SDL_GetGamepadAxis(pad_, SDL_GAMEPAD_AXIS_RIGHTX));
+    cam_y_ = stickAxis(SDL_GetGamepadAxis(pad_, SDL_GAMEPAD_AXIS_RIGHTY));
+
+    // Face buttons: latch the press edge (down this frame, was not last frame).
+    for(int i = 0; i < 4; ++i) {
+        const Button b = static_cast<Button>(i);
+        const bool down = SDL_GetGamepadButton(pad_, sdlButton(b));
+        face_pressed_[i] = down && !face_prev_[i];
+        face_prev_[i] = down;
+    }
 }
