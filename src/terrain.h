@@ -187,6 +187,10 @@ struct TerrainBody {
         Mesh *mesh = nullptr;       // owner
         Shader *shader = nullptr;   // shared
         Texture *texture = nullptr; // owner (clouds only)
+        /* True once a cloud deck's baked coverage landed: until then the texture
+           is a solid placeholder, and drawing or shadowing with it paints an
+           opaque veil over the whole frame. */
+        bool coverage_ready = false;
     };
     Shell *atmosphere = nullptr; // Fresnel rim (built on demand)
     float atm_radius = 0.0f;     // [m]; 0 = no atmosphere
@@ -502,8 +506,9 @@ struct TerrainBody {
         const glm::mat3 rot = surface.seed_rot;
         const CloudParams cp = surface.clouds;
         Texture *tex = clouds->texture;
+        Shell *const cl = clouds;
         const std::string label = std::string("Clouds (") + name + ")";
-        jobs.post(label, [tex, rot, cp, label, W, H]() -> std::function<void()> {
+        jobs.post(label, [tex, rot, cp, label, W, H, cl]() -> std::function<void()> {
             std::vector<unsigned char> px((size_t)W * H);
             /* Layout tables from equirect.h (#825); a half-pixel slide is a deck
                that no longer matches (tests/test_surfmap.cpp). */
@@ -525,8 +530,9 @@ struct TerrainBody {
             // shared_ptr: std::function needs copyable captures.
             std::shared_ptr<std::vector<unsigned char> > ppx =
                 std::make_shared<std::vector<unsigned char> >(std::move(px));
-            return [tex, W, H, ppx]() {
+            return [tex, W, H, ppx, cl]() {
                 upload_coverage_r8(tex, W, H, ppx->data());
+                cl->coverage_ready = true;
             };
         });
     }
@@ -615,7 +621,7 @@ struct TerrainBody {
         /* Cloud shadows on the water too: same baked deck and ray-sphere law as
            the terrain pass, so a deck crossing a coast darkens both sides. */
         const bool has_clouds = clouds != nullptr && clouds->texture != nullptr
-                             && cloud_radius > 0.0f;
+                             && cloud_radius > 0.0f && clouds->coverage_ready;
         static Texture *fallback_tex = get_texture("res/textures/terrain_detail.png");
         glActiveTexture(GL_TEXTURE1);
         glBindTexture(GL_TEXTURE_2D, has_clouds ? clouds->texture->id
@@ -712,6 +718,9 @@ struct TerrainBody {
     void DrawClouds(const Camera *camera, TerrainBody *sun,
                     Frame *renderFrame, double time) {
         if(clouds == nullptr) return;
+        // Unbaked coverage is a solid 255: the deck would paint as an opaque
+        // veil over the whole frame until the bake lands.
+        if(clouds->coverage_ready == false) return;
 
         // Same inside/outside flip as the atmosphere: cull FRONT under the deck.
         const glm::dvec3 center = glm::dvec3(transform[3]);
@@ -934,7 +943,7 @@ struct TerrainBody {
         /* Cloud shadows: same baked deck and sun-ray sphere test as the terrain
            pass, so a deck crossing a coast darkens both sides. */
         const bool has_clouds = clouds != nullptr && clouds->texture != nullptr
-                             && cloud_radius > 0.0f;
+                             && cloud_radius > 0.0f && clouds->coverage_ready;
         glActiveTexture(GL_TEXTURE1);
         glBindTexture(GL_TEXTURE_2D, has_clouds ? clouds->texture->id : detail_tex->id);
         shader->setUniform_i(TerrainU::CloudTex, 1);
