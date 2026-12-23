@@ -55,7 +55,8 @@ int Audio::deviceRate() const {
 void Audio::shutdown() {
     if(mixer_ == nullptr) { return; }
     // The tracks die with the mixer; the loaded audio is ours to free.
-    for(auto &kv : audios_) { MIX_DestroyAudio(kv.second); }
+    // A nullptr entry is a remembered load failure (loadAudio), not audio.
+    for(auto &kv : audios_) { if(kv.second != nullptr) { MIX_DestroyAudio(kv.second); } }
     audios_.clear();
     oneShots_.clear();
     loop_ = nullptr;
@@ -69,10 +70,11 @@ MIX_Audio *Audio::loadAudio(const std::string &path, bool predecode) {
     // Cache on the resolved path so "res/x" and "./res/x" cannot double-load.
     const std::string key = resdir::path(path);
     auto it = audios_.find(key);
-    if(it != audios_.end()) { return it->second; }
+    if(it != audios_.end()) { return it->second; }   // nullptr: failed once, stay quiet
     MIX_Audio *a = MIX_LoadAudio(mixer_, key.c_str(), predecode);
     if(a == nullptr) {
         printf("audio: cannot load %s: %s\n", path.c_str(), SDL_GetError());
+        audios_[key] = nullptr;   // the contract's one line: a retry must not re-print
         return nullptr;
     }
     audios_[key] = a;
@@ -148,9 +150,9 @@ void Audio::setLoop(const char *path, bool active, float gain) {
     }
     if(loop_ == nullptr || loopPath_ != path) {
         // A different loop: retire the old track (its audio stays cached).
-        if(loop_ != nullptr) { MIX_DestroyTrack(loop_); }
+        if(loop_ != nullptr) { MIX_DestroyTrack(loop_); loop_ = nullptr; loopPath_.clear(); }
         MIX_Audio *a = loadAudio(path, true);
-        if(a == nullptr) { return; }
+        if(a == nullptr) { return; }   // loop_ stays null: nothing dangles below
         loop_ = MIX_CreateTrack(mixer_);
         if(loop_ == nullptr) { return; }
         if(!MIX_SetTrackAudio(loop_, a)) { MIX_DestroyTrack(loop_); loop_ = nullptr; return; }
