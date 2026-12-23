@@ -980,8 +980,8 @@ bool Game::startNewGame(const std::string &name, const std::string &sysPath,
     gameName = name;
     if(!mintGameDir()) {
         /* Post-#1102 the only realistic cause is a name gameNameUsable
-           refuses -- the New Game widget filters those, so this is the
-           --game-name CLI guard speaking. */
+           refuses; the New Game widget filters those as the player types,
+           so reaching this means a caller bypassed the sheet. */
         toast("Cannot mint a game name from '%s'", gameName.c_str());
         return false;
     }

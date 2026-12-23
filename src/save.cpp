@@ -16,7 +16,6 @@
 #include <utility>
 
 #include "body.h"
-#include "constants.h" // kMaxStage (saved-stage validation)
 #include "datadir.h"
 #include "eva.h"
 #include "game.h"
@@ -1339,8 +1338,8 @@ void save_game(Game &g, const std::string &dir) {
     std::map<const Vehicle *, std::string> slugs;
     for(size_t i = 0; i < vehicles.size(); i++) { slugs[vehicles[i]] = slug(i); }
     /* The active ship is a vehicle the player is flying, so it is in the list
-       the walk just took. A miss means the two disagree, and "" would silently
-       promote built.front() on the next load. */
+       the walk just took. A miss means the two disagree, and the save would
+       carry "" -- a fleet that loads with nothing flown (#270). */
     assert(g.ship == nullptr || slugs.count(g.ship) != 0);
     meta.active_ship = slugOf(slugs, g.ship);
     for(size_t i = 0; i < vehicles.size(); i++) {
