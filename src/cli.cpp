@@ -1099,9 +1099,12 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
 
     app.add_option("--terrain-transect", args.terrain_transect,
                    "Walk one body's height signal along great circles and leave: "
-                   "NAME[,CIRCLES=4][,SAMPLES=16384][,oct=N|amp=m|freq=f|pers=p|"
+                   "NAME[,CIRCLES][,SAMPLES][,oct=N|amp=m|freq=f|pers=p|"
                    "det=m|fine=m|fineoct=N|finep=f][,len=m][,step=m][,sites=N]"
-                   "[,at=SITE_ID;SITE_ID][,mesh=D][,meshpatch=N]. Prints asl [m] at "
+                   "[,at=SITE_ID;SITE_ID][,mesh=D][,meshpatch=N]. CIRCLES and "
+                   "SAMPLES are positional counts (4 and 16384 by default); an "
+                   "'=' on either is refused as an unknown override. "
+                   "Prints asl [m] at "
                    "full detail and "
                    "as the deepest patch bakes it, so the gap between them, the "
                    "wavelengths the relief actually carries, and any aliasing are "
