@@ -378,6 +378,7 @@ void drawUIReadouts(Game &g) {
     bool &world_drawing = g.world_drawing;
     bool &draw_starfield = g.draw_starfield;
     bool &draw_haze = g.draw_haze;
+    bool &terrain_shadows = g.terrain_shadows;
     bool &draw_ref_circles = g.draw_ref_circles;
     bool &draw_orbit_plane = g.draw_orbit_plane;
     float &indicator_dist = g.indicator_dist;
@@ -588,6 +589,8 @@ void drawUIReadouts(Game &g) {
         ImGui::Checkbox("Starfield", &draw_starfield);
         // Distance fog from the body's air column (#1497); --no-haze A/Bs it.
         ImGui::Checkbox("Atmospheric haze", &draw_haze);
+        // Terrain self-shadowing: the per-frame sun-depth map pass (terrain.cpp).
+        ImGui::Checkbox("Terrain shadows", &terrain_shadows);
         ImGui::Checkbox("Reference circles", &draw_ref_circles);
         // Orbit plane (cyan), map reference plane (yellow), cross tick (white): Inc
         // reads as an angle. F3 mirrors this from anywhere, mid-burn.

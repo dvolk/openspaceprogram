@@ -858,13 +858,14 @@ struct TerrainBody {
     /* Opaque terrain: one walk per pass, so the skirt pass redoes the cull and
        the per-leaf double MVP compose. skirt=false (--no-skirt A/B) prices it. */
     void Draw(const Camera* camera, TerrainBody *sun, Frame *renderFrame,
-              bool skirt = true, bool haze = true, double time = 0.0) {
+              bool skirt = true, bool haze = true, bool shadows = true,
+              double time = 0.0) {
         if(!ready) return;
         sunlightVec = glm::vec3(SunlightDir(this, sun, renderFrame));
         glm::mat4 shadowVP(1.0f);
         glm::vec4 shadowParams(0.0f);
-        const bool shadow_on = buildShadowMap(camera, sunlightVec,
-                                              shadowVP, shadowParams);
+        const bool shadow_on = shadows && buildShadowMap(camera, sunlightVec,
+                                                         shadowVP, shadowParams);
 
         // Body-constant uniforms once per pass; the MVP is per patch.
         shader->Bind();

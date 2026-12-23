@@ -22,6 +22,7 @@ int main() {
     s.draw_starfield = true;
     s.draw_ref_circles = true;
     s.draw_orbit_plane = true;
+    s.terrain_shadows = false;
     s.indicator_dist = 25.0f;
     s.postfx_enabled.push_back("crt");
     s.postfx_enabled.push_back("color");
@@ -57,6 +58,7 @@ int main() {
     assert(r.draw_starfield == true);
     assert(r.draw_ref_circles == true);
     assert(r.draw_orbit_plane == true);
+    assert(r.terrain_shadows == false);
     assert(r.indicator_dist == 25.0f);
     assert(r.postfx_enabled.size() == 2);
     assert(r.postfx_enabled[0] == "crt");

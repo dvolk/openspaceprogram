@@ -184,6 +184,7 @@ static SettingsData collect_settings(Game &g) {
     s.world_drawing = g.world_drawing;
     s.draw_starfield = g.draw_starfield;
     s.draw_haze = g.draw_haze;
+    s.terrain_shadows = g.terrain_shadows;
     s.draw_ref_circles = g.draw_ref_circles;
     s.draw_orbit_plane = g.draw_orbit_plane;
     s.indicator_dist = g.indicator_dist;
@@ -249,6 +250,7 @@ static void apply_settings_game(Game &g, const SettingsData &s) {
     g.world_drawing = s.world_drawing;
     g.draw_starfield = s.draw_starfield;
     g.draw_haze = s.draw_haze;
+    g.terrain_shadows = s.terrain_shadows;
     g.draw_ref_circles = s.draw_ref_circles;
     g.draw_orbit_plane = s.draw_orbit_plane;
     g.indicator_dist = s.indicator_dist;

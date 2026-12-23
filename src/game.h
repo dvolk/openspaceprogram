@@ -941,6 +941,7 @@ struct Game {
     bool world_drawing = true;
     bool draw_starfield = true;
     bool draw_haze = true;           // distance fog on terrain + ocean (#1497)
+    bool terrain_shadows = true;     // sun-depth-map cast shadows (buildShadowMap)
     bool draw_ref_circles = false;   // the render frame's XZ + XY rings
     bool draw_orbit_plane = false;   // orbital plane + reference plane + node line
     float indicator_dist = 10.0f;    // the marker quads stand this far (m) from the eye

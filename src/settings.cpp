@@ -28,6 +28,7 @@ void settings_write(const SettingsData &s, nlohmann::json &j) {
     j["world_drawing"] = s.world_drawing;
     j["starfield"] = s.draw_starfield;
     j["haze"] = s.draw_haze;
+    j["terrain_shadows"] = s.terrain_shadows;
     j["reference_circles"] = s.draw_ref_circles;
     j["orbital_plane"] = s.draw_orbit_plane;
     j["indicator_dist"] = s.indicator_dist;
@@ -110,6 +111,9 @@ void settings_read(const nlohmann::json &j, SettingsData &s) {
     }
     if(j.contains("haze") && j["haze"].is_boolean()) {
         s.draw_haze = j["haze"].get<bool>();
+    }
+    if(j.contains("terrain_shadows") && j["terrain_shadows"].is_boolean()) {
+        s.terrain_shadows = j["terrain_shadows"].get<bool>();
     }
     if(j.contains("reference_circles") &&
        j["reference_circles"].is_boolean()) {

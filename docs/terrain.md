@@ -395,7 +395,10 @@ camera-following shadow wedge across the far ocean on Earth);
 bias is `1.5 * texel / (2.1 * depth_half)` scaled by `1 + 2(1 - N.L)` — one
 texel left self-shadow speckle on coarse orbit LOD, four erased real shadows.
 Only bodies within 4 R of the camera build a map; everything else sets
-`shadowParams.x = 0`.
+`shadowParams.x = 0`. The toggle is `terrain_shadows` (Settings window,
+settings.json, default on): off short-circuits `buildShadowMap` per frame and
+runs the same lit path the distant bodies already run -- the depth pass never
+runs, and off from boot its texture is never allocated either.
 
 Cloud shadows intersect the sun ray with the cloud shell and sample the same
 baked coverage map (`uv` and drift as `cloudShader`), attenuating direct light

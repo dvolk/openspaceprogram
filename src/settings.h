@@ -27,6 +27,7 @@ struct SettingsData {
     bool world_drawing = true;
     bool draw_starfield = true;
     bool draw_haze = true;
+    bool terrain_shadows = true;
     bool draw_ref_circles = false;
     bool draw_orbit_plane = false;
     // The HUD indicator quads stand this far (m) from the eye (Billboard::Draw).
