@@ -845,8 +845,10 @@ int runTerrainStats(System &sys, const std::string &want, int width) {
         for(int j = 0; j < h; j++) {
             const double cw = trig.cos_lat[(size_t)j];
             for(int i = 0; i < w; i++) {
-                const double e = (double)terrainHeight((glm::vec3)equirectDirAt(trig, i, j), tp)
-                                 - (double)b->radius;
+                // float, like the census grid (#841): the share row is only the
+                // census's number if it reads the same quantised height.
+                const float hf = (float)terrainHeight((glm::vec3)equirectDirAt(trig, i, j), tp);
+                const double e = (double)hf - (double)b->radius;
                 s.emplace_back(e, cw);
                 tot += cw;
                 sum += e * cw;
@@ -856,6 +858,9 @@ int runTerrainStats(System &sys, const std::string &want, int width) {
                                           const std::pair<double, double> &z) {
             return a.first < z.first; });
         auto quantile = [&](double frac) {
+            // The max sits in a sorted walk whose cum can overshoot a near-zero-weight
+            // pole row; frac 1.0 takes the max outright instead of interpolating onto it.
+            if(frac >= 1.0) { return s.back().first; }
             double cum = 0.0, pe = s.front().first;
             for(const auto &e : s) {
                 if(cum + e.second >= frac * tot) {
@@ -886,7 +891,9 @@ int runTerrainStats(System &sys, const std::string &want, int width) {
                b->surface.sea_level);
     }
     if(!any) {
-        printf("error: --terrain-stats '%s' matched no sampleable body\n", want.c_str());
+        printf("[tstats] no body '%s' in this system. Bodies:", want.c_str());
+        for(const TerrainBody *b : sys.bodies) { printf(" %s", b->name.c_str()); }
+        printf("\n");
         return 1;
     }
     return 0;

@@ -1142,9 +1142,10 @@ bool parse_cli(int argc, char **argv, GameArgs &args, int *exit_code)
                    "BODY or *: a body's height distribution on the census grid "
                    "(--surfmap-n wide, cos-lat rows), as elev above the mean radius, "
                    "then leave. The quantile row is the sea_level a target water share "
-                   "needs -- 95% water reads the 95% column -- and the share row reads "
-                   "back what the biome census would say at a datum, so tuning a datum "
-                   "is one calculation instead of a census boot-walk (#1720).");
+                   "needs -- 95% water reads the 95% column -- and the share row gives "
+                   "the fraction of ground under a datum at that height: the census's "
+                   "ocean bucket on a wet world, the drown-fraction on a dry one, so "
+                   "tuning a datum is one calculation instead of a boot-walk (#1720).");
 
     app.add_option("--sun-place", args.sun_place,
                    "Print the star's elevation [deg] over LON LAT (the local "

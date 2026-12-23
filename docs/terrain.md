@@ -977,12 +977,13 @@ the palette ramp reads it.
 - `--terrain-stats BODY|*` — a body's height distribution on the census grid
   (`--surfmap-n` wide, cos-lat rows), as elev above the mean radius: min/max/mean,
   then a quantile row that IS the `sea_level` a target water share needs (95 % water
-  reads the 95 % column), then a share row reading back what the biome census would
-  say at a 0 m datum and at the authored one. Datum tuning is one calculation
-  instead of a census boot-walk (#1720). Quantiles are grid-quantised and a coarse
-  grid misses peaks: Shay's 95 % column reads ~971 m and its max is 2153 m at 1024
-  where a 256 census saw nothing above 1800 -- so run fine for the datum you ship,
-  and a fully ocean world needs its datum above the fine max, not above the coarse one.
+  reads the 95 % column), then a share row: the fraction of ground under a datum at
+  that height -- on a wet world exactly the census's ocean bucket, on a dry world the
+  fraction that would drown. Datum tuning is one calculation instead of a census
+  boot-walk (#1720). Quantiles are grid-quantised and share-weighted reads hide peaks:
+  Shay's 95 % column reads ~971 m, but its tallest ground -- 2153 m at 1024, and it can
+  sit on a near-zero-weight row -- is what a fully ocean datum must clear, so run fine
+  for the datum you ship.
 
 ## 11 · Tickets that define the frontier
 
