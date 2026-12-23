@@ -5892,7 +5892,10 @@ void Vehicle::holdPendingGround(double h) {
     double supportR = surf;
     glm::dvec3 hit, hn;
     if(groundRay(belly + upOwn * 0.05, belly - upOwn * 1.0, hit, hn, hull)) {
-        const double hitR = r - glm::dot(belly - hit, upOwn);
+        /* hitR is a radius like surf, so measure the hit from the COM datum: subtract the
+           COM->belly span `low` too, or the ray branch sits `low` high and the hull is eased
+           to hover `low` over a pad/deck instead of settling on it. */
+        const double hitR = r - low - glm::dot(belly - hit, upOwn);
         if(hitR > supportR) { supportR = hitR; }
     }
     const double dip = supportR + low - r;   // + = the belly is under the support
