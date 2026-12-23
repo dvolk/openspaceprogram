@@ -21,6 +21,7 @@ import math
 import sys
 
 import gen_out
+import smooth_normals
 
 # x = span, y = thickness, z = chord. CCW in x-y viewed from +z. Flat bottom
 # (y = -0.3) 2.6 m wide, chines 2.0 m wide just below the midplane, flat top 2.6 m.
@@ -258,8 +259,9 @@ def emit(path, name, sec, chord, header):
                           for i, v in enumerate(vi))
         lines.append("f " + fields)
         nextVt += len(vi)
+    text, _ = smooth_normals.smooth("\n".join(lines) + "\n")
     with open(path, "w") as f:
-        f.write("\n".join(lines) + "\n")
+        f.write(text)
     return area(sec) * chord, s, top
 
 

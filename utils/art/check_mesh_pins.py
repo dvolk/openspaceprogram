@@ -41,22 +41,21 @@ cannot notice one missing (#1183).
 
 Byte-exactness catches a generator that drifted. It does not catch one that got WORSE in a
 way the engine cannot see, so TOPO below also checks the regenerated text for the topology the
-hand-authored art uses -- wall quads and one ngon per end, one normal per face -- and for UVs a
-painter can work on: real uv area per face, inside the canvas, no patch laid over another. That
-is five rows now (the flat-topped capsule, the two nose cones and the two chined hull
-sections); the lofted and engine families are shelved, so the checks run over whatever
-is pinned rather than over a family.
+hand-authored art uses -- wall quads and one ngon per end, crease-aware normals (smooth
+around curves, #1773) -- and for UVs a painter can work on: real uv area per face, inside the
+canvas, no patch laid over another. That is five rows now (the flat-topped capsule, the two
+nose cones and the two chined hull sections); the lofted and engine families are shelved, so
+the checks run over whatever is pinned rather than over a family.
 utils/art/inspect_mesh_blender.py prints the same properties for looking at.
 
 style_problems() and STYLE_OK below weigh the whole catalogue against the house rules the
-audit wrote down (Stage 0 of reports/art-regen2026_11_25): flat normals unless a named part
-is rounded on purpose (#1178), a uv layer whose faces enclose real area (#1173), a face
-budget, and per-part texel density for generated meshes only -- authored art has no
-generator to answer to (#1176). The 25 excuse rows are that debt, counted. Both directions
-are checked: a problem no row covers fails, and a row that stops matching a problem fails,
-so the pile can only shrink. Weighing the reverted hand-authored art through these rules is
-what produces most of today's 14 warnings: the old adapters put corner normals 123.7..138.0
-deg off their face normal, and every shroud face encloses zero uv area.
+audit wrote down (Stage 0 of reports/art-regen2026_11_25): corner normals within the smooth
+bound (16 deg; flat plates hard, curved surfaces smooth, #1178/#1773), a uv layer whose faces
+enclose real area (#1173), a face budget, and per-part texel density for generated meshes only
+-- authored art has no generator to answer to (#1176). The excuse rows are that debt, counted.
+Both directions are checked: a problem no row covers fails, and a row that stops matching a
+problem fails, so the pile can only shrink. What is left today is the 8 zero-uv-area shroud
+walls plus the gear/balloon rounded shapes excused on purpose.
 
 Every rule in topo_problems() and style_problems() has a case in SELFTEST that must make it
 fire, run on every invocation before any asset is weighed. That exists because the first
@@ -364,6 +363,38 @@ def read_faces(path):
     return vs, uvs, nvs, faces, bad
 
 
+def worst_corner_normal_deg(vs, nvs, faces):
+    """Largest angle between any corner normal and its own face's normal, in degrees."""
+    worst = 0.0
+    for f in faces:
+        vi = f[0]
+        if len(vi) < 3:
+            continue
+        pts = [vs[i - 1] for i in vi]
+        nx = ny = nz = 0.0
+        for j in range(len(pts)):
+            x1, y1, z1 = pts[j]
+            x2, y2, z2 = pts[(j + 1) % len(pts)]
+            nx += (y1 - y2) * (z1 + z2)
+            ny += (z1 - z2) * (x1 + x2)
+            nz += (x1 - x2) * (y1 + y2)
+        ln = math.sqrt(nx * nx + ny * ny + nz * nz)
+        if ln == 0.0:
+            continue
+        for i in f[2]:
+            if i is None:
+                continue
+            m = nvs[i - 1]
+            ml = math.sqrt(m[0] * m[0] + m[1] * m[1] + m[2] * m[2])
+            if ml == 0.0:
+                continue
+            d = (nx * m[0] + ny * m[1] + nz * m[2]) / (ln * ml)
+            if not math.isfinite(d):
+                return 180.0       # a NaN coordinate is not a flat face; call it the worst
+            worst = max(worst, math.degrees(math.acos(max(-1.0, min(1.0, d)))))
+    return worst
+
+
 def topo_problems(path, want_faces, min_texels=TOPO_MIN_FACE_TEXELS):
     """Why this .obj would be hard to paint, or [] if it is paintable."""
     vs, uvs, nvs, faces, unparsable = read_faces(path)
@@ -393,20 +424,15 @@ def topo_problems(path, want_faces, min_texels=TOPO_MIN_FACE_TEXELS):
     if no_norm:
         bad.append("%d faces carry no normal at all, so they shade off the smoothing of "
                    "whatever they happen to touch" % no_norm)
-    # By VALUE, not by index. A face whose corners name three different `vn` lines holding
-    # the same unit vector is flat: decoupler_radial.obj, barometer.obj and the ladders are
-    # all written that way, and an index compare calls every one of them mixed.
-    # ST_SAME_VALUE_NORMAL is the control that keeps this true.
-    mixed = sum(1 for f in faces if all(x is not None for x in f[2])
-                and len({nvs[i - 1] for i in f[2]}) != 1)
-    if mixed:
-        bad.append("%d faces carry more than one normal, so a face's own flat shading "
-                   "blends into whatever meets it" % mixed)
+    # Smooth normals are welcome on genuinely curved faces, but a corner must not
+    # bend far past its own face normal: that is the #1178 rounded-box failure.
+    worst = worst_corner_normal_deg(vs, nvs, faces)
+    if worst > SMOOTH_MAX_DEG:
+        bad.append("%.1f deg: corners sit that far off their own face normal, past the "
+                   "%.0f deg smooth bound (#1178)" % (worst, SMOOTH_MAX_DEG))
     # Winding, from the corner order alone: an edge two faces share has to run one way in
-    # each of them. These meshes take their normal from the winding (one per face), so an
-    # edge running the same way twice means one face is inside out and shades the inside of
-    # the part. Every size rule here reads an inside-out cap as perfect, and so does the
-    # engine, which is why the generator asserts the same thing at the source.
+    # each of them. Normals come from the winding, so a same-way edge means one face is
+    # inside out; every size rule reads such a cap as perfect.
     dirs = {}
     for f in faces:
         vi = f[0]
@@ -548,7 +574,8 @@ def topo_problems(path, want_faces, min_texels=TOPO_MIN_FACE_TEXELS):
 # These rules stay separate from topo_problems() on purpose: a flat plate legitimately fails
 # the island and ngon expectations TOPO holds for the lofted family, so adding plates to
 # TOPO reports four problems where the honest report is one.
-FLAT_MAX_DEG = 5.0     # 5 reproduces the audit's flat/smooth split with nothing in between
+SMOOTH_MAX_DEG = 16.0  # a 32-gon corner bends 5.6 deg, smooth_normals clamps at 15;
+                       # a box corner averages ~55 deg, so this still catches #1178
 FACE_BUDGET = 650      # FILE faces, not drawn triangles: assimp triangulates on import, so
                        # a quad-heavy part draws about twice this (624 quads -> ~1248 tris)
 DENSITY_MAX_SPREAD = 2.0
@@ -658,33 +685,8 @@ def style_problems(path, budget=FACE_BUDGET, check_density=True):
     elif no_norm:
         out.append("%d of %d faces carry no normal, so those faces shade off a zero "
                    "vector" % (no_norm, len(faces)))
-    worst = 0.0
-    for f in faces:
-        vi = f[0]
-        if len(vi) < 3:
-            continue
-        p, q, r = vs[vi[0] - 1], vs[vi[1] - 1], vs[vi[2] - 1]
-        ux, uy, uz = q[0] - p[0], q[1] - p[1], q[2] - p[2]
-        wx, wy, wz = r[0] - p[0], r[1] - p[1], r[2] - p[2]
-        nx, ny, nz = uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx
-        ln = math.sqrt(nx * nx + ny * ny + nz * nz)
-        if ln == 0.0:
-            continue
-        for i in f[2]:
-            if i is None:
-                continue
-            m = nvs[i - 1]
-            ml = math.sqrt(m[0] * m[0] + m[1] * m[1] + m[2] * m[2])
-            if ml == 0.0:
-                continue
-            d = (nx * m[0] + ny * m[1] + nz * m[2]) / (ln * ml)
-            if not math.isfinite(d):
-                worst = 180.0       # a NaN coordinate is not a flat face; call it the worst
-                break
-            worst = max(worst, math.degrees(math.acos(max(-1.0, min(1.0, d)))))
-        if worst == 180.0:
-            break
-    if worst > FLAT_MAX_DEG:
+    worst = worst_corner_normal_deg(vs, nvs, faces)
+    if worst > SMOOTH_MAX_DEG:
         out.append("%.1f deg: corners sit that far off their own face normal, so a flat part "
                    "shades as a rounded lump (#1178)" % worst)
 
@@ -744,14 +746,14 @@ STYLE_OK = {
     # gen_gear.py flattens its normals, so only the missing uv layer of the gear
     # family is left on it (#1173).
     "meshes/gear_sleeve.obj": ("no uv field",),
-    "meshes/kerbal.obj": ("off their own face normal", "no uv field"),
+    "meshes/kerbal.obj": ("no uv field",),
     "meshes/balloon_platform.obj": ("off their own face normal", "no uv field",
                                     "file faces"),
     "meshes/balloon_platform_deck.obj": ("off their own face normal", "no uv field"),
 }
-# #1178 is closed for the plate families: gen_wing, gen_runway, gen_station and gen_leg now
-# write one normal per face. What is left on those files is the canvas, not the shading --
-# #1173, which Stages 2/3 fix.
+# #1178 is closed for the plate families: gen_wing, gen_runway and gen_station write flat
+# normals; curved generators run smooth_normals (#1773). What is left on those files is the
+# canvas, not the shading -- #1173.
 STYLE_OK.update({("meshes/%s.obj" % n): ("every face encloses zero uv area",)
                  for n in ("fin_r0.6h0.8", "fin_r0.8h0.7", "fin_r1h2", "wing_r0.7h1",
                            "wing_r1h1", "wing_r2h2", "wing_r3h1.8", "wing_r4h1.5",
@@ -960,7 +962,7 @@ vt 0.0 1.0
 vn 0 0 1
 f -4/-4/-1 -3/-3/-1 -2/-2/-1 -1/-1/-1
 """
-ST_MIXED_NORMAL = """v 0 0 0
+ST_BENT_NORMAL = """v 0 0 0
 v 1 0 0
 v 1 1 0
 v 0 1 0
@@ -1085,7 +1087,8 @@ SELFTEST = [
     (1, "a face with no uv field (f 1//1)", ST_NO_UV, "no uv"),
     (1, "a corner that does not parse", ST_GARBAGE, "does not parse"),
     (1, "a corner index out of range", ST_RANGE, "does not parse"),
-    (1, "a face carrying two normals", ST_MIXED_NORMAL, "more than one normal"),
+    (1, "a corner normal bent far off its own face", ST_BENT_NORMAL,
+     "off their own face normal"),
     (1, "a face carrying no normal at all", ST_NO_NORMAL, "no normal"),
     (1, "one flat face under four identical normals", ST_SAME_VALUE_NORMAL, ""),
     (1, "an island reaching past u = 0", ST_OFF_CANVAS, "outside the canvas"),

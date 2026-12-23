@@ -81,7 +81,7 @@ ships: tank_r1h3.obj measures 67..82 px/m, spread 1.22, against the gate's 2.0 c
 (check_mesh_pins.py DENSITY_MAX_SPREAD). Spread is the gate's measure -- worst face over the
 part median, both ways -- and 1.32 is the worst of the eight bodies (orbital_engine); the others
 land 1.13..1.29. Geometry does not move -- same 192 verts, 162 faces, 160 wall quads and 2 ngon
-discs, one normal per face, same volume to the printed precision -- and 4.5.9's unwrap is
+discs, same volume to the printed precision (normals are smoothed on write) -- and 4.5.9's unwrap is
 deterministic, so the byte-exact pin still works: two runs of the same argv produced identical
 files. The angle limit and the gutter are pinned as argv, which makes changing either a diff
 rather than a silent re-pack.
@@ -120,6 +120,7 @@ import sys
 import tempfile
 
 import gen_lathe
+import smooth_normals
 
 # How the bell's wall opens between throat and exit. r = r_t + (r_e - r_t) * f(t), t = how far
 # down the bell. f must SATURATE: a real de Laval bell does its turning just below the throat and
@@ -375,8 +376,9 @@ def main(argv=None):
                   "smart_uv=%gdeg/%g)\n"
                   % (",".join("%g@%g" % t for t in rings), a.segments, a.caps,
                      a.uv_angle, a.uv_margin))
+        text, _ = smooth_normals.smooth(header + body)
         with open(a.dst, "w", encoding="utf-8") as fh:
-            fh.write(header + body)
+            fh.write(text)
 
 
 def exit_radius(radius, exit_frac):

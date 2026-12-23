@@ -9,10 +9,10 @@ frustum between two stack radii, a straight wall, or an open tube.
     gen_lathe.py DST --profile "1@-0.25,0.6@0.15,0@0.5" --caps base --name NoseCap
 
 Topology follows the art it sits beside (res/meshes/capsule.obj, tank_r1h3.obj): the
-wall is one QUAD per segment per band, each closed end is ONE NGON, and every face
-carries its own normal -- sharing a normal between a wall corner and the cap corner
-that meets it at a right angle blends a flat end into a shallow dome (measured 90 deg
-off the cap's own face normal, 138 deg on the steep adapters).
+wall is one QUAD per segment per band, each closed end is ONE NGON. Faces are emitted
+with one normal each, then `smooth_normals.smooth()` averages corners around gentle
+curvature only: the wall smooths around the 32-gon (11.25 deg joins) while the cap meets
+it at a right angle and stays a hard, flat end (#1773).
 
 UVs are the part this file exists to fix. The adapter generator it replaced gave every face
 the SAME grid cell, so a cap got 3 to 6 times the texel density of the wall it meets: half
@@ -51,6 +51,8 @@ layout was after: a painter's patch belongs to one face, and the mip filter
 
 import argparse
 import math
+
+import smooth_normals
 
 
 def unit(v):
@@ -344,8 +346,8 @@ def main(argv=None, generator="gen_lathe.py"):
         ap.error("no uv layout fits: %d islands at margin %g exceed the canvas"
                  % (len(faces), a.margin))
 
-    # One normal per face: flat shading, as the authored parts do it, and the reason a
-    # flat end stays flat under the light. Every face here is planar -- a band of a
+    # One normal per face at emit time; smooth_normals.smooth() below softens the wall
+    # while the cap stays flat. Every face here is planar -- a band of a
     # surface of revolution, or a ring perpendicular to the axis -- so its first three
     # corners carry the normal. Asserting it points away from the axis is what keeps the
     # winding conventions above honest: an inward face would shade as a hole.
@@ -411,8 +413,9 @@ def main(argv=None, generator="gen_lathe.py"):
         out.append("f " + " ".join("%d/%d/%d" % (vi + 1, bases[k] + j + 1, k + 1)
                                    for j, vi in enumerate(face[0])))
     out.append("")
+    text, _ = smooth_normals.smooth("\n".join(out))
     with open(a.dst, "w") as fh:
-        fh.write("\n".join(out))
+        fh.write(text)
     quads = sum(1 for f in faces if len(f[0]) == 4)
     tris = sum(1 for f in faces if len(f[0]) == 3)
     print("%s: %d verts, %d faces (%d wall quads + %d cone triangles + %d cap ngons), "

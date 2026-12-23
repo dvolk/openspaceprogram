@@ -34,10 +34,8 @@ Numbers this reports, measured on the shipped art (Blender 4.5.9):
   uv_area            summed area of the islands over the 0..1 canvas. Over 1.0 means the
                      islands overlap each other.
   max_smooth_gap     the largest angle between a loop normal and its own face normal.
-                     0.0 is one normal per face (the house style); 90 deg means a cap is
-                     being smoothed into the wall it meets at a right angle. The plates are
-                     blended too: 70.5 deg on wing_r1h1.obj, 54.7 deg on leg.obj -- a
-                     machined plate reads as slightly rounded.
+                     0.0 is flat; the art gate accepts a smooth bend up to 16 deg (#1773);
+                     90 deg means a cap got smoothed into the wall it meets at a right angle.
 
 Blender is NOT a build or CI dependency -- lint.yml is stdlib-only on purpose and the
 enforcing gate for these properties lives in utils/art/check_mesh_pins.py. This script is
