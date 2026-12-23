@@ -75,9 +75,11 @@ static_assert(noHoles(NAMES), "terrainShadow: NAMES has a hole, COUNT is wrong")
 }
 
 namespace SunU {
-enum Slot : int { MVP, Normal, LightDirection, Color, COUNT };
-inline constexpr std::array<const char *, COUNT> NAMES = {
-    "MVP", "Normal", "lightDirection", "color" };
+/* The star paints its baked vertex colour; MVP is its only uniform. The shared
+   body draw writes Normal/LightDirection/Anchor at slots past this list, and
+   those setters no-op on an out-of-range index. */
+enum Slot : int { MVP, COUNT };
+inline constexpr std::array<const char *, COUNT> NAMES = { "MVP" };
 static_assert(noHoles(NAMES), "sunShader: NAMES has a hole, COUNT is wrong");
 }
 

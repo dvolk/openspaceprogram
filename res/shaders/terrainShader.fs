@@ -75,42 +75,36 @@ float sunShadow(float NoL) {
     return vis * 0.25;
 }
 
+// Rec.601 luma -- the "brightness" the snow, vegetation and rock tests read.
+float lumaOf(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+
 bool snowStop(vec3 c) {
-    float l = dot(c, vec3(0.299, 0.587, 0.114));
+    float l = lumaOf(c);
     float s = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
     return l > 0.55 && s < 0.22;
 }
 
-vec3 paletteAtH(float t) {
-    if (paletteCount <= 0) return vec3(1.0);
-    if (t <= palette[0].x) return palette[0].yzw;
-    if (t >= palette[paletteCount - 1].x) return palette[paletteCount - 1].yzw;
-    for (int i = 1; i < paletteCount; i++) {
-        if (t <= palette[i].x) {
-            float f = (t - palette[i - 1].x) / (palette[i].x - palette[i - 1].x);
-            return mix(palette[i - 1].yzw, palette[i].yzw, f);
+// The height and latitude palettes were the same ramp walk over a different
+// array; one function now serves both.
+vec3 rampAt(vec4 stops[16], int count, float t) {
+    if (count <= 0) return vec3(1.0);
+    if (t <= stops[0].x) return stops[0].yzw;
+    if (t >= stops[count - 1].x) return stops[count - 1].yzw;
+    for (int i = 1; i < count; i++) {
+        if (t <= stops[i].x) {
+            float f = (t - stops[i - 1].x) / (stops[i].x - stops[i - 1].x);
+            return mix(stops[i - 1].yzw, stops[i].yzw, f);
         }
     }
     return vec3(1.0);
 }
 
-vec3 paletteAtLat(float t) {
-    if (paletteLatCount <= 0) return vec3(1.0);
-    if (t <= paletteLat[0].x) return paletteLat[0].yzw;
-    if (t >= paletteLat[paletteLatCount - 1].x) return paletteLat[paletteLatCount - 1].yzw;
-    for (int i = 1; i < paletteLatCount; i++) {
-        if (t <= paletteLat[i].x) {
-            float f = (t - paletteLat[i - 1].x)
-                    / (paletteLat[i].x - paletteLat[i - 1].x);
-            return mix(paletteLat[i - 1].yzw, paletteLat[i].yzw, f);
-        }
-    }
-    return vec3(1.0);
-}
+vec3 paletteAtH(float t) { return rampAt(palette, paletteCount, t); }
+vec3 paletteAtLat(float t) { return rampAt(paletteLat, paletteLatCount, t); }
 
 vec3 colourWash(vec3 c, float W) {
-    float brightness = (c.r + c.g + c.b) / 6.0;
-    return (1.0 - W) * c + (2.0 * W) * vec3(brightness);
+    float avg = (c.r + c.g + c.b) / 3.0;
+    return mix(c, vec3(avg), W);
 }
 
 bool climatePolar(float latk) {
@@ -292,7 +286,7 @@ void main()
     // Vegetation responds to moisture: dry patches warm toward straw, wet ones
     // deepen toward green. Only green-ish ground moves; rock, snow and sea stay.
     if (!bands) {
-        float lumaBase = dot(base, vec3(0.299, 0.587, 0.114));
+        float lumaBase = lumaOf(base);
         float vegness = clamp((base.g - max(base.r, base.b)) * 5.0, 0.0, 1.0);
         vec3 dryCol = mix(base, vec3(0.55, 0.47, 0.26)
                         * (0.65 + 0.55 * lumaBase), 0.85);
@@ -310,7 +304,7 @@ void main()
     vec3 rockCol = base;
     vec3 albedo;
     if (bands || paletteCount > 0) {
-        float lumaB = dot(base, vec3(0.299, 0.587, 0.114));
+        float lumaB = lumaOf(base);
         rockCol = mix(base, vec3(lumaB), 0.62) * 0.80
                 + vec3(0.035, 0.030, 0.025);
         // Regional rock hue: warm/cool geology fixed in body space.
@@ -339,7 +333,7 @@ void main()
     }
 
     vec3 flatAlbedo = albedo;
-    float luma = dot(flatAlbedo, vec3(0.299, 0.587, 0.114));
+    float luma = lumaOf(flatAlbedo);
     float mx = max(flatAlbedo.r, max(flatAlbedo.g, flatAlbedo.b));
     float mn = min(flatAlbedo.r, min(flatAlbedo.g, flatAlbedo.b));
     float snowish = smoothstep(0.55, 0.82, luma)
@@ -384,16 +378,17 @@ void main()
     // Water rides the rest of the lighting, so its waves perturb the shading
     // normal here rather than only the glint below.
     if(water > 0.0 && waterParams.z > 0.0) {
-        // WAVE is a slope now, and 1.0 is the shell's authored 0.035 m/m: one unit
-        // for both sea paths, which is the point of sharing the field. It rode the
-        // raw field -- 20x this -- which read as the sea going dark, not wavy.
+        // WAVE is a slope now, and SWELL_SLOPE is the shell's authored m/m: one
+        // unit for both sea paths, which is the point of sharing the field. It rode
+        // the raw field -- 20x this -- which read as the sea going dark, not wavy.
         vec3 wn = mat3(Normal) * waveNormal(bodyPos0, waterTime,
                                             length(fwidth(bodyPos0)));
         wn -= dot(wn, N) * N;
-        Nd = normalize(Nd + wn * (waterParams.z * 0.035));
+        Nd = normalize(Nd + wn * (waterParams.z * SWELL_SLOPE));
     }
 
-    float sunVis = sunShadow(max(dot(Nd, sunDir), 0.0));
+    float NdSun = dot(Nd, sunDir);
+    float sunVis = sunShadow(max(NdSun, 0.0));
 
     /* Cloud shadows: exit the cloud shell along the sun ray and read the baked
        coverage deck at that body direction (same equirect layout the deck uses). */
@@ -404,7 +399,7 @@ void main()
         cloudVis = 1.0 - cloudParams.z * cover;
     }
 
-    float NdotL = dot(sunDir, Nd);
+    float NdotL = NdSun;
     float sunAlt = dot(up, sunDir);
     // Planet blocks the sun below the local horizon (shadow map is local only);
     // altitude lowers it to -sinDip so peaks still catch a low sun. Occluder is
@@ -442,7 +437,7 @@ void main()
     /* Ground specular (GGX): rough soil barely responds, rock/snow pick up a
        sun lobe, and a wet strip just above the sea line gets a broad sheen. */
     vec3 Vview = normalize(camRel - up0);   // fragment -> camera
-    float NoL = max(dot(Nd, sunDir), 0.0);
+    float NoL = max(NdSun, 0.0);
     float NoV = max(dot(Nd, Vview), 1e-3);
     float rough = mix(0.90, 0.66, rock);
     rough = mix(rough, 0.46, snowish);
@@ -467,10 +462,7 @@ void main()
     // the wave normals -- with WAVE at 0 it mirrors the whole sun as one blaze.
     vec3 glint = vec3(0.0);
     if(water > 0.0 && waterParams.y > 0.0) {
-        vec3 V = normalize(up0 - camRel);       // camera -> fragment, body-centred
-        vec3 Hs = normalize(sunDir - V);
-        glint = vec3(1.0, 0.97, 0.92)
-              * (pow(max(dot(Nd, Hs), 0.0), 256.0) * waterParams.y);
+        glint = vec3(1.0, 0.97, 0.92) * (pow(NoH, 256.0) * waterParams.y);
     }
 
     vec3 lit = albedo * (diffuse + ambient) + glint * directVis + specCol;

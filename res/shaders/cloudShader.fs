@@ -49,5 +49,7 @@ void main()
     back *= back;
     base += back * vec3(1.0, 0.5, 0.25) * 0.5;
 
-    fragColor = vec4(base, cover * mix(0.35, 1.0, day));
+    // The fade's floor: night keeps 35% of the deck, not zero.
+    const float NIGHT_FLOOR = 0.35;
+    fragColor = vec4(base, cover * mix(NIGHT_FLOOR, 1.0, day));
 }

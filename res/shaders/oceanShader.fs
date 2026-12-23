@@ -40,7 +40,9 @@ void main()
     // Per-sample ray: the depth test runs per MSAA sample but gl_FragDepth is
     // per fragment; a pixel-centre ray let samples on a flat shelf disagree
     // around the coast. Reading gl_SamplePosition requests per-sample shading.
-    vec2 samplePos = floor(gl_FragCoord.xy) + gl_SamplePosition.xy;
+    // The clamp is for --msaa none: one sample per pixel leaves the built-in
+    // meaningless, and the ray must stay inside the pixel either way.
+    vec2 samplePos = floor(gl_FragCoord.xy) + clamp(gl_SamplePosition.xy, 0.0, 1.0);
     vec2 ndc = samplePos / viewport * 2.0 - 1.0;
     vec3 rayDir = normalize(camFwd + camRight * (ndc.x * tanHalf.x)
                                    + camUp * (ndc.y * tanHalf.y));
@@ -64,7 +66,9 @@ void main()
     if (tHit <= 0.0) discard;
     float fwd = tHit * dot(rayDir, camFwd);
     if (fwd <= 0.0) discard;
-    gl_FragDepth = zNear / fwd;
+    // Reverse-Z: 1 is the near wall. A hit inside zNear would read past it; the
+    // clamp parks those fragments there instead of off the range's end.
+    gl_FragDepth = clamp(zNear / fwd, 0.0, 1.0);
     vec3 pHit = camLocal + tHit * rayDir;
 
     vec3 N = normalize(bodyRot * normalize(pHit));
@@ -83,15 +87,16 @@ void main()
     }
 
     // Wave normals (common/water.glsl, shared with the flat-sea path #1585). The
-    // field is unit rms, so 0.035 is this path's authored swell slope and the body's
-    // sea_waves=1 asks for that same swell either way. The glint lobe stays per path.
+    // field is unit rms and SWELL_SLOPE is the slope both sea paths apply, so the
+    // body's sea_waves=1 asks for that same swell either way. The glint lobe stays
+    // per path.
     float px = tHit * (2.0 * tanHalf.x / viewport.x) / max(abs(dot(rayDir, N)), 1e-4);
     // pHit comes from gl_FragCoord, so fwidth(pHit) is only defined per 2x2 quad:
     // its wave fade banded, and from below that read as a stair-stepped window.
     vec3 surfUp = N;
     vec3 wn = bodyRot * waveNormal(pHit, time, px);
     wn -= dot(wn, N) * N;
-    N = normalize(N + wn * (0.035 * seaParams.y));
+    N = normalize(N + wn * (SWELL_SLOPE * seaParams.y));
 
     // Fresnel: the sea mirrors more at glancing angles, so the horizon is a
     // mirror and the water under your feet isn't.
@@ -100,11 +105,15 @@ void main()
     /* Glint: tight while the pixel resolves the swell (the tilted normals ARE the
        scatter there), widening from swellPx -- where the field itself ends, so no
        band of sea is ever flat AND glinting -- to the unresolved spread from altitude. */
+    const float lobeTight = 512.0;        // exponent while the swell resolves
+    const float lobeWide = 24.0;          // ...once the pixel smears it
+    const float unresPx = 300.0;          // px past swellPx: fully smeared
+    const float widePeak = 26.0 / 514.0;  // wide lobe's peak vs the tight one
     vec3 H = normalize(sunDir - V);
-    float unres = clamp((px - swellPx) / 300.0, 0.0, 1.0);
-    float lobe = mix(512.0, 24.0, unres);
+    float unres = clamp((px - swellPx) / unresPx, 0.0, 1.0);
+    float lobe = mix(lobeTight, lobeWide, unres);
     float spec = pow(max(dot(N, H), 0.0), lobe) * (3.0 * seaParams.x)
-               * mix(1.0, 26.0 / 514.0, unres);
+               * mix(1.0, widePeak, unres);
 
     /* What the sea mirrors: the dome's own sky law (skylaw.glsl) along refl. The
        horizon ramp and the star's glow follow the waved normal; the sun-side ramp

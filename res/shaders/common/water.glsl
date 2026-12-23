@@ -47,6 +47,9 @@ vec3 waveRipple(vec3 p, float t) {
 // fwidth of a mesh position, or solved analytically for the sea quad. A band lives
 // only in [lambda/4, lambda/2]: past the half it folds, whatever its amplitude.
 const float swellPx = 76.0;   // past this a pixel spans over half the longest swell
+// The swell slope (m of tilt per m of sea) both sea paths apply to this unit-rms
+// field, so a body's sea_waves=1 asks for the same swell from either path (#1585).
+const float SWELL_SLOPE = 0.035;
 vec3 waveNormal(vec3 p, float t, float px) {
     if(px > swellPx) { return vec3(0.0); }   // every band is folded away past this
     vec3 n = waveField(p, t) * (1.0 - smoothstep(34.0, swellPx, px));

@@ -49,7 +49,8 @@ void main()
         // Dawn/dusk glare toward the sun, on the dome's own glow window: it is what
         // keeps the sky lit ten degrees after the day ramp above closes (#1589).
         a = max(aBase, glow * 0.35 * domeGlow(sunAlt));
-        a *= intensity * 2.0;
+        const float DOME_GAIN = 2.0;   // gain on the ramp before the alpha clamp
+        a *= intensity * DOME_GAIN;
     } else {
         // Orbital view: Fresnel limb term, 0 at the disc centre, 1 at the
         // limb. The near hemisphere is strictly in front of the terrain, so

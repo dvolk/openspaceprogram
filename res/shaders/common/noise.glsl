@@ -22,8 +22,3 @@ float terrNoise(vec3 q) {
     float x1 = mix(mix(e, g, f.x), mix(h, n, f.x), f.y);
     return mix(x0, x1, f.z);
 }
-
-float terrFbm(vec3 q) {
-    return terrNoise(q) * 0.62
-         + terrNoise(q * 2.13 + vec3(5.2, 1.3, 7.1)) * 0.38;
-}

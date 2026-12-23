@@ -10,8 +10,10 @@
 # cannot supply asserts.
 # MUTATION, measured: setUniform_vec1("tiem", ...) in that loop prints the shout and this
 # bed goes red on its FORBID.
-# The tripwire is the absence it forbids, as in 1611-a. EXPECT [shader] only witnesses
-# that the effect programs got built, not that the passes drew. The second FORBID is the
+# The tripwire is the absence it forbids, as in 1611-a. EXPECT fx_quad witnesses that the
+# effect programs got built, not that the passes drew; it replaced an EXPECT [shader] that
+# rode on the sun shader's dead-uniform noise, which the shader cleanup removed -- a
+# witness must not require log noise. The second FORBID is the
 # other def/fs drift direction (a def listing an extra its fs never names), which
 # 1611-a's boot without --postfx never sees.
 # Blind spots: names, not values -- a uniform that lands but is wrong stays invisible, and
@@ -21,7 +23,7 @@ CLAIM Every uniform a draw site asks for by name is registered on the program it
 KIND invariant
 ARGS --system res/systems/ksp_system.json --startship racer,res/ships/racer.json,Kerbin,pad
 ARGS --width 640 --height 360 --postfx crt,grain,cas --timeout 12
-EXPECT [shader]
+EXPECT fx_quad
 FORBID which was never registered
 FORBID which no stage names
 LIMIT 90
