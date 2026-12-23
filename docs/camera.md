@@ -56,7 +56,10 @@ sentence here in the same commit.
   it (same subject). MMB drags it; a tap zeros it.
 - Wheel zoom clamps so it can never cross the focus. `ortho` + `orthoHalfH` /
   `orthoNear` / `orthoFar` are the VAB's fitted views; distance cannot resize an
-  ortho subject (`zoomOrtho`).
+  ortho subject (`zoomOrtho`). The box is editor-only and NOT in the scene
+  snapshot: `vabExit` drops it on the way out, because a box leaked into a world
+  scene aborts `DrawOcean`'s `!ortho` assert (terrain.h) and would render the
+  flight inside the hull-sized depth window (bed vab/1229-b).
 - `CAM_FREE`: `pos` is primary, `setFreePose(p, fwd, up)` orthogonalises up
   against fwd. `CAM_FIRST`: re-derived each frame from the controller's top
   face; the stored pose only seeds an immediate `ComputeView`.
