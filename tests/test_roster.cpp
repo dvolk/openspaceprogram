@@ -125,8 +125,8 @@ int main() {
 
         for(uint64_t id = 1; id <= 64; id++) {
             const glm::vec3 c = kerbal_complexion(id);
-            /* Never a black hole, never blown out: partsShader.fs caps light at
-               1.0, so a channel over 1 here is a channel the sun flattens. The
+            /* Never a black hole, never blown out: direct sun is <= 1 and the
+               studio light clamps to 1, so a channel over 1 is flattened. The
                bounds sit outside what the dials actually produce -- brightest
                channel measures 0.44..0.83 over ids 1..1024 -- so they catch a
                palette that drifts neon or soot without pinning the current one

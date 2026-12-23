@@ -25,6 +25,7 @@
 #include "calendar.h"
 #include "job.h"
 #include "buildingorbit.h"   // orbital-building pose (pure math)
+#include "body.h"            // PartEnv (the parts program's world lighting)
 
 class btRigidBody;
 
@@ -865,6 +866,10 @@ struct TerrainBody {
                          terrain_dusk_gain >= 0.0f ? terrain_dusk_gain : kDuskGain);
     }
 
+    /* World lighting for parts drawn on/near this body (#1770): the same skylight,
+       haze, cloud-shadow and sea-murk numbers its own shader gets. */
+    PartEnv partEnv(const Camera *camera, bool haze, double time) const;
+
     /* Renders the local body's terrain into the shared sun-depth map; returns the
        body-frame light VP, bias/texel params, and whether a map was produced. */
     bool buildShadowMap(const Camera *camera, const glm::vec3 &sunlightVec,
@@ -1211,7 +1216,8 @@ public:
     bool shadowMarched = false;
     double shadowElevDeg = NoHorizon;
 
-    void Draw(const Camera* camera, const TerrainBody *current, Frame *renderFrame);
+    void Draw(const Camera* camera, const TerrainBody *current, Frame *renderFrame,
+              bool haze, double time);
 
 private:
     glm::dvec3 shadowPose = glm::dvec3(0.0);   // quantised key, body-fixed [m]

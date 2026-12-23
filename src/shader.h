@@ -123,9 +123,15 @@ static_assert(noHoles(NAMES), "ringShader: NAMES has a hole, COUNT is wrong");
 }
 
 namespace PartsU {
-enum Slot : int { MVP, Normal, LightDirection, Shadow, Alpha, Tint, FlatLight, COUNT };
+enum Slot : int { MVP, Normal, LightDirection, Shadow, Alpha, Tint, FlatLight,
+                  CamRel, EnvOrigin, BodyRot, HazeColor, HazeParams, SkyParams,
+                  CloudParams, SeaColor, WaterRadius, CamAlt, SeaRef,
+                  MyTexture, CloudTex, COUNT };
 inline constexpr std::array<const char *, COUNT> NAMES = {
-    "MVP", "Normal", "lightDirection", "shadow", "alpha", "tint", "flatLight" };
+    "MVP", "Normal", "lightDirection", "shadow", "alpha", "tint", "flatLight",
+    "camRel", "envOrigin", "bodyRot", "hazeColor", "hazeParams", "skyParams",
+    "cloudParams", "seaColor", "waterRadius", "camAlt", "seaRef",
+    "mytexture", "cloudTex" };
 static_assert(noHoles(NAMES), "partsShader: NAMES has a hole, COUNT is wrong");
 }
 

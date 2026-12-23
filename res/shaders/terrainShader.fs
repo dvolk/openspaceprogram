@@ -50,6 +50,7 @@ uniform float waterRadius;   // [m] Mesh-sea sphere; 0 = no water volume
 uniform float camAlt;        // [m] camera over that datum, from CPU doubles (#1708)
 
 #include "common/daylight.glsl"
+#include "common/skylight.glsl"
 #include "common/haze.glsl"
 #include "common/water.glsl"
 #include "common/waterfog.glsl"
@@ -412,19 +413,8 @@ void main()
     float directVis = sunVis * cloudVis * horizonVis;
     float diffuse = max(NdotL, 0.0) * directVis;
 
-    // Skylight (#1498): the air column lights the ground from the whole dome;
-    // airless bodies get only ground bounce, and twilight reaches below the
-    // horizon by skyParams.y. docs/terrain.md owns the law.
-    float sky = dot(Nd, up) * 0.5 + 0.5;
-    vec3 bounce = vec3(0.02, 0.018, 0.015) * smoothstep(-0.02, 0.15, sunAlt);
-    vec3 skyTint = mix(vec3(1.0), hazeColor, 0.5);
-    float twi = smoothstep(-skyParams.y, 0.3, sunAlt);
-    /* The dome stays lit to sunAlt -0.25 while this ramp closes at skyParams.y, so
-       dusk is a black plane under a bright sky (#1589). The gate is the dome's own
-       day window, which is also what shuts this off past ~13 deg of sun elevation. */
-    float duskGate = domeGlow(sunAlt) * (1.0 - skyDay(sunAlt));
-    twi = mix(twi, 1.0, duskGate * skyParams.z);
-    vec3 ambient = bounce + skyParams.x * twi * skyTint * sky;
+    // Skylight (#1498): shared with the parts program (#1770); docs/terrain.md owns it.
+    vec3 ambient = skyAmbient(Nd, up, sunDir, hazeColor, skyParams);
 
     // Detail map: R hand-made grain (darken-only, landed * flying scales), G soil
     // clumps, B rock grain. Snow/ice (bright, neutral base) skips soil variation.

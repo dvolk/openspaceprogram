@@ -10,9 +10,47 @@
 #include "shader.h"
 #include "texture.h"
 
+static bool samePartEnv(const PartEnv &a, const PartEnv &b) {
+    return a.camRel == b.camRel && a.envOrigin == b.envOrigin
+        && a.bodyRot == b.bodyRot && a.hazeColor == b.hazeColor
+        && a.hazeParams == b.hazeParams && a.skyParams == b.skyParams
+        && a.cloudParams == b.cloudParams && a.cloudTex == b.cloudTex
+        && a.seaColor == b.seaColor && a.waterRadius == b.waterRadius
+        && a.camAlt == b.camAlt && a.seaRef == b.seaRef;
+}
+
+void setPartEnv(Shader *shader, const PartEnv &env)
+{
+    static Shader *last_shader = nullptr;
+    static PartEnv last_env;
+    if(shader != last_shader || !samePartEnv(env, last_env)) {
+        shader->setUniform_vec3(PartsU::CamRel, env.camRel);
+        shader->setUniform_vec3(PartsU::EnvOrigin, env.envOrigin);
+        shader->setUniform_mat3(PartsU::BodyRot, env.bodyRot);
+        shader->setUniform_vec3(PartsU::HazeColor, env.hazeColor);
+        shader->setUniform_vec4(PartsU::HazeParams, env.hazeParams);
+        shader->setUniform_vec3(PartsU::SkyParams, env.skyParams);
+        shader->setUniform_vec4(PartsU::CloudParams, env.cloudParams);
+        shader->setUniform_vec3(PartsU::SeaColor, env.seaColor);
+        shader->setUniform_vec1(PartsU::WaterRadius, env.waterRadius);
+        shader->setUniform_vec1(PartsU::CamAlt, env.camAlt);
+        shader->setUniform_vec3(PartsU::SeaRef, env.seaRef);
+        shader->setUniform_i(PartsU::MyTexture, 0);
+        shader->setUniform_i(PartsU::CloudTex, 1);
+        last_shader = shader;
+        last_env = env;
+    }
+    // Unit 1 may have been rebound by terrain/ocean since the last part draw.
+    if(env.cloudTex != nullptr && env.cloudParams.x > 0.0f) {
+        glActiveTexture(GL_TEXTURE1);
+        glBindTexture(GL_TEXTURE_2D, env.cloudTex->id);
+        glActiveTexture(GL_TEXTURE0);
+    }
+}
+
 void DrawModelAt(const Camera *camera, Mesh *mesh, Shader *shader, Texture *texture,
                  const glm::dmat4 &modelMat, glm::vec3 &sunlightVec, float shadow,
-                 const glm::dmat4 &xform, const DrawOpts &opts)
+                 const glm::dmat4 &xform, const DrawOpts &opts, const PartEnv &env)
 {
     glm::dmat4 View = camera->GetView();
     // The view is built in the render frame (origin = renderOrigin): shift the
@@ -47,6 +85,7 @@ void DrawModelAt(const Camera *camera, Mesh *mesh, Shader *shader, Texture *text
     shader->setUniform_vec1(PartsU::Alpha, opts.alpha);
     shader->setUniform_vec3(PartsU::Tint, opts.tint);
     shader->setUniform_vec1(PartsU::FlatLight, opts.flat);
+    setPartEnv(shader, env);
 
     /* Translucent (ghost) pass: blend, no depth write, so a ghost previews
        without occluding the ship under it. */

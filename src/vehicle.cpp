@@ -8065,13 +8065,17 @@ glm::dmat4 Vehicle::renderXform(Frame *renderFrame) const {
          * glm::dmat4(frame->GetOrientRelTo(renderFrame));
 }
 
-void Vehicle::Draw(const Camera* camera, Frame *renderFrame, double frameDt) {
+void Vehicle::Draw(const Camera* camera, Frame *renderFrame, double frameDt,
+                   bool haze, double time) {
     // Light direction (sun -> ship COM) in the render frame's axes. The ship's own
     // position keeps it defined inside the sun's own SOI.
     const glm::dvec3 com_root =
         frame->root_orient * get_center_of_mass() + frame->root_pos;
     glm::vec3 sunlightVec =
         glm::vec3(TerrainBody::LightDirFrom(com_root, sun, renderFrame));
+    // Same sky/haze/murk the parent body's terrain gets (#1770).
+    const PartEnv env = m_parent ? m_parent->partEnv(camera, haze, time)
+                                 : PartEnv();
 
     const glm::dmat4 xform = renderXform(renderFrame);
 
@@ -8162,12 +8166,13 @@ void Vehicle::Draw(const Camera* camera, Frame *renderFrame, double frameDt) {
            part owns a profile (part.h), so every other part stays neutral. */
         DrawOpts opts;
         if(p->kerbal != nullptr) { opts.tint = p->kerbal->tint(); }
-        p->body->DrawAt(camera, sunlightVec, shadow, model, xformShip, opts);
+        p->body->DrawAt(camera, sunlightVec, shadow, model, xformShip, opts, env);
 
         // shroud: the open cylinder hides the engine below
         if(p->shroud != nullptr && hasChildBelow(p)) {
             DrawModelAt(camera, p->shroud, p->body->shader,
-                        p->shroud_texture, model, sunlightVec, shadow, xformShip);
+                        p->shroud_texture, model, sunlightVec, shadow, xformShip,
+                        DrawOpts(), env);
         }
 
         /* THE OLEO SLEEVE (#1302). The slide above moves the WHOLE mesh, and a gear's
@@ -8189,7 +8194,8 @@ void Vehicle::Draw(const Camera* camera, Frame *renderFrame, double frameDt) {
                 * glm::translate(glm::dvec3(0.0, 0.0, -slide))
                 * glm::scale(glm::dvec3(1.0, 1.0, slide));
             DrawModelAt(camera, p->sleeve, p->body->shader, p->sleeve_texture,
-                        sleeveModel, sunlightVec, shadow, xformShip);
+                        sleeveModel, sunlightVec, shadow, xformShip,
+                        DrawOpts(), env);
             p->sleeveDrawn = slide;
         } else {
             p->sleeveDrawn = -1.0;
@@ -8205,7 +8211,7 @@ void Vehicle::Draw(const Camera* camera, Frame *renderFrame, double frameDt) {
                 * glm::scale(glm::dvec3(side, side, side));
             DrawModelAt(camera, p->chute_mesh, p->body->shader,
                         p->chute_texture, cmodel,
-                        sunlightVec, shadow, xformShip);
+                        sunlightVec, shadow, xformShip, DrawOpts(), env);
         }
     }
 }

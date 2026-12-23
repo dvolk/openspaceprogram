@@ -23,6 +23,27 @@ struct DrawOpts {
     float flat = 0.0f;                  // 1 = uniform studio light (the VAB look)
 };
 
+/* World lighting a parts draw needs beyond the per-object sun: the same sky, haze,
+   cloud-shadow and sea-murk law terrain and ocean read (#1770). Zeroed = no
+   environment (VAB/ghost draws pair it with flatLight); render-frame axes, body-relative. */
+struct PartEnv {
+    glm::vec3 camRel{0.0f};      // camera - body centre [m]
+    glm::vec3 envOrigin{0.0f};   // renderOrigin - body centre [m]
+    glm::mat3 bodyRot{1.0f};     // body-fixed axes -> render-frame axes
+    glm::vec3 hazeColor{0.0f};
+    glm::vec4 hazeParams{0.0f};  // x beta0 [1/m], y 1/H [1/m], z sea-level radius, w on
+    glm::vec3 skyParams{0.0f};   // x skylight gain, y twilight depth, z dusk gain
+    glm::vec4 cloudParams{0.0f}; // x shell radius [m], y drift, z strength
+    Texture *cloudTex = nullptr;
+    glm::vec3 seaColor{0.0f};
+    float waterRadius = 0.0f;    // [m] Mesh-sea sphere; 0 = no water volume
+    float camAlt = 0.0f;         // [m] camera over that datum
+    glm::vec3 seaRef{0.0f};      // renderOrigin - sea point under it [m], small
+};
+
+/* Bind the parts program's environment uniforms + cloud sampler (unit 1). */
+void setPartEnv(Shader *shader, const PartEnv &env);
+
 /* Draw one part's render assets at an explicit model matrix -- NO rigid body
    required. xform: extra world transform applied before the camera view, for a
    body whose coordinates are not the view's frame. shadow: 1 = sunlit, 0 = the
@@ -30,7 +51,8 @@ struct DrawOpts {
 void DrawModelAt(const Camera *camera, Mesh *mesh, Shader *shader, Texture *texture,
                  const glm::dmat4 &modelMat, glm::vec3 &sunlightVec, float shadow,
                  const glm::dmat4 &xform = glm::dmat4(1.0),
-                 const DrawOpts &opts = DrawOpts());
+                 const DrawOpts &opts = DrawOpts(),
+                 const PartEnv &env = PartEnv());
 
 struct Body {
     /* Render assets are SHARED (the get_mesh/get_texture registries own them) --
@@ -81,18 +103,20 @@ struct Body {
        default-constructed DrawOpts stays the "nothing special" case. */
     void Draw(const Camera* camera, glm::vec3 & sunlightVec, float shadow,
               const glm::dmat4 &xform = glm::dmat4(1.0),
-              const DrawOpts &opts = DrawOpts()) {
+              const DrawOpts &opts = DrawOpts(),
+              const PartEnv &env = PartEnv()) {
         UpdateModelMatrix();
-        DrawAt(camera, sunlightVec, shadow, model_matrix, xform, opts);
+        DrawAt(camera, sunlightVec, shadow, model_matrix, xform, opts, env);
     }
 
     /* Draw at an explicit model matrix, leaving model_matrix untouched. */
     void DrawAt(const Camera* camera, glm::vec3 & sunlightVec, float shadow,
                 const glm::dmat4 &modelMat,
                 const glm::dmat4 &xform = glm::dmat4(1.0),
-                const DrawOpts &opts = DrawOpts()) {
+                const DrawOpts &opts = DrawOpts(),
+                const PartEnv &env = PartEnv()) {
         DrawModelAt(camera, mesh, shader, texture, modelMat, sunlightVec,
-                    shadow, xform, opts);
+                    shadow, xform, opts, env);
     }
 };
 

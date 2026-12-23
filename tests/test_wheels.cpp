@@ -609,9 +609,8 @@ int main() {
        along +Z by the slide, so the model matrix handed to the shader is not orthonormal --
        and this project's "Normal" uniform IS the model matrix (body.cpp DrawModelAt). The
        cap's normal arrives with length == slide, which is 0.25..0.29 for the shipped gear
-       parked on the runway, and partsShader.fs clamps its light term into [0.15, 1.0], so
-       an un-normalized normal puts that 10x10 cm face at the dark floor exactly where the
-       strut meets the hull -- the one place the sleeve is supposed to be looking at. The
+       parked on the runway; without normalize the sun dot shrinks with it and that face
+       goes dark where the strut meets the hull -- where the sleeve is supposed to look. The
        shader source is not compiled by any unit test, so the line is pinned as text. */
     {
         FILE *f = std::fopen("res/shaders/partsShader.vs", "r");

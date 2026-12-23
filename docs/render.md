@@ -61,15 +61,17 @@ though the guard is lexical: a loop spelled with `./` or `../` never repeats the
 joined string, so a 16-deep cap backs it. Expansion is textual, so an include
 above `#version` reaches the driver and the driver refuses it. Nothing is
 include-ONCE: a diamond of chunks injects a chunk twice and the driver calls it a
-redefinition. Seven chunks live in `res/shaders/common/`: `haze.glsl` (the #1497
+redefinition. Eight chunks live in `res/shaders/common/`: `haze.glsl` (the #1497
 law; expects `camRel`, `hazeColor`, `hazeParams`), `daylight.glsl` (the #1624 day
-gate; terrain, ocean, clouds and atmosphere all read it), `skylaw.glsl` (#1715 and
+gate; terrain, ocean, clouds, atmosphere and parts all read it), `skylight.glsl`
+(the #1498 ambient law; terrain and parts, #1770), `skylaw.glsl` (#1715 and
 #1707: one sky colour for the dome that paints it and the sea that mirrors it),
-`water.glsl` and `waterfog.glsl` (terrain and ocean), `cloudshadow.glsl` (terrain
-and ocean), `noise.glsl` (terrain). Each expects its inputs from whoever includes
-it, so the uniform declarations stay in the programs. `partsShader.fs` includes
-nothing yet -- #1499 (ships reading the same air as the sea) and #1711 (parts
-going murk) are the open seams.
+`water.glsl` (terrain and ocean), `waterfog.glsl` and `cloudshadow.glsl`
+(terrain, ocean and parts), `noise.glsl` (terrain). Each expects its inputs from
+whoever includes it, so the uniform declarations stay in the programs.
+`partsShader.fs` now takes the body's environment through `PartEnv` (#1770) for
+skylight, haze, murk and cloud shadow; the cloud deck itself is still unfogged
+(#1502) and the ocean keeps its own light law (#1499).
 
 ## 2 · What is still positional, and where the traps are
 
@@ -89,10 +91,11 @@ going murk) are the open seams.
   `tests/test_surfmap.cpp`, not by the compiler.
 - **Samplers declared in GLSL but absent from the registration list** work only
   because they default to texture unit 0 and the C++ binds `GL_TEXTURE0`:
-  `terrainShader.detailTex`, `partsShader.mytexture`, `billboardshader.mytexture`.
-  `cloudShader` registers its sampler (`coverage_tex`) and writes it, and skybox
-  pins `skybox` once at creation. Three answers to one question, so a future
-  multi-texture shader must register its sampler rather than lean on the default.
+  `terrainShader.detailTex`, `billboardshader.mytexture`.
+  `cloudShader` registers its sampler (`coverage_tex`) and writes it, parts
+  registers `mytexture` + `cloudTex` (unit 1, `setPartEnv`), and skybox pins
+  `skybox` once at creation. A future multi-texture shader must register its
+  sampler rather than lean on the default.
 - **A program can be drawn by a path that assumes a bigger slot map.** A star is
   a `TerrainBody`, so `TerrainBody::Draw` writes the terrain slot numbers into
   `sunShader`, which registers 4: per pass, 4 writes are out of range (CamRel,

@@ -982,13 +982,15 @@ static void drawPlumeQuad(Game &g, const glm::dmat4 &Model, const glm::dmat4 &Vi
     g.partsshader->Bind();
     g.partsshader->setUniform_mat4(PartsU::MVP, Projection * ModelViewFloat);
     g.partsshader->setUniform_mat4(PartsU::Normal, glm::mat4(1.0)); // identity (GLM 1.0.0+: default ctor is zero)
-    g.partsshader->setUniform_vec3(PartsU::LightDirection, glm::vec3(1, 1, 1));
+    g.partsshader->setUniform_vec3(PartsU::LightDirection, glm::vec3(0, 0, 1));
     // Pin the shadow/alpha/tint/flat uniforms rather than inherit the
-    // last part draw's values.
+    // last part draw's values. flatLight = 1: the plume texture IS the light
+    // (#1735), so nozzle orientation cannot dim it.
     g.partsshader->setUniform_vec1(PartsU::Shadow, 1.0f);
     g.partsshader->setUniform_vec1(PartsU::Alpha, 1.0f);
     g.partsshader->setUniform_vec3(PartsU::Tint, glm::vec3(1, 1, 1));
-    g.partsshader->setUniform_vec1(PartsU::FlatLight, 0.0f);
+    g.partsshader->setUniform_vec1(PartsU::FlatLight, 1.0f);
+    setPartEnv(g.partsshader, PartEnv());
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, g.engine_plume_texture->id);
     glEnable(GL_BLEND);
@@ -1307,6 +1309,7 @@ void paintWorld(Game &g) {
         glDepthMask(GL_TRUE);
     }
 
+    const bool haze = g.draw_haze && !g.args.no_haze;
     if(g.world_drawing == true) {
         /* --pad-shadow-log (#1479): the lit value a pad's shader gets, and whether this
            frame paid for the march or reused it -- the thing #1457 changed and nothing
@@ -1316,7 +1319,7 @@ void paintWorld(Game &g) {
         // one per home body; StaticBuilding::Draw culls itself off-body
         for(auto *b : planets) {
             for(auto *p : b->pads) {
-                p->Draw(camera, localBody, rf);
+                p->Draw(camera, localBody, rf, haze, g.time);
                 if(padLog && p->parent == localBody) { printPadShadow(g, *p); }
             }
         }
@@ -1327,7 +1330,7 @@ void paintWorld(Game &g) {
         // Ships in another frame are transformed into the render frame by
         // Vehicle::Draw. The vehicles are one list; a ship's frame is its own.
         for(auto *s : g.vehicles) {
-            s->Draw(camera, rf, frame_dt);
+            s->Draw(camera, rf, frame_dt, haze, g.time);
         }
     }
 
@@ -1372,7 +1375,6 @@ void paintWorld(Game &g) {
         g.pose_jitter_armed = true;
     }
 
-    const bool haze = g.draw_haze && !g.args.no_haze;
     if(g.world_drawing == true) {
         for(auto&& planet : planets) {
             planet->Draw(camera, sun, rf, !g.args.no_skirt, haze,

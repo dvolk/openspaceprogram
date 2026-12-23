@@ -413,7 +413,7 @@ the datum circle at any altitude and shallow seabed cannot show through it.
 
 **Underwater** (`common/waterfog.glsl`): when the camera is inside a Mesh sea
 sphere, that body stops drawing its starfield, cloud deck, sky dome and rings,
-and both sea and terrain replace air haze with water: over the part of the view
+and sea, terrain and parts replace air haze with water: over the part of the view
 ray inside `seaLevelRadius()`, `exp(-vec3(0.12, 0.028, 0.016) * waterLen)`
 against an in-scatter of `sea_color * 0.30 * (0.06 + 0.94 * day)` -- red goes
 first, blue carries furthest, one authored vector rather than turbidity data.
@@ -820,7 +820,7 @@ underside shows without both faces double-blending.
 - **Distance haze** (#1497): aerial perspective on the opaque terrain and the
   mesh ocean, so distant ground melts into the sky dome instead of ending in a
   crisp cutout. The law lives in `res/shaders/common/haze.glsl` (`applyHaze`),
-  `#include`d by `terrainShader.fs` and `oceanShader.fs` (#1503):
+  `#include`d by `terrainShader.fs`, `oceanShader.fs` (#1503) and `partsShader.fs` (#1770):
   `fog = 1 - exp(-dist * beta0 * exp(-zMid/H))`,
   `beta0 = sea_level_density * kHazeExtinction` (constants.h; 3e-5 m²/kg puts an
   Earth-density column's 1/e fold at ~27 km), `zMid` the view path's MIDPOINT
@@ -838,11 +838,11 @@ underside shows without both faces double-blending.
   rim-only bodies get none, no new JSON keys. The midpoint is an approximation
   — a chord's true altitude dips below its endpoints' mean, so the orbital limb
   is under-fogged; the rim shell owns that look anyway. Settings checkbox
-  "Atmospheric haze" (settings.json `haze`), `--no-haze` for A/B. Ships are NOT
-  fogged yet (#1502).
+  "Atmospheric haze" (settings.json `haze`), `--no-haze` for A/B. Ships and pads
+  read the same haze through `PartEnv` (#1770); cloud decks are still unfogged (#1502).
 - **Skylight** (#1498): the terrain's ambient is the air column scattering sun
   onto the ground from the whole dome, not a fixed cool fill. In
-  `terrainShader.fs`: `gain = kSkyIrradiance * (1 - exp(-beta0*H))` (constants.h;
+  `common/skylight.glsl` (terrain and parts, #1770): `gain = kSkyIrradiance * (1 - exp(-beta0*H))` (constants.h;
   0.35 puts Earth at ~0.094, the old fixed ambient, so Kerbin's day survives),
   tint `mix(white, atmosphere.color, 0.5)`, hemisphere-weighted as before, plus
   a warm ground bounce `0.02 * smoothstep(-0.02, 0.15, sunAlt)` that is ALL an
@@ -853,8 +853,9 @@ underside shows without both faces double-blending.
   (tau ~ 31) keeps the ground lit ~17° of sun below the horizon (the upper air
   is still sunlit), Eve (tau ~ 0.33) ~7°, thin air barely past the terminator.
   NOT gated by the haze toggle:
-  fog is a view effect, this is lighting. Ocean and ships still use their
-  body-blind floors (#1499); the direct beam does not redden at low sun (#1500).
+  fog is a view effect, this is lighting. Parts read the same law through
+  `common/skylight.glsl` (#1770); the ocean still uses a body-blind floor (#1499);
+  the direct beam does not redden at low sun (#1500).
   Direct sun is gated by the local geometric horizon (`sunAlt` vs
   `-sin(dip)` where `dip = acos(R / (R + alt))` is the altitude horizon dip,
   0.005 soft edge): the shadow map only holds local terrain, so without it

@@ -2570,9 +2570,10 @@ public:
     /* This ship's part frame -> renderFrame. Usually the identity. */
     glm::dmat4 renderXform(Frame *renderFrame) const;
 
-    /* frameDt: the painted frame's duration (Game::smoothingDt), which is what a
-       disc's turn is integrated on -- the sim clock is warped, a frame is not (#1619). */
-    void Draw(const Camera* camera, Frame *renderFrame, double frameDt);
+    /* frameDt is the painted frame's duration (Game::smoothingDt) for disc spin (#1619);
+       haze/time feed the parent body's part environment (#1770). */
+    void Draw(const Camera* camera, Frame *renderFrame, double frameDt,
+              bool haze, double time);
 
     // Single place to control the ship. While paused every command is dropped.
     /* step = the tick's simulated duration (Game::tickSim(): one 1/--physics-hz
