@@ -190,8 +190,7 @@ void PhysicsEngine::tick(float timeStep) {
                                          glm::dvec3(c.x(), c.y(), c.z())});
     }
     auto byObj = [](const PrevEntry &a, const PrevEntry &b) { return a.first < b.first; };
-    std::sort(prevVel.begin(), prevVel.end(), byObj);
-    assert(std::is_sorted(prevVel.begin(), prevVel.end(), byObj));   // prevVelOf needs it
+    std::sort(prevVel.begin(), prevVel.end(), byObj);   // prevVelOf lower-bounds it
 
     dynamicsWorld->stepSimulation(timeStep, 1, timeStep);
 
