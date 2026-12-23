@@ -565,6 +565,10 @@ struct TerrainBody {
         AttachRoot(r);
         BuildAtmosphere(atmos);
         BuildClouds(cloud, cloudres, jobs);
+        // render.cpp orders the shells by the atmosphere radius: a deck above the dome
+        // top would invert the blend. BuildAtmosphere folds clouds.height into its
+        // rim_floor, so the dome encloses the deck; pin it against future edits (#1765).
+        assert(atmosphere == nullptr || clouds == nullptr || atm_radius >= cloud_radius);
         BuildOcean(ocean);
         BuildRings(rings);
     }
@@ -677,9 +681,9 @@ struct TerrainBody {
         }
     }
 
-    // True when the camera is inside the atmosphere shell: the dome then draws as its
-    // exit wall (behind everything in the shell) and belongs in front of the cloud deck
-    // in the shell draw order.
+    // True when the camera is inside the atmosphere shell. render.cpp draws the dome
+    // before the deck in that case: the deck sphere sits inside the dome sphere, so the
+    // dome's surface is behind the deck everywhere along any view ray.
     bool CameraInAtmosphere(const Camera *camera) const {
         if(atmosphere == nullptr) return false;
         const glm::dvec3 center = glm::dvec3(transform[3]);
@@ -690,8 +694,9 @@ struct TerrainBody {
         if(atmosphere == nullptr) return;
 
         // Inside the shell: cull FRONT so the inner surface reads as the sky dome.
+        // Same predicate render.cpp orders the shells by -- one definition, no desync.
         const glm::dvec3 center = glm::dvec3(transform[3]);
-        const bool inside = glm::length(camera->GetPos() - center) < (double)atm_radius;
+        const bool inside = CameraInAtmosphere(camera);
 
         const glm::dmat4 &View = camera->GetView();
         // double, then truncate; Normal/cameraPos stay in world coordinates.
