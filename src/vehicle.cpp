@@ -6735,16 +6735,27 @@ void Vehicle::applyRcsForce(double h) {
         }
     }
 
-    /* Fuel: hydrazine mono, flow from the FIRING thrust (drain-or-nothing,
-       as the engines do it). BOTH demands pay into one draw: a bell that is
-       pushing and turning at once drinks once (#595). */
+    /* Fuel: hydrazine mono, flow from the FIRING thrust. BOTH demands pay into one
+       draw: a bell that is pushing and turning at once drinks once (#595). */
     double fired = 0.0;
     for(size_t i = 0; i < noz.size(); i++) { fired += (c[i] + rcsAttFrac[i]) * noz[i].thrust; }
     if(fired <= 0.0) { return; }
     // flow this substep (kg) = thrust / (Isp * g0) * h
     const double flow = (fired / (kRcsIsp * 9.81)) * h;
-    if(!consumeResourceMass(ResourceType::Hydrazine, flow, firstRcsPart()).ok) {
-        return;  // no propellant, no force
+    /* #638's shape, on the ring: drain-or-nothing refused a tank holding less than
+       one substep's flow every tick -- fuel aboard, the rows still quoting the ring.
+       Size the draw down and fire at that share, as the jets do. */
+    Part *tank = firstRcsPart();
+    double share = 1.0;
+    FuelDraw drew = consumeResourceMass(ResourceType::Hydrazine, flow, tank);
+    if(!drew.ok) {
+        const double avail = availableResourceMass(ResourceType::Hydrazine, tank);
+        share = burnShare(avail, flow);
+        if(share <= 0.0) { return; }   // no propellant, no force
+        double amt = flow * share;
+        if(amt > avail) { amt = avail; }
+        drew = consumeResourceMass(ResourceType::Hydrazine, amt, tank);
+        assert(drew.ok && "share must cover the RCS draw; no build sets NDEBUG");
     }
     // RCS owns no delta-v line to bill, so how much left the tank is not needed here.
 
@@ -6762,7 +6773,7 @@ void Vehicle::applyRcsForce(double h) {
     fpart.assign(parts.size(), glm::dvec3(0.0));
     glm::dvec3 rcsTurn(0.0);   // the ATTITUDE share of what these bells just did
     for(size_t i = 0; i < noz.size(); i++) {
-        const double frac = c[i] + rcsAttFrac[i];
+        const double frac = (c[i] + rcsAttFrac[i]) * share;
         if(frac <= 0.0) { continue; }
         const double N = frac * noz[i].thrust;
         fpart[nozPart[i]] += noz[i].dir * N;
@@ -6774,7 +6785,8 @@ void Vehicle::applyRcsForce(double h) {
                NOT recorded here -- lastRcsAch says what the keys bought, and a demand
                the player never made should not be blamed for the spin an off-centre
                pod costs them. */
-            rcsTurn += glm::cross(noz[i].arm, noz[i].dir) * (rcsAttFrac[i] * noz[i].thrust);
+            rcsTurn += glm::cross(noz[i].arm, noz[i].dir)
+                     * (rcsAttFrac[i] * share * noz[i].thrust);
         }
     }
     if(glm::length2(rcsTurn) > 0.0) { attDel_.rcs = rcsTurn; }
