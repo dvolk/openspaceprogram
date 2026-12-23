@@ -30,8 +30,11 @@ vec3 cas(sampler2D tex, vec2 uv, vec2 texel, float strength)
     vec3 delta = (c1 + c2 + c3 + c4) * 0.25 - center;
     float edge = max(length(vec2(length(delta.rg), delta.b)),
                      length(vec2(delta.r, length(delta.gb))));
-    delta1 *= mix(1.0, 2.0, clamp(edge * 10.0, 1.0, 2.0));
-    delta2 *= mix(1.0, 2.0, clamp(edge * 10.0, 1.0, 2.0));
+    // clamp low at 0: a 1.0 floor made the widen unconditional, so "adaptive"
+    // never meant flat ground keeps the 1x kernel.
+    float widen = mix(1.0, 2.0, clamp(edge * 10.0, 0.0, 1.0));
+    delta1 *= widen;
+    delta2 *= widen;
 
     vec3 sum = vec3(0.0);
     float alphaTotal = 0.0;
