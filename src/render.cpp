@@ -1380,21 +1380,25 @@ void paintWorld(Game &g) {
         }
     }
 
-    /* Shells over the opaque bodies; cloud decks draw first (under the rim). The sea
-       is opaque and writes depth so the dome cannot veil the far water (#1494, #1716);
-       the rest are transparent and only test depth. */
+    /* Shells over the opaque bodies. Dome and deck are transparent, depth-write off, so draw
+       order decides who blends on top: inside the shell the dome's exit wall is behind the deck
+       (dome first); outside, its near wall is in front (deck first). Full reasoning #1765. */
     if(g.world_drawing == true) {
         for(auto&& planet : planets) {
             const bool under_here = underwater && planet == localBody;
+            const bool dome_first = !under_here && planet->CameraInAtmosphere(camera);
+            const auto draw_atmo = [&]() {
+                if(!g.args.no_atmosphere && !under_here)
+                    planet->DrawAtmosphere(camera, sun, rf);
+            };
             if(!g.args.no_ocean) {
                 planet->DrawOcean(camera, sun, rf, g.time, haze);
             }
+            if(dome_first) draw_atmo();
             if(!g.args.no_clouds && !under_here) {
                 planet->DrawClouds(camera, sun, rf, g.time);
             }
-            if(!g.args.no_atmosphere && !under_here) {
-                planet->DrawAtmosphere(camera, sun, rf);
-            }
+            if(!dome_first) draw_atmo();
             /* Rings last: the depth test is what hides the far arc behind the
                planet. That test is real now -- the scene target's float depth
                separates a planet from its ring at any range (#263). */

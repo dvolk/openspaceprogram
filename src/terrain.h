@@ -677,6 +677,15 @@ struct TerrainBody {
         }
     }
 
+    // True when the camera is inside the atmosphere shell: the dome then draws as its
+    // exit wall (behind everything in the shell) and belongs in front of the cloud deck
+    // in the shell draw order.
+    bool CameraInAtmosphere(const Camera *camera) const {
+        if(atmosphere == nullptr) return false;
+        const glm::dvec3 center = glm::dvec3(transform[3]);
+        return glm::length(camera->GetPos() - center) < (double)atm_radius;
+    }
+
     void DrawAtmosphere(const Camera *camera, TerrainBody *sun, Frame *renderFrame) {
         if(atmosphere == nullptr) return;
 
