@@ -35,7 +35,7 @@ also `VAB_LAUNCH_PAD`.
 
 `height_m` is the deck above the terrain the #1496 grading found, not altitude above the
 datum. `heading_deg` is the authored deck azimuth; the HSI's runway bearing comes from the
-pose axis, not this field (#1279). And `heading_deg` is a spin about local up from
+pose axis, not this field (#1247). And `heading_deg` is a spin about local up from
 `faceAlong`'s discrete axis pick, not a compass bearing -- `azimuthFromEast()` in
 `tests/test_buildings.cpp` prints what a heading means as an angle from east, and
 `--survey <body> --authored` prints it for every row.

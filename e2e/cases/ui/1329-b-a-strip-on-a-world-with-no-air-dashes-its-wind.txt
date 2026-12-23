@@ -1,7 +1,7 @@
 # A strip on a world with no air. stripWind() (src/buildings.cpp) refuses to invent a wind
 # for a body that authors none, so the atlas dashes the along/across pair rather than
 # printing "0.0 m/s" -- which would read as a calm day, and a calm day is exactly the wrong
-# thing to print next to a body with no atmosphere at all (#568: absences dash).
+# thing to print next to a body with no atmosphere at all (#1294: absences dash).
 #
 # No shipped system can witness that arm, which is why this case carries a fixture: every
 # RUNWAY in solar_system (Earth's 20) and ksp_system (Kerbin's 6) stands on a body that

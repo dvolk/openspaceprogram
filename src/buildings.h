@@ -115,12 +115,12 @@ glm::dmat3 buildingOrient(const glm::dvec3 &up, double heading_rad);
 
 /* #1294: the two facts a pilot picks a runway with. NOT the authored heading_deg --
    that is a spin about local up off faceAlong's discrete axis pick, not a compass
-   bearing (#1279). This bearing is derived from the pose the game actually stands
+   bearing (#1247). This bearing is derived from the pose the game actually stands
    the hull in, so it IS the hdg= the spawned hull prints. The wind pair is the site's
    own wind (the NARROWEST authored band covering the place, at the deck's altitude)
    resolved on that axis: +along is a TAILWIND, +across blows toward a pilot's RIGHT.
    `strip` is false with no deck axis (a pad, or a moving air/orbital pose);
-   wind_valid is false with no wind to ask, and both dash in the UI, never 0 (#568). */
+   wind_valid is false with no wind to ask, and both dash in the UI, never 0 (#1294). */
 struct StripWind {
     bool strip = false;
     bool wind_valid = false;

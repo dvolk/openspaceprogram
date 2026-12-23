@@ -17,13 +17,13 @@
 #
 # The bearing is DERIVED, not authored. stripWind() (src/buildings.h) reads the deck
 # axis out of the pose matrix; the authored heading_deg is a spin about local up off
-# faceAlong's discrete axis pick, which is not a compass reading (#1279 -- Heathrow
+# faceAlong's discrete axis pick, which is not a compass reading (#1247 -- Heathrow
 # authors 10.0 and the game stands a hull there at 259.7). The RUNWAY spawn branch
-# points a gear'd hull's nose along that same axis (src/vehicle.cpp:1305), so the atlas
-# row's figure and the spawned hull's hdg= are ONE quantity measured two ways. That
-# agreement is what makes the row checkable instead of decorative, which is why this
-# case still drives a real launch onto Heathrow: the dump alone would keep a plausible
-# fiction green.
+# points a gear'd hull's nose along that same axis (src/vehicle.cpp's has_gear
+# branch), so the atlas row's figure and the spawned hull's hdg= are ONE quantity
+# measured two ways. That agreement is what makes the row checkable instead of
+# decorative, which is why this case still drives a real launch onto Heathrow: the
+# dump alone would keep a plausible fiction green.
 #
 # The wind pair is the sim's own vector split, sampled where the deck is -- not at sea
 # level. Heathrow stands 13 m ASL, so its pair closes on 5.04 m/s; KSC's runway stands

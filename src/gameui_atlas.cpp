@@ -650,8 +650,8 @@ void stationDossier(const StaticBuilding &b, const TerrainBody &host,
 }
 
 /* The strip's bearing is the DERIVED one (buildings.h:stripWind), not the authored
-   heading_deg -- that field is a spin about local up, not a compass reading (#1279).
-   Absences dash rather than print 0.0 (#568). */
+   heading_deg -- that field is a spin about local up, not a compass reading (#1247).
+   Absences dash rather than print 0.0 (#1294). */
 void siteDossier(const StaticBuilding &b, const TerrainBody &host,
                  std::vector<AtlasFact> &f) {
     char v[128];

@@ -64,7 +64,7 @@ CHECK all(4700.0 < r["dist"] < 7250.0 for r in hsi if r["why"] == "measured")
 # Either end of the strip, within 0.6 deg: the card prints the END it chose, so hdg=+90.0
 # west of the wedge and +270.0 east. min() over both ends, not abs(x) % 180 -- that wraps
 # one side only, leaving 269.4 (0.6 off the intended 270) outside while 90.5 is inside.
-# The figure moved 85 -> 90 with the deck's bearing at the new ksc_runway (#1279: the bearing
+# The figure moved 85 -> 90 with the deck's bearing at the new ksc_runway (#1247: the bearing
 # is derived from the pose axis, not the authored heading_deg).
 CHECK all(min(abs(r["hdg"] - 90.0), abs(r["hdg"] - 270.0)) < 0.6 for r in hsi if r["why"] == "measured")
 CHECK sum(1 for r in hsi if r["place"] is not None) >= 45
