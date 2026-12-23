@@ -696,7 +696,7 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                                      + " must be a finite number > 0 [kg]");
         }
         body->radius       = (float)radius;
-        body->mass         = (float)mass;
+        body->mass         = mass;   // double, like mu: one gravity law (#708)
         /* Surface gravity is DERIVED, never authored (#708): the game has one gravity
            law -- point mass, `mu` two lines below -- so g at the mean radius is that
            fact read at r, not a second fact. Authoring it stated one field twice, and

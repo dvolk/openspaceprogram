@@ -201,7 +201,9 @@ struct TerrainBody {
     float radius = 0.0f;   // [m]
     double mu = 0.0;       // [m^3/s^2]
     double g = 0.0;        // [m/s^2]
-    float mass = 0.0f;     // [kg]
+    /* The authored figure, double like mu: a float here is a second gravity
+       law a rounding away from the first -- the SoI law reads this (#708). */
+    double mass = 0.0;     // [kg]
     /* Mean-sea sphere radius (#404). Apsides are radii from the CENTRE, so
        altitude subtracts THIS, not `radius`. */
     double seaLevelRadius() const { return (double)radius + (double)surface.sea_level; }
