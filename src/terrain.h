@@ -655,15 +655,12 @@ struct TerrainBody {
         /* Depth test so land occludes, plus depth WRITE: clouds and the sky dome
            draw later with writes off, so a sea that writes nothing lets the dome's
            coarse-mesh horizon lay a wavy veil over the far water (#1494). */
-        glEnable(GL_BLEND);
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
         glDepthMask(GL_TRUE);
         // If DrawLandMask's program were still bound, the quad would discard (#1703).
         GLint boundShader = 0;
         glGetIntegerv(GL_CURRENT_PROGRAM, &boundShader);
         assert(boundShader == (GLint)ocean->shader->m_program);
         ocean->mesh->Draw();
-        glDisable(GL_BLEND);
         if(veto) {
             glDisable(GL_STENCIL_TEST);
             glStencilMask(0xFF);

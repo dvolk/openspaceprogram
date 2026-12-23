@@ -334,8 +334,8 @@ uses the same ramp.
 
 **Per-pixel colour** (`terrainShader.fs`): the palette, latitude ramp, wash,
 Flat-sea override and slope/curvature material above are evaluated per fragment
-(Mesh-sea floors below the datum are painted sea-toned too, so the shell's
-0.82+ alpha does not leak the land palette through),
+(Mesh-sea floors below the datum are painted sea-toned too, since the camera can go
+under the shell and see them, and the murk chord works on that colour),
 not interpolated from baked vertex colours — the vertex `aux` attribute carries
 `(tt, full height ASL, concavity, sea shelf factor)` and the ramps ride uniform
 arrays (`kMaxPaletteStops` = 16, enforced by the loader). Only a body with no
@@ -701,7 +701,8 @@ the loader prints rather than refuses.
 own. `TerrainBody::BuildOcean` attaches one screen quad (`create_screen_quad`, NDC xy
 passed through by `oceanShader.vs`); its radius is the datum `seaLevelRadius()`, the
 same sphere `waterSurfaceRadius()` floats physics on, so what paints and what floats
-cannot drift apart. Drawn after opaque terrain, blended, with the depth test AND
+cannot drift apart. Drawn after opaque terrain, NOT blended (the surface writes alpha 1
+on both sides, §14 #1716), with the depth test AND
 depth WRITE on: the cloud deck and sky dome draw later with writes off, so a sea that
 wrote nothing let the dome's coarse-mesh horizon lay a wavy veil over far water
 (#1494). Coverage is all the geometry owes, because the surface is solved per
@@ -731,7 +732,8 @@ factors also stay off the special directions: one ON a body axis draws rings cen
 the pole, a pair in the equatorial plane nodes out at it, and either pins the sea to the
 map's frame — two bands carried exactly `(0,0,1)` until that was read as a rule and not
 a caption, and `test_wavesource` parses them back out of the source so they stay so —
-plus a Schlick Fresnel (F0 2%, and it drives alpha 0.82..0.98 too), a sun glint whose
+plus a Schlick Fresnel (F0 2%) gating the mirror — it used to drive alpha 0.82..0.98 as
+well, which made the sea a window onto whatever lay behind it (§14 #1716), a sun glint whose
 lobe widens from `swellPx` — the wave field's own cutoff, one constant shared with
 `waveNormal` — once a pixel spans past the swell (with the `1/(p+2)` energy factor, so
 the widening is a glitter band and not a wash). It used to start at a hand-written 100,
@@ -1301,6 +1303,25 @@ for a symbol, `git log --follow -- <path>` for a file that moved.
   so the mirror runs a few levels paler than the sky it mirrors; `haze.glsl`'s tint is
   a third horizon colour and `cloudShader.fs` a second warm glow; the cloud deck is
   still unmirrored.
+- 12-23 — the sea stops being a window (#1716). The shell blended `mix(0.82, 0.98, Fresnel)`
+  over whatever an earlier pass left in the pixel, and no term asked how much water the ray
+  crosses. Frame-clocked pairs (`--sim-steps 4000`; two identical runs differ by 0 px) against
+  the same frames with the sea forced `alpha = 1`:
+  - Earth, 222 m up, day: with haze on, 283,383 px change by more than 2 (band means 0.2-3.7,
+    max 9); with `--no-haze` -- the comparison that showed the floor plainly -- 460,075 px
+    change by >2 and 187,460 by >8, means 8.6-10.5 over rows 332-520. What leaks through is
+    the floor's MURK, not floor detail: `terrainShader.fs` already absorbs a submerged
+    fragment through the water chord before the blend ever runs.
+  - Kerbin, 0.46 m up, night, sea edge at row ~505 of 1080: in rows 515-560 the starfield
+    behind survives onto the surface at 23% (600 px, 105.9 -> 24.8 luma; forced opaque 20.6,
+    the water's own level). That band is ~55 px wide because the floor there is ~170 m down
+    and a 0.5 deg ray never descends that far: the ray crosses ~10.5 km of water and leaves
+    the shell into empty space, so the pixel behind the water holds only the skybox.
+  `alpha = 1.0` on both sides; the `GL_BLEND` pair around the quad draw left with it, and
+  `test_skylaw` pins the window out. Deliberately not fixed: showing a bottom, or an object
+  under the surface, wants the water column per fragment -- which is also #1713's chord bound,
+  so it should be one mechanism, not two. The pale near-horizon band (#1715) is mirrored dome
+  plus haze and does not move with alpha.
 
 ## 15 · Reports and measurement records
 

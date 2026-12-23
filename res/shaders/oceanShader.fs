@@ -93,8 +93,8 @@ void main()
     wn -= dot(wn, N) * N;
     N = normalize(N + wn * (0.035 * seaParams.y));
 
-    // Fresnel: water reflects more at glancing angles (horizon) and is
-    // more transparent looking straight down.
+    // Fresnel: the sea mirrors more at glancing angles, so the horizon is a
+    // mirror and the water under your feet isn't.
     float cosTheta = clamp(dot(N, -V), 0.0, 1.0);
 
     /* Glint: tight while the pixel resolves the swell (the tilted normals ARE the
@@ -152,9 +152,10 @@ void main()
         color = mix(seaColor * 0.12, sky, window) * cloudVis;
     }
 
-    // Alpha: mostly opaque from below (the surface is a wall), otherwise barely
-    // transparent, fully reflective at the horizon.
-    float alpha = camAlt < 0.0 ? 1.0 : mix(0.82, 0.98, F);
+    /* Opaque on both sides. This pass blends over whatever an earlier pass left in the
+       pixel and no term here knows how much water the ray would cross, so the old
+       Fresnel window drew seabed murk as a coastline and, past the floor, raw space (#1716). */
+    float alpha = 1.0;
 
     /* Air haze above the datum; below it the water is the medium, so the
        camera->surface segment absorbs red first and scatters murk back. */

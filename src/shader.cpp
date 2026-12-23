@@ -407,7 +407,7 @@ WorldShaders get_world_shaders() {
     w.cloud = load("res/shaders/cloudShader",
                    { "position", "normal", "uvParam" },
                    uniformsOf(CloudU::NAMES));
-    // Transparent sea: a screen quad, because oceanShader.fs solves the surface
+    // Sea surface: a screen quad, because oceanShader.fs solves the surface
     // itself. Only "position" (NDC xy) reaches this program.
     w.ocean = load("res/shaders/oceanShader",
                    { "position" },

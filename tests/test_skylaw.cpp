@@ -126,6 +126,12 @@ int main() {
     CHECK(seaX.substr(0, under).find("mix(hazeColor,vec3(1.0),0.35)*(0.10+0.90*dayUp)")
             == std::string::npos, "no flat sky constant above water");
 
+    /* The sea pass composites over whatever an earlier pass left in the pixel, so a
+       transmission term is a window onto seabed murk -- or, where the floor is not in
+       the way at all, onto space (#1716). It may come back with a water column beside it. */
+    CHECK(seaX.find("alpha=1.0") != std::string::npos, "the sea surface is opaque");
+    CHECK(seaX.find("mix(0.82,0.98,F)") == std::string::npos, "no Fresnel window crept back");
+
     if(g_failures == 0) {
         std::printf("test_skylaw: all %d checks passed\n", g_checks);
         return 0;
