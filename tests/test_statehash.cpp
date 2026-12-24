@@ -1,15 +1,20 @@
 // test_statehash -- the consumables-slice canonical hash (src/consumables.h,
 // #1685 P1 M2b, P2's first slice). Pure layer only: no Game, no Bullet (the
-// test_save.cpp banner's rule -- a hash that needs the sim is not a unit). What
-// it pins, per tmp/1685/p2-classification-design.md §6:
-//   - sentinel round-trip: every resource survives the save's positional JSON fuel
-//     array with its hash unchanged. The loop runs over ResourceType::Num, so a new
-//     type the save path drops loses its sentinel and reddens HERE rather than in
-//     the central pair -- the "field added, forgot to save" guard.
+// test_save.cpp banner's rule -- a hash that needs the sim is not a unit).
+// Pins, per tmp/1685/p2-classification-design.md §6:
+//   - sentinel round-trip: every resource survives a dump/parse of the save's
+//     positional fuel array (the shape save.h writes) with its hash unchanged --
+//     the hash against the TEXT format. It does not touch save.cpp/save.h: the
+//     real "forgot to save a field" guard lands with the slice's reader/writer
+//     (memo §5), and this loop over Num is the shape it extends.
 //   - signed zero: -0.0 hashes equal to +0.0 (canon works; drain lands on either).
 //   - stability: the same content hashes identically twice (no pointer/order).
-//   - sensitivity: a changed resource moves the hash (it depends on the data, not
-//     just the shape).
+//   - sensitivity: perturbing ANY one resource position moves the hash -- a loop
+//     over Num, so a dropped or misindexed resource 1..7 reddens here (a single
+//     index-0 probe would not catch it).
+// The Num mix and the epoch are by construction, not by test: one TU cannot add
+// an enum value or span a rule version, so no check reddens if they go. The hash
+// rule itself is memo §4; these checks guard it.
 //
 // Braced initializers are hoisted into named vars: a comma inside CHECK's braces
 // would split the macro's argument list (TC_PICK2 counts commas).
@@ -26,21 +31,26 @@
 
 int main() {
     printf("== sentinel round-trip ==\n");
-    // A distinct sentinel per resource (r*1000 + r): if the save path or the hash
-    // loop drops a type, its sentinel is lost and the two hashes disagree.
+    // A distinct sentinel per resource (r*1000 + r): if the hash loop drops or
+    // misindexes a position, its sentinel is lost and the two hashes disagree.
     ResourceContent rc;
     for(int r = 0; r < (int)ResourceType::Num; r++) { rc.current[r] = r * 1000.0 + r; }
     const uint64_t h1 = consumables::contentHash(rc);
-    // The save's fuel format: a positional JSON array of Num doubles (save.h writes
-    // j["fuel"] = p.fuel and reads it back positionally). nlohmann's dump round-trips
-    // a double exactly (Grisu2 + a parse-back check), so the hash must survive it.
+    // The save's fuel format: a positional JSON array of Num doubles (save.h).
+    // Serialize to text and parse back -- the save writes a JSON file, so the hash
+    // must survive the text format, not just an in-memory double->json->double.
     nlohmann::json j = nlohmann::json::array();
     for(int r = 0; r < (int)ResourceType::Num; r++) { j.push_back(rc.current[r]); }
-    const std::vector<double> back = j.get<std::vector<double>>();
+    const std::vector<double> back =
+        nlohmann::json::parse(j.dump()).get<std::vector<double>>();
     const bool full = back.size() == (size_t)(int)ResourceType::Num;
     CHECK(full, "the fuel array carries every resource");
     ResourceContent rc2;
-    for(size_t r = 0; r < back.size(); r++) { rc2.current[r] = back[r]; }
+    // Bounded by Num as well as back.size(): CHECK does not abort, so a future
+    // fixture pushing more than Num entries must not write out of bounds.
+    for(size_t r = 0; r < back.size() && r < (size_t)(int)ResourceType::Num; r++) {
+        rc2.current[r] = back[r];
+    }
     const uint64_t h2 = consumables::contentHash(rc2);
     CHECK(h1 == h2, "the sentinel hash survives the JSON round-trip");
 
@@ -53,10 +63,15 @@ int main() {
     printf("== stability ==\n");
     CHECK(consumables::contentHash(rc) == h1, "the same content hashes identically twice");
 
-    printf("== sensitivity ==\n");
-    ResourceContent changed = rc;
-    changed.current[0] += 1.0;
-    CHECK(consumables::contentHash(changed) != h1, "a changed resource moves the hash");
+    printf("== sensitivity: every resource position ==\n");
+    // Memo §4 demands the hash depend on each resource's slot, in enum order.
+    // Perturb any one position and the hash must move: reversing resource order or
+    // hashing only part of the array would otherwise stay green.
+    for(int r = 0; r < (int)ResourceType::Num; r++) {
+        ResourceContent changed = rc;
+        changed.current[r] += 1.0;
+        CHECK(consumables::contentHash(changed) != h1, "each resource position moves the hash");
+    }
 
     printf("test_statehash: %d checks, %d red\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;

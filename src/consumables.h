@@ -8,9 +8,11 @@
 // The rule (tmp/1685/p2-classification-design.md §4), and why each piece earns
 // its place:
 //   - FNV-1a 64 from hash.h, byte at a time: already written to disk for geometry
-//     fingerprints (#456), endianness-independent. kEpoch goes in first the way
-//     shipdef.cpp's kGeomEpoch does, so a rule change invalidates a held hash
-//     loudly instead of drifting it quietly.
+//     fingerprints (#456). Like #456 it mixes a double's bytes in address order,
+//     so it is deterministic on the little-endian hosts that write saves today --
+//     not portable across architectures. kEpoch goes in first the way shipdef.cpp's
+//     kGeomEpoch does, so a rule change invalidates a held hash loudly instead of
+//     drifting it quietly.
 //   - Each double's BIT PATTERN (fnv::mixDouble), not a quantized form: M2's
 //     done-when is an *identical* hash, so a 1-ULP divergence in the sim's most
 //     sensitive accumulator (propellant/EC accounting) shows up here, not hides.
