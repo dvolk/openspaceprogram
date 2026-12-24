@@ -380,6 +380,25 @@ static void reportMissingGround(Game &g, double t) {
     }
 }
 
+/* Free-cam motion: a per-tick response to the held camera keys, like the ship
+   command calls in the loop. cam_speed/roll step are per-TICK amounts; scaling
+   by dt*60 keeps the felt speed off --physics-hz. (#1685 P1: explicit deps.) */
+static void applyFreeCamMotion(Camera &cam, int cam_speed, double tick_dt,
+                               const SlotProbe &held) {
+    const double cam_rate = tick_dt * 60.0;
+    if (held.held(Slot::CamForward)) { cam.MoveForward(cam_speed * cam_rate); }
+    else if (held.held(Slot::CamBack)) { cam.MoveForward(-cam_speed * cam_rate); }
+
+    if (held.held(Slot::CamStrafeLeft)) { cam.MoveRight(-cam_speed * cam_rate); }
+    else if (held.held(Slot::CamStrafeRight)) { cam.MoveRight(cam_speed * cam_rate); }
+
+    if (held.held(Slot::CamRollLeft)) { cam.Roll(-0.05 * cam_rate); }
+    else if (held.held(Slot::CamRollRight)) { cam.Roll(0.05 * cam_rate); }
+
+    if (held.held(Slot::CamUp)) { cam.MoveUp(cam_speed * cam_rate); }
+    else if (held.held(Slot::CamDown)) { cam.MoveUp(-cam_speed * cam_rate); }
+}
+
 void tick(Game &g) {
     /* The impact flash fades in real seconds (wall-clock, or the sim step under
        --sim-steps so a replay matches), independent of warp and of painting. */
@@ -480,20 +499,7 @@ void tick(Game &g) {
         }
 
         if (g.ctl_free_cam) {
-            /* cam_speed (the -/= ladder) and the roll step are per-TICK amounts:
-               scaling by dt*60 keeps the free cam's felt speed off --physics-hz. */
-            const double cam_rate = g.dt * 60.0;
-            if (slotActive.held(Slot::CamForward)) { g.camera->MoveForward(g.cam_speed * cam_rate); }
-            else if (slotActive.held(Slot::CamBack)) { g.camera->MoveForward(-g.cam_speed * cam_rate); }
-
-            if (slotActive.held(Slot::CamStrafeLeft)) { g.camera->MoveRight(-g.cam_speed * cam_rate); }
-            else if (slotActive.held(Slot::CamStrafeRight)) { g.camera->MoveRight(g.cam_speed * cam_rate); }
-
-            if (slotActive.held(Slot::CamRollLeft)) { g.camera->Roll(-0.05 * cam_rate); }
-            else if (slotActive.held(Slot::CamRollRight)) { g.camera->Roll(0.05 * cam_rate); }
-
-            if (slotActive.held(Slot::CamUp)) { g.camera->MoveUp(g.cam_speed * cam_rate); }
-            else if (slotActive.held(Slot::CamDown)) { g.camera->MoveUp(-g.cam_speed * cam_rate); }
+            applyFreeCamMotion(*g.camera, g.cam_speed, g.dt, slotActive);
         }
 
         // Piloting (orbit / first person). Free cam is a flier: no sticks.
