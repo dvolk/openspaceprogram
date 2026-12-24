@@ -52,6 +52,10 @@ Game::Game(Sink &sink, Renderer &display, PostFX *postfx, CrewRoster &roster,
       view({camera, cam_speed, impactFlashRequested, hud, map, toasts,
             rec.ring, rec.ring_armed, rec.ring_t0_ms, rec.paused})
 {
+    // World borrows main's System (the building methods walk sys->bodies); wired
+    // here, before any tick, so it is never null when they run.
+    simWorld().sys = &sys;
+
     // The live accumulator's wall base (#1685 P1 step 4): seeded at construction,
     // exactly as the Game member it replaces was. The scripted branch never reads
     // it; the loop fills the rest of the clock per frame.
@@ -1741,8 +1745,8 @@ void Game::settleVehicles(Vehicle *active) {
        hull: on the first tick a spawn on a driven building is a hole in the world
        (#977). The rails loop below asks the same question, so a ship parked on a
        deck was otherwise refused the rails as if it were flying. */
-    driveBuildingPoses();
-    gateBuildingColliders();
+    simWorld().driveBuildingPoses();
+    simWorld().gateBuildingColliders(args.prox_fly_on, args.prox_fly_off);
     /* Idle ships park on rails: clear of the air they coast on their conic,
        pad ships freeze. A ship in the air stays in physics. */
     for(auto *s : simWorld().vehicles) {
@@ -2204,50 +2208,53 @@ bool Game::enter_rails_warp() {
     return true;
 }
 
-void Game::syncWorldFrame() {
-    if(simWorld().ship == nullptr || simWorld().ship->frame == nullptr) { return; }
-    if(simWorld().ship->frame == simWorld().worldFrame) { return; }
-    simWorld().worldFrame = simWorld().ship->frame;
+void World::syncWorldFrame() {
+    assert(sys != nullptr);
+    if(ship == nullptr || ship->frame == nullptr) { return; }
+    if(ship->frame == worldFrame) { return; }
+    worldFrame = ship->frame;
     /* Every body's static content moves to the new world frame -- including
        bodies far from the ship: their (few, camera-gated) collision leaves
        must sit in the same coordinates as everything else in the one world. */
-    for(TerrainBody *b : sys.bodies) {
-        b->setWorldFrame(simWorld().worldFrame);
+    for(TerrainBody *b : sys->bodies) {
+        b->setWorldFrame(worldFrame);
     }
 }
 
-void Game::driveBuildingPoses() {
-    for(TerrainBody *b : sys.bodies) {
+void World::driveBuildingPoses() {
+    assert(sys != nullptr);
+    for(TerrainBody *b : sys->bodies) {
         for(StaticBuilding *p : b->pads) {
-            if(p->driven()) { p->tickPose(simWorld().time); }
+            if(p->driven()) { p->tickPose(time); }
         }
     }
 }
 
-void Game::gateBuildingColliders() {
+void World::gateBuildingColliders(double prox_fly_on, double prox_fly_off) {
+    assert(sys != nullptr);
     /* Immovable scenery the rest of the time: this keeps a city of them affordable.
        ANY live ship counts, not just the active one. The active ship counts even on
        rails; other railed ships need no collider -- a frozen park rides its
        building's frame, not the deck (#850). */
-    for(TerrainBody *b : sys.bodies) {
+    for(TerrainBody *b : sys->bodies) {
         for(StaticBuilding *p : b->pads) {
             if(!p->driven()) { continue; }
             double d = std::numeric_limits<double>::infinity();
-            for(Vehicle *s : simWorld().vehicles) {
-                if(s->onRails && s != simWorld().ship) { continue; }
+            for(Vehicle *s : vehicles) {
+                if(s->onRails && s != ship) { continue; }
                 glm::dvec3 sp, sv;
                 s->comStateIn(p->poseFrame(), sp, sv);
                 d = std::min(d, glm::length(sp - p->posePos));
             }
-            if(!p->live && d < args.prox_fly_on) {
+            if(!p->live && d < prox_fly_on) {
                 /* Pose BEFORE adding: a live deck sits at its bubble origin,
                    and Bullet's broadphase proxy is built from the transform
                    at add time -- a teleport after the add stays invisible to
                    rays until the first sim step (#850). */
                 p->live = true;
-                p->tickPose(simWorld().time);
+                p->tickPose(time);
                 AddPhysicsBody(p->body);
-            } else if(p->live && d > args.prox_fly_off) {
+            } else if(p->live && d > prox_fly_off) {
                 RemoveBody(p->body);
                 p->live = false;
             }

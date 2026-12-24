@@ -680,11 +680,11 @@ void tick(Game &g) {
         // warp skips the substep loop too. While PHYSICS runs the substep loop owns
         // the pose -- driving here too would jump the deck a step and snap it back.
         if(simWorld().time_accel == 0 || simWorld().time_accel >= kRailsWarp) {
-            g.driveBuildingPoses();
+            simWorld().driveBuildingPoses();
         }
         // Runs paused too, so a ship spawned beside a driven building has its
-        // collider right away (see Game::gateBuildingColliders).
-        g.gateBuildingColliders();
+        // collider right away (see World::gateBuildingColliders).
+        simWorld().gateBuildingColliders(g.args.prox_fly_on, g.args.prox_fly_off);
         /* A stopped world still HAS a power balance, so record it with a zero-length
            tick: netWh is 0, so it pays and charges nothing. #659 moved the Systems Net
            row and --power-log's net= onto the rate powerTick strikes its balance on, so
@@ -745,7 +745,7 @@ void tick(Game &g) {
                     if(e != RailEndNone && ended == nullptr) { end = e; ended = s; }
                 }
                 // A rail SoI hop can move the active ship's frame too.
-                g.syncWorldFrame();
+                simWorld().syncWorldFrame();
                 if(ended != nullptr) {
                     /* Air and ground are not a conic: hand the ship back to
                        physics and stop the clock so the player flies the rest. */
@@ -773,7 +773,7 @@ void tick(Game &g) {
             }
             // The Bullet world's static content rides the active ship's frame;
             // re-express it before the substeps if that frame just changed.
-            g.syncWorldFrame();
+            simWorld().syncWorldFrame();
 
             // Before the substeps: a hull that arrives on a surface should have
             // ground in the same tick it arrives, not when the worker gets there.

@@ -9,6 +9,7 @@ class PhysicsEngine;
 class Vehicle;    // vehicle.h -- the list + ship pointers below are non-owning
 struct Frame;     // frame.h   -- the static-content frame
 struct Kerbal;    // eva.h     -- struct Kerbal : Vehicle
+struct System;    // system.h  -- borrowed star system; main owns the one instance
 
 /* The sim's world, owned. UI/scene fields are deliberately NOT at home:
    tick() reads those today (architecture.md P1), and World is where they
@@ -44,6 +45,23 @@ struct World {
        colliders) lives in: the active ship's frame, synced by syncWorldFrame()
        (#850). nullptr = no active ship yet. */
     Frame *worldFrame = nullptr;
+
+    /* The borrowed star system (main.cpp owns the one instance; the Game ctor
+       wires &sys). The three building methods below walk sys->bodies; never
+       null once wired. */
+    System *sys = nullptr;
+
+    /* Re-express the Bullet world's static content when the active ship's frame
+       changes (see worldFrame). Cheap no-op otherwise. */
+    void syncWorldFrame();
+    /* Drive every driven building's collider pose to the current instant
+       (pure f(time)); the tick calls it while paused / at rails warp, and boot
+       + load-commit call it before the rails check so a parked ship finds its deck. */
+    void driveBuildingPoses();
+    /* The proximity gate: a driven building's collider is in the world only while
+       a ship is near. Per tick, and once before the boot/commit rails check so
+       isGrounded can see the deck. */
+    void gateBuildingColliders(double prox_fly_on, double prox_fly_off);
 };
 
 /* The one world: a TU-local static in physics.cpp; this is the reach point for

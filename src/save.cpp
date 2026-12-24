@@ -1750,8 +1750,8 @@ void commitSaveWorld(Game &g, BuiltSave *bp, bool fleetAlreadyGone) {
        branch: a ship saved frozen on a platform deck needs the deck in the
        world for isGrounded to re-freeze it (#850). setTime clocked the frame
        tree; this clocks the collider poses the gate measures against. */
-    g.driveBuildingPoses();
-    g.gateBuildingColliders();
+    simWorld().driveBuildingPoses();
+    simWorld().gateBuildingColliders(g.args.prox_fly_on, g.args.prox_fly_off);
 
     /* Hulls that a saved kerbal is gripping, collected before the world-state
        loop parks anything. A host stays in the world whatever its own onRails

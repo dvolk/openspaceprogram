@@ -1,7 +1,7 @@
 # A mission armed on an air platform must start standing ON its deck (#977).
 #
 # A driven building's collider is in the physics world only while the proximity
-# gate keeps it there (Game::gateBuildingColliders), and the tick loop runs the
+# gate keeps it there (World::gateBuildingColliders), and the tick loop runs the
 # ships' own pass BEFORE that gate: flyAscent at tick.cpp:235, the gate at :325.
 # So on the first tick of a run spawned at venus_cloud_platform the deck was a
 # hole in the world. Measured with a temporary probe in Vehicle::isGrounded(): the

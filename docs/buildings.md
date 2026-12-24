@@ -142,7 +142,7 @@ never moves and carries no bubble.
 
 Driven poses advance on the PHYSICS substep clock (`tick.cpp`): each substep
 re-evaluates `tickPose` at `tSub`, and the last substep lands exactly on
-`g.time` — no boundary jump. `Game::driveBuildingPoses` covers the frame-rate
+`g.time` — no boundary jump. `World::driveBuildingPoses` covers the frame-rate
 pass (and a paused game, so a spawn is observable — flight/860). The collider
 stays STATIC, never kinematic: a teleported kinematic body did not block the
 ship in this Bullet build (#848, still open). `writeColliderPose` writes the

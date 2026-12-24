@@ -1243,18 +1243,6 @@ struct Game {
        --cull-radius. Collects the victims first and retires after the walk,
        because retire() erases from `vehicles`. */
     void cullFarDebris();
-    /* Re-express the Bullet world's static content when the active ship's
-       frame changes (see worldFrame). Cheap no-op otherwise. */
-    void syncWorldFrame();
-    /* Drive every driven building's collider pose to the current instant
-       (pure f(time)). The tick calls this while paused / at rails warp; boot
-       and load-commit call it before the rails check, so a ship parked on a
-       deck finds its deck where the clock says it is. */
-    void driveBuildingPoses();
-    /* The proximity gate: a driven building's collider is in the world only
-       while a ship is near. Per tick, and once before the boot/commit rails
-       check so isGrounded can see the deck. */
-    void gateBuildingColliders();
     /* The active ship's port against every other live ship's port -- close, aligned
        and slow enough, merge. */
     void updateDocking();

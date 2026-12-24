@@ -1617,8 +1617,8 @@ int main(int argc, char **argv)
            SoI frames: a ship spawned on a platform deck is grounded only once
            it rides the deck's bubble at rest AND the deck is in the world
            (#850). */
-        game.driveBuildingPoses();
-        game.gateBuildingColliders();
+        simWorld().driveBuildingPoses();
+        simWorld().gateBuildingColliders(game.args.prox_fly_on, game.args.prox_fly_off);
         for(auto *s : simWorld().vehicles) { s->switchFrames(simWorld().time); }
         bool all_eligible = true;
         for(auto *s : simWorld().vehicles) {
