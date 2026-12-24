@@ -410,11 +410,14 @@ void Game::dropPartWindowsFor(Vehicle *ship) {
                    part_sels.end());
 }
 
-/* The observation boundary (#1685 P1): what the sim records is decided here,
-   from the UI state, once per frame before the tick -- tick() itself reads no
-   overlay/scene/part-window state. */
+/* The adapter boundary (#1685 P1): what the sim records AND the control routing
+   (pilot scene, free camera) are decided here, once per frame before the tick --
+   tick() itself reads no overlay/scene/part-window/camera-mode state. */
 void Game::syncObservation() {
     const bool pilot = curScene(*this).pilot;
+    // Control routing for the tick: the same once-per-frame derivation.
+    ctl_pilot = pilot;
+    ctl_free_cam = (camera->mode == CAM_FREE);
     for(auto *s : vehicles) {
         // F4 overlay and --force-log are two renderings of ONE list (#1328), active
         // ship only, piloting scenes only. Off edge: clear, so a ship that stops

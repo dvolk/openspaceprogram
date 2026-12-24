@@ -727,6 +727,11 @@ struct Game {
        P1): the accumulator reads no SDL clock. logClockMs/smoothingDt still
        read SDL live (scripted-deterministic) -- P1 walls M2 turns explicit. */
     Uint32 frame_now_ms = 0;
+    /* Control routing (#1685 P1): syncObservation derives these once per frame so
+       the tick branches on no scene/camera state. Constant within a frame -- the
+       scene and the camera mode change only between frames. */
+    bool ctl_pilot = false;
+    bool ctl_free_cam = false;
     // The loop's wall clock; the scripted branch never advances it (tick.cpp:401).
     double currentTime = 0.001 * (double)(SDL_GetTicks());
     double accumulator = 0.0;
@@ -1347,9 +1352,9 @@ struct Game {
     void openPartWindow(Vehicle *ship, size_t part, int mx, int my);
     // Its entries would dangle after delete.
     void dropPartWindowsFor(Vehicle *ship);
-    /* Sync what the sim is asked to OBSERVE onto every ship (#1685 P1): the
-       adapter calls it before the tick, so tick() branches on no UI/scene
-       state. Reading the UI here is the point -- this IS the boundary. */
+    /* Sync what the sim is asked to OBSERVE onto every ship, and the control
+       routing (ctl_pilot/ctl_free_cam) the tick branches on (#1685 P1): the
+       adapter calls it before the tick, so tick() reads no UI/scene/camera state. */
     void syncObservation();
     /* The one way a live Vehicle dies: out of Game::vehicles, out of every reference
        the Game and planner hold, and out of the physics world -- then parked in

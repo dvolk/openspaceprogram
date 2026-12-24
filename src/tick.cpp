@@ -472,14 +472,14 @@ void tick(Game &g) {
                    disarm would and must KEEP the grab/jump edges this batch raised
                    (disarm spends them, #1073). Free cam arms nothing, so its suit
                    still owes a neutral tick here. */
-                const bool willArm = s == g.ship && g.camera->mode != CAM_FREE
-                                     && curScene(g).pilot && g.time_accel > 0;
+                const bool willArm = s == g.ship && !g.ctl_free_cam
+                                     && g.ctl_pilot && g.time_accel > 0;
                 if(s->onRails || !s->isEva() || willArm) { continue; }
                 static_cast<Kerbal *>(s)->disarm(vehicles);
             }
         }
 
-        if (g.camera->mode == CAM_FREE) {
+        if (g.ctl_free_cam) {
             /* cam_speed (the -/= ladder) and the roll step are per-TICK amounts:
                scaling by dt*60 keeps the free cam's felt speed off --physics-hz. */
             const double cam_rate = g.dt * 60.0;
@@ -497,9 +497,9 @@ void tick(Game &g) {
         }
 
         // Piloting (orbit / first person). Free cam is a flier: no sticks.
-        if (g.camera->mode != CAM_FREE) {
+        if (!g.ctl_free_cam) {
             bool game_running = (g.time_accel > 0);
-            if(g.ship && curScene(g).pilot) {
+            if(g.ship && g.ctl_pilot) {
             /* #1164: the precision dim. Alt cuts this hull's RCS AUTHORITY for this tick
                only (released by clearRcs() at the top of the tick), and cuts authority
                rather than the command because RCS keys carry a sign, not an amount. Not
