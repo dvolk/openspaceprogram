@@ -68,7 +68,7 @@ glm::vec3 kerbal_complexion(uint64_t id) {
     return pick * (1.0f - kKerbalGreenMix) + kKerbalBaseGreen * kKerbalGreenMix;
 }
 
-/* The tint turns the flat green into the complexion; off-green hues push one
+/* The tint turns the base-green skin into the complexion; off-green hues push one
    shader channel far above 1 and another below it. */
 glm::vec3 kerbal_tint(uint64_t id) {
     return kerbal_complexion(id) / kKerbalBaseGreen;

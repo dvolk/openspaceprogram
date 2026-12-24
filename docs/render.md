@@ -101,10 +101,12 @@ deck to the full canvas, u along the 2 km and v across, with the banked
 shoulders on a dark strip below the edge line), station and dock (gen_station.py
 repacks per-face islands) and balloon platform (gen_platform.py band layout:
 spherical balloons and cylindrical tethers wrap u past 1, folded into the canvas
-by the baker; deck planar). What stays flat: the ladder fill (one grey on the
-now-repacked box), kerbal, and the engine shrouds' 4x4 fills. All 28 canvases
-are pinned in `check_mesh_pins.py`, and the baker refuses a family whose parts
-or buildings do not share the source mesh's UV layout.
+by the baker; deck planar). The EVA kerbal is a baked cucumber skin too
+(`kerbal.png`: ribbed green gherkin, pale warts, stem/blossom scars, base colour
+`KERBAL_RGB` so the roster complexion tint still applies). What stays flat: the
+ladder fill (one grey on the now-repacked box) and the engine shrouds' 4x4
+fills. All 29 canvases are pinned in `check_mesh_pins.py`, and the baker refuses
+a family whose parts or buildings do not share the source mesh's UV layout.
 
 ## 2 · What is still positional, and where the traps are
 

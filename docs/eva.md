@@ -42,10 +42,11 @@ skills on a 1..5 scale. The laws:
   roster name (`CrewRoster::byName`).
 - **The complexion is derived from the id alone** (crew.cpp): a Kronecker
   sequence (fractional parts of id times phi/sqrt2/sqrt3) picks a hue/sat/val,
-  lerped 35% toward the flat suit green — consecutive ids spread apart and the
-  shade is reproducible with nothing stored. `kKerbalBaseGreen` is the literal
-  utils/art/gen_kerbal.py writes; tests/test_roster.cpp pins it so the mirror
-  cannot drift. The tint is complexion / base green.
+  lerped 35% toward the base suit green — consecutive ids spread apart and the
+  shade is reproducible with nothing stored. `kKerbalBaseGreen` is `KERBAL_RGB`
+  in utils/art/gen_kerbal.py, the base colour gen_part_textures.py bakes the
+  cucumber skin around; tests/test_roster.cpp pins it so the mirror cannot
+  drift. The tint is complexion / base green.
 - **The file is ours, so it is stricter than the save reader**:
   `load_crew_roster` throws on any data bug (duplicate id/name, skill outside
   1..5, non-string name) while save.h CLAMPS an out-of-range skill — a save is

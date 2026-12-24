@@ -116,9 +116,9 @@ int main() {
            kerbal -- a roster entry with id 0 is refused above, so the shade
            function is never asked for one (#394). */
 
-        /* kKerbalBaseGreen mirrors the literal utils/art/gen_kerbal.py writes into
-           textures/kerbal.png. A mirror with nothing pinning it drifts, and
-           then the tint no longer produces the complexion it claims to. */
+        /* kKerbalBaseGreen mirrors KERBAL_RGB in utils/art/gen_kerbal.py, the base
+           green gen_part_textures.py bakes the cucumber skin around; unpinned, the
+           tint would drift off the complexion it claims to produce. */
         CHECK(std::abs(kKerbalBaseGreen.r * 255.0f - 60.0f) < 0.01f);
         CHECK(std::abs(kKerbalBaseGreen.g * 255.0f - 200.0f) < 0.01f);
         CHECK(std::abs(kKerbalBaseGreen.b * 255.0f - 60.0f) < 0.01f);

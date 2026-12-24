@@ -16,15 +16,15 @@ enum Skill { SkillPiloting, SkillScience, SkillEngineering, NumSkills };
 
 const char *skill_name(Skill s);
 
-/* The suit texture is one flat green (kKerbalBaseGreen), so the complexion is
-   derived from the roster id alone: stable for the life of a save with nothing
+/* The skin is painted around one base green (kKerbalBaseGreen), so the complexion
+   is derived from the roster id alone: stable for the life of a save with nothing
    to store. Id 0 is refused by the roster file (#394). */
 glm::vec3 kerbal_complexion(uint64_t id);   // the fully lit suit color
 glm::vec3 kerbal_tint(uint64_t id);         // what multiplies the texture to get it
 
-/* The suit texture's flat green, exactly as utils/art/gen_kerbal.py writes it;
-   tests/test_roster.cpp pins this literal so the mirror cannot drift. The UI
-   needs it for swatches (a table row has no texture). */
+/* The base green of the cucumber skin, matching KERBAL_RGB in
+   utils/art/gen_kerbal.py; tests/test_roster.cpp pins this literal so the mirror
+   cannot drift. The UI needs it for swatches (a table row has no texture). */
 const glm::vec3 kKerbalBaseGreen = glm::vec3(60.0f, 200.0f, 60.0f) / 255.0f;
 
 struct KerbalProfile {

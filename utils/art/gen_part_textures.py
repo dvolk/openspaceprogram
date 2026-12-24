@@ -36,6 +36,7 @@ from PIL import Image
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from gen_out import add_args, ship  # noqa: E402
 from gen_wing import WING_UV  # noqa: E402
+from gen_kerbal import KERBAL_RGB, RIDGES, WARTS  # noqa: E402
 
 
 def _rgb(r, g, b):
@@ -725,6 +726,45 @@ def balloon_paint(p, n, uv, d):
     return col
 
 
+KERBAL_GREEN = _rgb(*KERBAL_RGB)
+
+
+def kerbal_paint(p, n, uv, d):
+    """Cucumber skin: base green, seven ribbed ridges, pale warted bumps, stem/scars."""
+    N = p.shape[0]
+    x, y, z = p[:, 0], p[:, 1], p[:, 2]
+    r = np.hypot(x, y)
+    th = np.arctan2(y, x)
+    h = (z - d["zmin"]) / d["h"]
+    col = base(N, KERBAL_GREEN)
+    # Longitudinal ribs: the geometry's seven wavy ridges (gen_kerbal.ridge_cos).
+    ridge = np.cos(RIDGES * th + 0.35 * np.sin(3.0 * math.pi * h))
+    col = col * (0.91 + 0.11 * (0.5 + 0.5 * ridge))[:, None]
+    col = mix(col, KERBAL_GREEN * 0.74, (1.0 - smoothstep(-0.95, -0.45, ridge)) * 0.45)
+    # Broad mottled patches so the skin is not one flat coat.
+    q = (p / 0.75).astype(np.float32)
+    blot = _trilerp(_table(9001), (q * 2.4 + 0.37) % 1.0)
+    col = col * (0.94 + 0.12 * blot)[:, None]
+    # Warts at the same (theta, z) as the geometric bumps: pale spot, soft dark rim.
+    for wt, wz, amp, st, sz in WARTS:
+        dth = (th - wt + math.pi) % (2.0 * math.pi) - math.pi
+        w = np.exp(-0.5 * ((dth / st) ** 2 + ((z - wz) / sz) ** 2))
+        rim = np.exp(-0.5 * ((dth / (st * 1.9)) ** 2 + ((z - wz) / (sz * 1.9)) ** 2))
+        col = mix(col, KERBAL_GREEN * _rgb(1.16, 1.04, 0.68),
+                  np.clip(w * 1.15, 0.0, 1.0) * 0.75)
+        col = mix(col, KERBAL_GREEN * 0.72, np.clip(rim - w, 0.0, 1.0) * 0.55)
+    # Blossom scar on the bottom pole: dark olive ring, pale centre.
+    d_bot = np.sqrt(r * r + (z - d["zmin"]) ** 2)
+    col = mix(col, _rgb(58, 58, 34), (1.0 - smoothstep(0.020, 0.060, d_bot)) * 0.85)
+    col = mix(col, _rgb(122, 108, 62), (1.0 - smoothstep(0.004, 0.018, d_bot)) * 0.8)
+    # Top taper + stem nub: olive green, darker up the stem, pale cut tip.
+    col = mix(col, _rgb(104, 108, 46), smoothstep(0.895, 0.945, h))
+    col = mix(col, _rgb(70, 74, 34), smoothstep(0.95, 0.99, h) * 0.6)
+    d_top = np.sqrt(r * r + (z - (d["zmin"] + d["h"])) ** 2)
+    col = mix(col, _rgb(150, 132, 72), (1.0 - smoothstep(0.004, 0.016, d_top)) * 0.75)
+    return col
+
+
 # family -> (mesh or None, output png name, painter, grain seed, size)
 FAMILIES = {
     "capsule":         ("meshes/capsule.obj", "capsule.png", capsule_paint, 101, 512),
@@ -748,6 +788,8 @@ FAMILIES = {
     "barometer":       ("meshes/barometer.obj", "barometer.png", barometer_paint, 114, 512),
     "rcs_box":         ("meshes/rcs_box.obj", "rcs_box.png", rcs_box_paint, 115, 128),
     "chute":           (None, "chute.png", chute_paint, 116, 128),
+    # The EVA kerbal: the v1 sentient gherkin (KERBAL_RGB base so the roster tint applies).
+    "kerbal":          ("meshes/kerbal.obj", "kerbal.png", kerbal_paint, 131, 512),
     # Plane parts (#1774): one skin shared by every wing and control surface.
     "wing":            ("meshes/wing_r1h1.obj", "wing.png", wing_paint, 120, 1024),
     "gear":            ("meshes/gear.obj", "gear.png", gear_paint, 121, 512),
