@@ -52,8 +52,8 @@ struct SimTuning {
 };
 
 // The per-frame control input product: fillInputs snapshots it once at the fill
-// site; the tick reads it, never the live SDL key array or GameArgs. Trivially
-// copyable, no heap. Clock/ctl flags stay Game-side until the flip (S4.7).
+// site; the tick reads CONTROL from here, never the live SDL key array (the log
+// gate lands in S4.4b). Trivially copyable, no heap; clock/ctl stay Game-side (S4.7).
 struct Inputs {
     SlotProbe held{};             // M2a's one-per-frame read (keys.h; binds + presses ptrs)
     PadState pad;

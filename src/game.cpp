@@ -471,8 +471,8 @@ void Game::syncObservation() {
 }
 
 /* The per-frame control input product (#1685 P1 S4.4): snapshot the held probe,
-   gamepad and settings inputs once at the fill site, so the tick reads one frozen
-   product. Every value is written before LOGIC and constant across the frame. */
+   gamepad and settings inputs once at the fill site (top of LOGIC, before the
+   tick), so the tick reads one frozen product, constant across the frame. */
 void Game::fillInputs() {
     const Uint16 mods = SDL_GetModState();   // Uint32 -> Uint16, as tick's probe always did
     inputs.held = SlotProbe{SDL_GetKeyboardState(nullptr), mods, &binds, &args.sim_presses};

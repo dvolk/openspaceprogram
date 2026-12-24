@@ -1137,7 +1137,8 @@ struct Game {
     View view;
 
     /* The per-frame control input product (#1685 P1 S4.4): fillInputs() snapshots
-       it at the loop's fill site; the tick reads it, never the live SDL/args. */
+       it at the loop's fill site; the tick reads CONTROL from here, never live
+       SDL. The log-gate args reads move in S4.4b. */
     Inputs inputs;
 
     // --- world-stamped caches ------------------------------------------------

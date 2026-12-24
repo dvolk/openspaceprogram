@@ -463,6 +463,9 @@ void tick(Game &g) {
        the fill site (main.cpp), so the tick reads the frozen probe and never the
        live SDL key array. Frozen for the whole tick, as M2a's in-tick read was. */
     const SlotProbe &slotActive = g.inputs.held;
+    /* fillInputs() ran at the fill site before this tick; an unfilled probe's null
+       binds/presses would segfault deep in keys.cpp, so make a wiring miss legible. */
+    assert(slotActive.binds && slotActive.presses);
 
     while (g.accumulator >= g.dt) {
         // Clear per-tick commands so a tick without the keys does not keep
