@@ -2125,6 +2125,7 @@ int main(int argc, char **argv)
         /* Headless hooks first, then the LIVE scene's per-frame step. The
            bodies + registration order are in installHeadlessHooks. */
         game.fireHooks(kHookPreScene);
+        game.syncObservation();   // the observation boundary (#1685 P1), before the tick
         {
             const SceneDef &sc = curScene(game);
             sc.update(game);

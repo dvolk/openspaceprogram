@@ -410,6 +410,40 @@ void Game::dropPartWindowsFor(Vehicle *ship) {
                    part_sels.end());
 }
 
+/* The observation boundary (#1685 P1): what the sim records is decided here,
+   from the UI state, once per frame before the tick -- tick() itself reads no
+   overlay/scene/part-window state. */
+void Game::syncObservation() {
+    const bool pilot = curScene(*this).pilot;
+    for(auto *s : vehicles) {
+        // F4 overlay and --force-log are two renderings of ONE list (#1328), active
+        // ship only, piloting scenes only. Off edge: clear, so a ship that stops
+        // being recorded cannot paint weeks-old arrows when recording reaches it.
+        const bool wantRecord = (show_force_overlay || args.force_log)
+                             && s == ship && pilot;
+        if(!wantRecord && s->recordForceVecs) { s->lastForceVecs.clear(); }
+        s->recordForceVecs = wantRecord;
+        /* #485: the per-surface alpha/q readout is asked for by the overlay (it labels
+           each surface's arrow), by --drag-log, and by an open part window on a
+           STEERING part (#492: the trim slider needs its own surface's angle). Steering
+           only: every lifting part is already measured whether or not watched, so this
+           flag only decides whether a NEUTRAL surface pays for the flow/mount frame its
+           early-out skips -- asking for a wing's window would change what SURFACE counts. */
+        bool partWindowWants = false;
+        for(const PartSel &ps : part_sels) {
+            if(ps.ship != s || ps.part >= s->parts.size()) { continue; }
+            const PartDef *pd = s->parts[ps.part]->def;
+            if(pd != nullptr && pd->isControlSurface()) {
+                partWindowWants = true;
+                break;
+            }
+        }
+        s->recordSurfaceAero = wantRecord
+            || (args.drag_log && s == ship && pilot)
+            || (partWindowWants && pilot);
+    }
+}
+
 void Game::removeVehicle(Vehicle *v) {
     if(std::erase(vehicles, v) == 0) {
         /* retire() only ever gets a vehicle the list holds, and the bulk

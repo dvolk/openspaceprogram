@@ -426,7 +426,9 @@ void tick(Game &g) {
        vehicle before anything can see the frame again. */
     std::vector<Vehicle *> &vehicles = g.vehicles;
 
-    // Sync the difficulty scale onto every ship.
+    // Sync the difficulty scale onto every ship. Observation flags
+    // (recordForceVecs/recordSurfaceAero) moved to Game::syncObservation,
+    // called by the adapter before the tick (#1685 P1) -- tick reads no UI.
     for(auto *s : vehicles) {
         s->m_thrust = 0.0;
         s->exhaust_scale = g.args.exhaust_scale;
@@ -434,31 +436,6 @@ void tick(Game &g) {
         s->hull_lift_scale = g.args.hull_lift_scale;   // the hull's own lift, off or on
         s->dv_log_enabled = g.args.dv_log;
         s->sas_policy = g.sas_policy;   // the pilot-vs-SAS rule, per tick (#421)
-        // F4 overlay and --force-log are two renderings of ONE list (#1328), active
-        // ship only, piloting scenes only. Off edge: clear, so a ship that stops
-        // being recorded cannot paint weeks-old arrows when recording reaches it.
-        const bool wantRecord = (g.show_force_overlay || g.args.force_log)
-                             && s == g.ship && curScene(g).pilot;
-        if(!wantRecord && s->recordForceVecs) { s->lastForceVecs.clear(); }
-        s->recordForceVecs = wantRecord;
-        /* #485: the per-surface alpha/q readout is asked for by the overlay (it labels
-           each surface's arrow), by --drag-log, and by an open part window on a
-           STEERING part (#492: the trim slider needs its own surface's angle). Steering
-           only: every lifting part is already measured whether or not watched, so this
-           flag only decides whether a NEUTRAL surface pays for the flow/mount frame its
-           early-out skips -- asking for a wing's window would change what SURFACE counts. */
-        bool partWindowWants = false;
-        for(const PartSel &ps : g.part_sels) {
-            if(ps.ship != s || ps.part >= s->parts.size()) { continue; }
-            const PartDef *pd = s->parts[ps.part]->def;
-            if(pd != nullptr && pd->isControlSurface()) {
-                partWindowWants = true;
-                break;
-            }
-        }
-        s->recordSurfaceAero = wantRecord
-            || (g.args.drag_log && s == g.ship && curScene(g).pilot)
-            || (partWindowWants && curScene(g).pilot);
     }
 
     while (g.accumulator >= g.dt) {

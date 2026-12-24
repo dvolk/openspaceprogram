@@ -1347,6 +1347,10 @@ struct Game {
     void openPartWindow(Vehicle *ship, size_t part, int mx, int my);
     // Its entries would dangle after delete.
     void dropPartWindowsFor(Vehicle *ship);
+    /* Sync what the sim is asked to OBSERVE onto every ship (#1685 P1): the
+       adapter calls it before the tick, so tick() branches on no UI/scene
+       state. Reading the UI here is the point -- this IS the boundary. */
+    void syncObservation();
     /* The one way a live Vehicle dies: out of Game::vehicles, out of every reference
        the Game and planner hold, and out of the physics world -- then parked in
        `retired` until the next sweep frees it. After this only the caller's own
