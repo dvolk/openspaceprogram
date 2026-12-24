@@ -633,7 +633,7 @@ void Game::cancelAscent() {
     ascent_ship = nullptr;
     /* The clock goes back with the hull: a player who was at 10x while the law
        flew did not ask for 10x while flying it themselves. Never UPWARD:
-       simWorld().time_accel 0 is the pause, and a Cancel must not unpause its own game. */
+       time_accel 0 is the pause, and a Cancel must not unpause its own game. */
     if(simWorld().time_accel > 1) { simWorld().time_accel = 1; }
 }
 
@@ -1328,7 +1328,7 @@ bool Game::loadFrom(const std::string &dir) {
                 printf("[load] refused %s: %s\n", dir.c_str(), why.c_str());
                 printf("[load] running game unchanged (t=%.1f, warp %d, "
                        "science score=%d recovered=%zu)\n",
-                       time, simWorld().time_accel, science.score, science.recovered.size());
+                       simWorld().time, simWorld().time_accel, science.score, science.recovered.size());
                 fflush(stdout);
                 toast("Load failed: %s", why.c_str());
                 return false;
@@ -1341,7 +1341,7 @@ bool Game::loadFrom(const std::string &dir) {
                restore -- say what is still standing instead (#301). */
             printf("[load] running game unchanged (t=%.1f, warp %d, "
                    "science score=%d recovered=%zu)\n",
-                   time, simWorld().time_accel, science.score, science.recovered.size());
+                   simWorld().time, simWorld().time_accel, science.score, science.recovered.size());
             fflush(stdout);
             toast("Load failed: %s", e.what());
             return false;

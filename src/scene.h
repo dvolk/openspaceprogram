@@ -72,7 +72,7 @@ struct SceneDef {
     void (*enter)(Game &);   // pushed on top: the camera is already captured
     void (*exit)(Game &);    // popped, or unwound by enterFlight
     // Only the top scene's run. Every scene advances the clock; nothing pauses
-    // per scene -- Game::time_accel is the only gate.
+    // per scene -- World::time_accel is the only gate.
     void (*update)(Game &);
     // Every scene runs it, painted or not: the LOD owns the ground's collision
     // bodies and hud.view is the snapshot the UI reads. VAB skips the LOD (#212).
