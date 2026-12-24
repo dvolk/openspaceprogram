@@ -851,6 +851,10 @@ int main(int argc, char **argv)
     // start bullet; see physics.cpp
     create_physics();
     check_gl_error();
+    /* Boot-assign the log-gate cadences (S4.5a: they moved off Game onto World).
+       Defaults are the CLI defaults; set once from args, not UI-writable. */
+    simWorld().orbit_log_interval_ms = gateIntervalMs(args.orbit_interval);
+    simWorld().record_interval_ms = gateIntervalMs(args.record_interval);
 
     /* get_shader registry owns these: compiled once, shared, never deleted */
     Shader *partsshader = get_shader("res/shaders/partsShader",

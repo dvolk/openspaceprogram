@@ -1554,7 +1554,7 @@ void drawUIReadouts(Game &g) {
         // green while this loop draws nothing (#1133). One marks=0 row when the body
         // has none. Degrees, not pixels: a case that reddens on resize pins nothing.
         const bool sm_pub_due = g.args.surfmap_log
-                             && g.logDue(kGateSurfMark, g.logClockMs(), 1000);
+                             && simWorld().logDue(kGateSurfMark, g.logClockMs(), 1000);
         if(sm_pub_due && site_marks.empty()) {
             printf("[surfmark] t=%.1fs body=\"%s\" marks=0\n",
                    simWorld().time, sm_body->name.c_str());
@@ -2353,7 +2353,7 @@ void drawUIReadouts(Game &g) {
     // convention in fmt.h that e2e CHECK parses). Independent of the windows being open.
     if(args.info_log && ship) {
         const Uint32 now_ms = g.logClockMs();
-        if(g.logDue(kGateInfo, now_ms, g.orbit_log_interval_ms)) {
+        if(simWorld().logDue(kGateInfo, now_ms, simWorld().orbit_log_interval_ms)) {
             const TerrainBody *b = ship->m_parent;
             const double altAsl = view.alt_asl;
             const PoseSituation ps = poseSituation(

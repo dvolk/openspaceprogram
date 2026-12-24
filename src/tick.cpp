@@ -873,7 +873,7 @@ void tick(Game &g) {
         // orbital, rotating for air). AFTER the substeps (the pose is exactly at
         // simWorld().time); outside the pause gate so a paused spawn is observable too.
         if(g.inputs.log.dbg_log
-           && g.logDue(kGateBldg, g.logClockMs(), g.orbit_log_interval_ms)) {
+           && simWorld().logDue(kGateBldg, g.logClockMs(), simWorld().orbit_log_interval_ms)) {
             for(TerrainBody *b : g.sys.bodies) {
                 for(StaticBuilding *p : b->pads) {
                     if(!p->driven()) { continue; }
@@ -894,7 +894,7 @@ void tick(Game &g) {
 
         /* --spin-log (or --radial-test): spin diagnostics. */
         if(simWorld().ship && (g.inputs.log.spin_log_enabled || g.inputs.log.radial_test_active)) {
-            if(g.logDue(kGateSpin, g.logClockMs(), kStateLogMs)) {
+            if(simWorld().logDue(kGateSpin, g.logClockMs(), kStateLogMs)) {
                 spin_log(simWorld().ship, simWorld().time);
             }
         }
@@ -904,7 +904,7 @@ void tick(Game &g) {
            from the ship, and a per-ship sample taken on different ticks is not
            one snapshot of the fleet (#367). */
         if(g.inputs.log.mass_log) {
-            if(g.logDue(kGateMass, g.logClockMs(), kStateLogMs)) {
+            if(simWorld().logDue(kGateMass, g.logClockMs(), kStateLogMs)) {
                 for(auto *s : vehicles) { mass_log(s, simWorld().time); }
             }
         }
@@ -922,7 +922,7 @@ void tick(Game &g) {
            Nothing here compares Bullet to the frame model: a hull's COM IS its Bullet
            transform, so any such column would print 0.0000 forever. */
         if(simWorld().ship && g.inputs.log.fleet_log && simWorld().ship->m_parent != nullptr) {
-            if(g.logDue(kGateFleet, g.logClockMs(), g.orbit_log_interval_ms)) {
+            if(simWorld().logDue(kGateFleet, g.logClockMs(), simWorld().orbit_log_interval_ms)) {
                 Frame *node = simWorld().ship->m_parent->frame;
                 glm::dvec3 ap(0.0), av(0.0);
                 simWorld().ship->comStateIn(node, ap, av);
@@ -947,7 +947,7 @@ void tick(Game &g) {
         /* --fuel-log: fuel mass + links + the fleet consumables hash (#1685 M2b:
            two scripted runs of one segment land on the same uint64_t). */
         if(simWorld().ship && g.inputs.log.fuel_log) {
-            if(g.logDue(kGateFuel, g.logClockMs(), kStateLogMs)) {
+            if(simWorld().logDue(kGateFuel, g.logClockMs(), kStateLogMs)) {
                 simWorld().ship->fuel_log(simWorld().time);
                 g.sink.printf("[fuelhash] t=%.3fs fleet=%016llx\n", simWorld().time,
                               (unsigned long long)fleetConsumablesHash(simWorld().vehicles));
@@ -961,21 +961,21 @@ void tick(Game &g) {
            prints nothing. */
         if(simWorld().ship && g.inputs.log.drain_log) {
             if(simWorld().time_accel != 0) { simWorld().ship->drainSample(g.tickSim()); }
-            if(g.logDue(kGateDrain, g.logClockMs(), kStateLogMs)) {
+            if(simWorld().logDue(kGateDrain, g.logClockMs(), kStateLogMs)) {
                 simWorld().ship->drain_log(simWorld().time);
             }
         }
 
         /* --power-log: power balance. */
         if(simWorld().ship && g.inputs.log.power_log) {
-            if(g.logDue(kGatePower, g.logClockMs(), kStateLogMs)) {
+            if(simWorld().logDue(kGatePower, g.logClockMs(), kStateLogMs)) {
                 simWorld().ship->power_log(simWorld().time);
             }
         }
 
         /* --prop-log: one row per disc -- the shaft's bill and the painter's angle. */
         if(simWorld().ship && g.inputs.log.prop_log) {
-            if(g.logDue(kGateProp, g.logClockMs(), kStateLogMs)) {
+            if(simWorld().logDue(kGateProp, g.logClockMs(), kStateLogMs)) {
                 simWorld().ship->prop_log(simWorld().time);
             }
         }
@@ -985,7 +985,7 @@ void tick(Game &g) {
            paying?") about the same wall-clock cadence, and the row re-derives the
            row set rather than riding on the sim's -- so it must not run per substep. */
         if(simWorld().ship && g.inputs.log.steer_log) {
-            if(g.logDue(kGateSteer, g.logClockMs(), kStateLogMs)) {
+            if(simWorld().logDue(kGateSteer, g.logClockMs(), kStateLogMs)) {
                 simWorld().ship->steering_log(simWorld().time);
             }
         }
@@ -993,7 +993,7 @@ void tick(Game &g) {
         /* --slew-log: autopilot state. 10Hz, not 2Hz: a slew is a turn being
            steered, and at 2Hz the error curve is undersampled. */
         if(simWorld().ship && g.inputs.log.slew_log_enabled) {
-            if(g.logDue(kGateSlew, g.logClockMs(), kSlewLogMs)) {
+            if(simWorld().logDue(kGateSlew, g.logClockMs(), kSlewLogMs)) {
                 simWorld().ship->slew_log(simWorld().time);
             }
         }
@@ -1003,7 +1003,7 @@ void tick(Game &g) {
            why in one line instead of being inferred from the orbit rows. */
         if(simWorld().ship && g.ascent && simWorld().ship == g.ascent_ship && simWorld().ship->m_parent && g.inputs.log.ascent_log) {
             const Uint32 now_ms = g.logClockMs();
-            if(g.logDue(kGateAscent, now_ms, g.orbit_log_interval_ms)) {
+            if(simWorld().logDue(kGateAscent, now_ms, simWorld().orbit_log_interval_ms)) {
                 const AscentLaw &law = *g.ascent;
                 const OrbitElements &o = law.elements();
                 const bool conic = law.conicOk();
@@ -1082,7 +1082,7 @@ void tick(Game &g) {
         // --orbit-log: orbital elements in the body's inertial frame.
         if(simWorld().ship && g.inputs.log.orbit_log) {
             const Uint32 now_ms = g.logClockMs();
-            if(g.logDue(kGateOrbit, now_ms, g.orbit_log_interval_ms)) {
+            if(simWorld().logDue(kGateOrbit, now_ms, simWorld().orbit_log_interval_ms)) {
                 const double mu = simWorld().ship->m_parent->mu;
                 glm::dvec3 o_pos, o_vel;
                 /* One spelling of the lift to the body's inertial node, valid
@@ -1141,7 +1141,7 @@ void tick(Game &g) {
            resampling (their t= still differ: independent gates fire on different ticks). */
         if(simWorld().ship && g.inputs.log.dv_log) {
             const Uint32 now_ms = g.logClockMs();
-            if(g.logDue(kGateDv, now_ms, g.orbit_log_interval_ms)) {
+            if(simWorld().logDue(kGateDv, now_ms, simWorld().orbit_log_interval_ms)) {
                 simWorld().ship->dv_log(simWorld().time);
             }
         }
@@ -1149,7 +1149,7 @@ void tick(Game &g) {
         // --dbg-log: ship pos/alt/vel in its own frame
         if(simWorld().ship && g.inputs.log.dbg_log) {
             const Uint32 now_ms = g.logClockMs();
-            if(g.logDue(kGateDbg, now_ms, g.orbit_log_interval_ms)) {
+            if(simWorld().logDue(kGateDbg, now_ms, simWorld().orbit_log_interval_ms)) {
                 glm::dvec3 p = simWorld().ship->get_center_of_mass();
                 glm::dvec3 v = simWorld().ship->GetVel();
                 /* pos/vel stay frame-local (honest about the ship's frame);
@@ -1192,7 +1192,7 @@ void tick(Game &g) {
            authored this", not zero. NO EXTINCTION/ECLIPSE: flux is top-of-atmosphere. */
         if(simWorld().ship && g.inputs.log.solar_log) {
             const Uint32 now_ms = g.logClockMs();
-            if(g.logDue(kGateSolar, now_ms, g.orbit_log_interval_ms)) {
+            if(simWorld().logDue(kGateSolar, now_ms, simWorld().orbit_log_interval_ms)) {
                 const glm::dvec3 p = simWorld().ship->GetRootPos();
                 const double lum = (g.sun && g.sun->frame)
                                  ? g.sun->star_luminosity : 0.0;
@@ -1394,7 +1394,7 @@ void tick(Game &g) {
 
         if(simWorld().ship && g.inputs.log.drag_log) {
             const Uint32 now_ms = g.logClockMs();
-            if(g.logDue(kGateDrag, now_ms, g.orbit_log_interval_ms)) {
+            if(simWorld().logDue(kGateDrag, now_ms, simWorld().orbit_log_interval_ms)) {
                 const glm::dvec3 v = simWorld().ship->GetVel();
                 char aoa_txt[24];
                 if(simWorld().ship->lastDragAlphaValid) {
@@ -1750,7 +1750,7 @@ void tick(Game &g) {
            show the sum, so a bed cannot ask which part the waterline cut. */
         if(simWorld().ship && g.inputs.log.water_log) {
             const Uint32 now_ms = g.logClockMs();
-            if(g.logDue(kGateWater, now_ms, g.orbit_log_interval_ms)) {
+            if(simWorld().logDue(kGateWater, now_ms, simWorld().orbit_log_interval_ms)) {
                 const Vehicle *s = simWorld().ship;
                 g.sink.printf("[water] t=%.1fs depth=%.2f m vol=%.3f m3 frac=%.3f "
                        "Fb=%.1f N Fd=%.1f N vrel=%.2f m/s wet=%d\n",
@@ -1779,7 +1779,7 @@ void tick(Game &g) {
            the plot's problem either. */
         if(simWorld().ship != nullptr) {
             const Uint32 now_ms = g.logClockMs();
-            if(g.logDue(kGateRec, now_ms, g.record_interval_ms)) {
+            if(simWorld().logDue(kGateRec, now_ms, simWorld().record_interval_ms)) {
                 // The ring's clock starts at ITS first sample: the trace's
                 // started_ms only exists if --record opened a file.
                 if(!g.view.ring_armed) {
@@ -1839,7 +1839,7 @@ void tick(Game &g) {
            closed). */
         if(simWorld().ship && g.inputs.log.force_log) {
             const Uint32 now_ms = g.logClockMs();
-            if(g.logDue(kGateForce, now_ms, g.orbit_log_interval_ms)) {
+            if(simWorld().logDue(kGateForce, now_ms, simWorld().orbit_log_interval_ms)) {
                 if(simWorld().ship->onRails) {
                     g.sink.printf("[force] t=%.1fs hull=\"%s\" on-rails: no force pass this tick;"
                            " the last stepped substep's list and the [drag] row's |F|="
@@ -1918,7 +1918,7 @@ void tick(Game &g) {
         // --att-log: the ship's nose + angular velocity (attitude-physics e2e)
         if(simWorld().ship && g.inputs.log.att_log) {
             const Uint32 now_ms = g.logClockMs();
-            if(g.logDue(kGateAtt, now_ms, g.orbit_log_interval_ms)) {
+            if(simWorld().logDue(kGateAtt, now_ms, simWorld().orbit_log_interval_ms)) {
                 simWorld().ship->att_log(simWorld().time);
             }
         }
@@ -1933,7 +1933,7 @@ void tick(Game &g) {
            time_accel; runs over all ships (frozen-in deformation shows on
            idle/railed ones). */
         if(g.inputs.log.compound_check) {
-            if(g.logDue(kGateCompound, g.logClockMs(), g.orbit_log_interval_ms)) {
+            if(simWorld().logDue(kGateCompound, g.logClockMs(), simWorld().orbit_log_interval_ms)) {
                 for(auto *s : vehicles) { s->compoundCheck(simWorld().time); }
             }
         }
@@ -1942,7 +1942,7 @@ void tick(Game &g) {
            drawn mesh. Not gated on time_accel -- a landed hull you are NOT flying
            is the common case, and the rows are once per interval like compound-check. */
         if(g.inputs.log.leg_log) {
-            if(g.logDue(kGateLeg, g.logClockMs(), g.orbit_log_interval_ms)) {
+            if(simWorld().logDue(kGateLeg, g.logClockMs(), simWorld().orbit_log_interval_ms)) {
                 for(auto *s : vehicles) { s->logLegContacts(simWorld().time); }
             }
         }
@@ -1950,7 +1950,7 @@ void tick(Game &g) {
         // --eva-log: the kerbal's mode + state (the EVA e2e assertions)
         if(simWorld().ship && g.inputs.log.eva_log && simWorld().ship->isEva()) {
             const Uint32 now_ms = g.logClockMs();
-            if(g.logDue(kGateEva, now_ms, g.orbit_log_interval_ms)) {
+            if(simWorld().logDue(kGateEva, now_ms, simWorld().orbit_log_interval_ms)) {
                 Kerbal *k = static_cast<Kerbal *>(simWorld().ship);
                 const glm::dvec3 p = k->get_center_of_mass();
                 const glm::dvec3 v = k->GetVel();

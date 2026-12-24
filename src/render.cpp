@@ -72,7 +72,7 @@ static void camShakeStep(Game &g, Vehicle *ship) {
     // follow the tick (replays); wall-clock tracks fps, so tests pin row count,
     // not amplitudes (#475).
     if(g.args.shake_log) {
-        if(g.logDue(kGateShake, g.logClockMs(), g.orbit_log_interval_ms)) {
+        if(simWorld().logDue(kGateShake, g.logClockMs(), simWorld().orbit_log_interval_ms)) {
             printf("[shakelog] t=%.3fs a=%.3f m/s2 amp=%.4f m "
                    "off=[%+.4f %+.4f %+.4f]\n",
                    simWorld().time, a, target,
@@ -334,7 +334,7 @@ static float skyGain(Game &g, Frame *rf, TerrainBody *sun, Camera *camera,
     const float gain = (float)(1.0 + (g.sky_dim - 1.0) * t);
     // --sky-dim-log: gate AND fade follow the tick under --sim-steps (replays);
     // wall-clock fade=/gain= still track frame rate (#475).
-    if(g.args.sky_dim_log && g.logDue(kGateSkyDim, g.logClockMs(), 200)) {
+    if(g.args.sky_dim_log && simWorld().logDue(kGateSkyDim, g.logClockMs(), 200)) {
         std::printf("[skydim] t=%.1fs sun_off=%.1f limb=%.1f in_view=%.2f "
                     "lit=%.2f fade=%.2f gain=%.3f\n", simWorld().time,
                     axl * 180.0 / std::numbers::pi,
@@ -702,7 +702,7 @@ void refreshWorld(Game &g) {
             const Uint32 now_ms = g.logClockMs();
             // One gate for these three rows: they get read together, and a second
             // logDue on the same gate in the same frame answers false.
-            if(g.logDue(kGateTerrain, now_ms, g.orbit_log_interval_ms)) {
+            if(simWorld().logDue(kGateTerrain, now_ms, simWorld().orbit_log_interval_ms)) {
                 const TerrainLodStats s =
                     planet->lodStats(planet->CameraInBodyFrame(camera));
                 if(g.args.terrain_log) {
@@ -733,7 +733,7 @@ void refreshWorld(Game &g) {
        which rows print, not their numbers (#475). */
     if(g.args.cam_log) {
         const Uint32 now_ms = g.logClockMs();
-        if(g.logDue(kGateCam, now_ms, g.orbit_log_interval_ms)) {
+        if(simWorld().logDue(kGateCam, now_ms, simWorld().orbit_log_interval_ms)) {
             const char *mode = camera->mode == CAM_ORBIT ? "orbit"
                              : camera->mode == CAM_FREE  ? "free" : "first";
             /* --cam-log field legend. yaw/pitch/dist say where the turntable is,
@@ -929,7 +929,7 @@ static void drawOrbitPlane(Game &g, const glm::dmat4 &VP) {
        axes (equator normal = +Y). */
     if(g.args.plane_log) {
         const Uint32 now_ms = g.logClockMs();
-        if(g.logDue(kGatePlane, now_ms, g.orbit_log_interval_ms)) {
+        if(simWorld().logDue(kGatePlane, now_ms, simWorld().orbit_log_interval_ms)) {
             const double inc = acosUnit(glm::dot(n_orb, n_ref));
             /* The vectors the flight markers were placed FROM (render frame), so a
                marker off its plane shows here. prg (the conic's velocity turned into
@@ -1090,7 +1090,7 @@ static void drawDockLadder(Game &g) {
         /* #873's lesson: say why nothing is drawn, in the same word the window uses, rather
            than letting "stopped" look like "never ran". */
         if(g.args.dockhud_log
-           && g.logDue(kGateDockHud, g.logClockMs(), g.orbit_log_interval_ms)) {
+           && simWorld().logDue(kGateDockHud, g.logClockMs(), simWorld().orbit_log_interval_ms)) {
             printf("[dockhud] t=%.1fs drawn=0 why=%s\n", simWorld().time,
                    Vehicle::dockWhyToken(s.why));
             fflush(stdout);
@@ -1139,7 +1139,7 @@ static void drawDockLadder(Game &g) {
     glDepthMask(hadDepthWrite ? GL_TRUE : GL_FALSE);
     glLineWidth(1.0f);   // global state: the next GL_LINES drawer inherits it
     if(g.args.dockhud_log
-       && g.logDue(kGateDockHud, g.logClockMs(), g.orbit_log_interval_ms)) {
+       && simWorld().logDue(kGateDockHud, g.logClockMs(), simWorld().orbit_log_interval_ms)) {
         /* What the rungs were PLACED by. face/axis are in the active ship's frame (the gate
            confirmed the target shares it); axis is a unit vector a case can hold against the
            port's bore. faceout = the gap between the two PRESENTED faces along the target's
@@ -1181,7 +1181,7 @@ static std::string alongText(const hsi::Read &r) {
 static void drawApproachGates(Game &g) {
     const hsi::Approach a = hsi::approach(simWorld().ship, g.hsiSite(), simWorld().time);
     const bool logDue = g.args.gatehud_log
-                     && g.logDue(kGateGateHud, g.logClockMs(), g.orbit_log_interval_ms);
+                     && simWorld().logDue(kGateGateHud, g.logClockMs(), simWorld().orbit_log_interval_ms);
     if(!a.gates.valid) {
         /* #873's lesson: say why nothing is drawn, in the card's own words. funnel= is the
            card's column (hsi::funnelToken): "none" = a pad with no funnel, "outofreach" = the
@@ -1315,7 +1315,7 @@ void paintWorld(Game &g) {
            frame paid for the march or reused it -- the thing #1457 changed and nothing
            else could see. lit= because the uniform named `shadow` reads 1 = SUNLIT. */
         const bool padLog = g.args.pad_shadow_log
-                          && g.logDue(kGatePadShadow, g.logClockMs(), 200);
+                          && simWorld().logDue(kGatePadShadow, g.logClockMs(), 200);
         // one per home body; StaticBuilding::Draw culls itself off-body
         for(auto *b : planets) {
             for(auto *p : b->pads) {
@@ -1686,7 +1686,7 @@ void paintWorld(Game &g) {
                the shared inertial frame; rel_spd is a closing speed, not a burn. Paint pass
                only: --no-paint prints nothing. */
             if(g.args.relvel_log
-               && g.logDue(kGateRelVel, g.logClockMs(), g.orbit_log_interval_ms)) {
+               && simWorld().logDue(kGateRelVel, g.logClockMs(), simWorld().orbit_log_interval_ms)) {
                 printf("[relvel] t=%.1fs target=\"%s\" kind=%s rel_spd=%.4f m/s "
                        "tgt_v=%.4f m/s rel=[%.4f %.4f %.4f]\n",
                        simWorld().time, rel_name, rel_kind, glm::length(relvel),
@@ -1721,7 +1721,7 @@ void paintWorld(Game &g) {
            billboard, dashed if the guard skipped the draw. drawn= is that guard's decision,
            not a GPU receipt. Paint pass only. */
         if(g.args.tgtmark_log
-           && g.logDue(kGateTgtMark, g.logClockMs(), g.orbit_log_interval_ms)) {
+           && simWorld().logDue(kGateTgtMark, g.logClockMs(), simWorld().orbit_log_interval_ms)) {
             char dirbuf[64];
             if(placed) {
                 const glm::dvec3 dn = glm::normalize(g.target_indicator->pos);

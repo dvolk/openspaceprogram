@@ -407,7 +407,7 @@ void TransferPlanner::update(const glm::dvec3 &com, const glm::dvec3 &vel) {
                        "place that does not move\n", t->name);
                 fflush(stdout);
             }
-        } else if(g->logDue(kGateXfer, g->logClockMs(), g->orbit_log_interval_ms)) {
+        } else if(simWorld().logDue(kGateXfer, g->logClockMs(), simWorld().orbit_log_interval_ms)) {
             const char *tn = t->name;
             /* A drawn or logged plan always belongs to the hull in control
                (#809): the subject term dirties on the spot, and whoever retires

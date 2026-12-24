@@ -2,6 +2,9 @@
 // SDL, no Bullet, no GL -- a headless caller can hold one.
 #pragma once
 
+#include <array>
+#include <cassert>
+#include <cstdint>
 #include <memory>
 #include <vector>
 
@@ -10,6 +13,19 @@ class Vehicle;    // vehicle.h -- the list + ship pointers below are non-owning
 struct Frame;     // frame.h   -- the static-content frame
 struct Kerbal;    // eva.h     -- struct Kerbal : Vehicle
 struct System;    // system.h  -- borrowed star system; main owns the one instance
+
+/* Log gates: each throttled log needs its own "last fired" stamp or only the
+   first fires; --sim-steps swaps in the tick clock, so a SIM gate is silent
+   paused and floods at warp (#472). */
+enum LogGate { kGateOrbit, kGateDbg, kGateInfo, kGateAtt, kGateShake,
+               kGateCam, kGateEva, kGateDrag, kGateTerrain, kGatePlane,
+               kGateSkyDim, kGateXfer, kGateDv, kGateCompound, kGateProxSnap,
+               kGateSpin, kGateMass, kGateFuel, kGateDrain, kGatePower,
+               kGateSteer, kGateSlew, kGateAscent, kGateRec, kGateSolar,
+               kGateBldg, kGateRelVel, kGateSurfMark, kGateTgtMark, kGateLeg,
+               kGateDockHud, kGateGateHud, kGateFleet, kGateForce, kGateMap,
+               kGatePadShadow, kGateProp, kGateWater,
+               kGateCount };
 
 /* The sim's world, owned. UI/scene fields are deliberately NOT at home:
    tick() reads those today (architecture.md P1), and World is where they
@@ -50,6 +66,22 @@ struct World {
        wires &sys). The three building methods below walk sys->bodies; never
        null once wired. */
     System *sys = nullptr;
+
+    /* Wall-clock log gates (--orbit-interval). DEFAULTS ARE LAW: boot assigns
+       both from args (main.cpp, after create_physics); the defaults are the CLI
+       defaults, so an unassigned read is correct. */
+    uint32_t orbit_log_interval_ms = 1000;
+    uint32_t record_interval_ms = 250;
+    std::array<uint32_t, kGateCount> log_last_ms = {};
+
+    // True once per interval_ms, stamping the gate as it fires.
+    bool logDue(LogGate gate, uint32_t now_ms, uint32_t interval_ms) {
+        assert(gate >= 0 && gate < kGateCount);
+        uint32_t &last = log_last_ms[(size_t)gate];
+        if(now_ms - last < interval_ms) { return false; }
+        last = now_ms;
+        return true;
+    }
 
     /* Re-express the Bullet world's static content when the active ship's frame
        changes (see worldFrame). Cheap no-op otherwise. */

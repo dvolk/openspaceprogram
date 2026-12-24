@@ -92,7 +92,7 @@ void pruneOrbitCaches(Game &g) {
         else { it = orbit_caches.erase(it); pruned++; }
     }
     rail_prunes_total += pruned;
-    if(g.args.map_log && g.logDue(kGateMap, g.logClockMs(), g.orbit_log_interval_ms)) {
+    if(g.args.map_log && simWorld().logDue(kGateMap, g.logClockMs(), simWorld().orbit_log_interval_ms)) {
         printf("[maprail] t=%.1fs rails=%zu hulls=%zu keys=%zu pruned=%zu total=%zu\n",
                simWorld().time, orbit_caches.size(), simWorld().vehicles.size(), live.size(),
                pruned, rail_prunes_total);

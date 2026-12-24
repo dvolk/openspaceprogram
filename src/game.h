@@ -38,6 +38,7 @@
 #include "siminput.h" // TimeSeries
 #include "staging.h"  // StageRow (the Staging window's cached table)
 #include "timestep.h"  // scriptedClockMs (--sim-steps)
+#include "world.h"     // World (the sim state): LogGate + simWorld() reach (#1685)
 #include "terrain.h"  // TerrainBody
 #include "worldstamp.h"  // the world-generation stamp (#1685 P0)
 #include "world.h"     // World + simWorld(): the sim clock scalars live there (#1685 P1 S4.5)
@@ -591,20 +592,6 @@ inline PoseSituation poseSituation(const TerrainBody *body, const glm::vec3 &dir
    question.h: answered on a LATER frame, so onAnswer must capture IDENTITY
    (a name, an id), never a pointer -- the subject can be gone by then. */
 
-/* Log gates: each throttled log needs its own "last fired" clock, or only the
-   first one fires. Wall-clock unless --sim-steps swaps in the tick clock for a
-   scripted run (#472): a SIM-clock gate prints nothing while paused and floods
-   at warp (#374). All share --orbit-interval except the fixed-cadence ones. */
-enum LogGate { kGateOrbit, kGateDbg, kGateInfo, kGateAtt, kGateShake,
-               kGateCam, kGateEva, kGateDrag, kGateTerrain, kGatePlane,
-               kGateSkyDim, kGateXfer, kGateDv, kGateCompound, kGateProxSnap,
-               kGateSpin, kGateMass, kGateFuel, kGateDrain, kGatePower,
-               kGateSteer, kGateSlew, kGateAscent, kGateRec, kGateSolar,
-               kGateBldg, kGateRelVel, kGateSurfMark, kGateTgtMark, kGateLeg,
-               kGateDockHud, kGateGateHud, kGateFleet, kGateForce, kGateMap,
-               kGatePadShadow, kGateProp, kGateWater,
-               kGateCount };
-
 /* A headless test hook (cli.h --atlas-dump / --map-dump): fires act() once, at/after
    ms on the schedule clock (Game::schedClockMs()). Registered at boot by
    installHeadlessHooks (main.cpp); registration order within a phase IS the firing
@@ -779,16 +766,6 @@ struct Game {
     // jobs.poll() runs the finished jobs' main-thread continuations (job.h).
     JobRunner jobs;
 
-    // --- the wall-clock log gates (--orbit-interval; tick.cpp + xfer-log) --
-    // Each log needs its own "last fired" clock, or only the first one fires. Both
-    // conversions go through gateIntervalMs (cli.h): the gates count Uint32 ms,
-    // so the range is the law and belongs with the flag that fills it (#673).
-    const Uint32 orbit_log_interval_ms = gateIntervalMs(args.orbit_interval);
-    // The recorder's cadence is its own knob (--record-interval, #662): a trace
-    // at the log rate would be a 3 MB file for one ascent, and at the tick rate
-    // it is one for a cruise.
-    const Uint32 record_interval_ms = gateIntervalMs(args.record_interval);
-
     /* --- flight recorder (#662) --- A trace's identity sits HERE, not on a
        Vehicle: staging hands control to a different Vehicle and #297 retires the
        dropped half, so a vessel-hung recorder would close its own file mid-flight.
@@ -847,16 +824,6 @@ struct Game {
        sky fade) but a SCRIPTED run must replay: under --sim-steps the tick is its
        step. The wall-clock branch is exactly what it always was. #475. */
     double smoothingDt(Uint32 &last_ms) const { return clock.smoothingDt(last_ms); }
-
-    // True once per interval_ms, stamping the gate as it fires.
-    bool logDue(LogGate gate, Uint32 now_ms, Uint32 interval_ms) {
-        assert(gate >= 0 && gate < kGateCount);
-        Uint32 &last = log_last_ms[(size_t)gate];
-        if(now_ms - last < interval_ms) { return false; }
-        last = now_ms;
-        return true;
-    }
-    std::array<Uint32, kGateCount> log_last_ms = {};
 
     // --- --pose-jitter (render.cpp) -----------------------------------------
     /* The previous DRAWN sample plus what it was taken against. Re-armed whenever

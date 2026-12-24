@@ -1215,9 +1215,9 @@ bool Game::openRecorder(Uint32 now_ms) {
     rec.rows = 0;
     fprintf(rec.f, "#rec v%d channels=%s\n", kRecVersion, recChannels());
     fprintf(rec.f, "#ship=\"%s\" interval_ms=%u t0=%.3f\n",
-            who.c_str(), record_interval_ms, simWorld().time);
+            who.c_str(), simWorld().record_interval_ms, simWorld().time);
     fflush(rec.f);
-    printf("record: %s (one row per %u ms)\n", rec.path.c_str(), record_interval_ms);
+    printf("record: %s (one row per %u ms)\n", rec.path.c_str(), simWorld().record_interval_ms);
     fflush(stdout);
     return true;
 }
@@ -2392,7 +2392,7 @@ void Game::updateProximity() {
         /* Wall clock like every other throttled log: a SIM-clock stamp floods at warp
            and goes quiet once a load rewinds `time` under it (#374). The snapshot still
            only runs while unpaused -- lifting the print would mean lifting the pass. */
-        if(logDue(kGateProxSnap, logClockMs(), orbit_log_interval_ms)) {
+        if(simWorld().logDue(kGateProxSnap, logClockMs(), simWorld().orbit_log_interval_ms)) {
             printf("[prox] t=%.3f regime=%s r_on=%.0f r_off=%.0f close_v=%.1f\n",
                    simWorld().time, grounded ? "ground" : "fly", r_on, r_off,
                    args.prox_close_v);
