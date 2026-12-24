@@ -608,10 +608,10 @@ void tick(Game &g) {
                game_running (a paused sim runs no laws) and on the hull it was armed on
                -- the law does not know which ship it talks to, so switching must not
                hand the autopilot to another (#610). */
-            if(g.ascent && game_running && simWorld().ship == g.ascent_ship) {
-                const bool was_flying = g.ascent->active();
+            if(simWorld().ascent && game_running && simWorld().ship == simWorld().ascent_ship) {
+                const bool was_flying = simWorld().ascent->active();
                 bool want_stage = false;
-                flyAscent(*simWorld().ship, *g.ascent, simWorld().tickSim(), &want_stage);
+                flyAscent(*simWorld().ship, *simWorld().ascent, simWorld().tickSim(), &want_stage);
                 if(want_stage) {
                     /* The press lives here, not in the driver: separating a hull
                        restructures the world (new Vehicle, chutes, deduped names), so
@@ -633,7 +633,7 @@ void tick(Game &g) {
                        extractSubtreeAsShip keeps the parent's parts in the parent and
                        stageVehicle never reassigns World::ship, so neither needs
                        repointing (asserted -- if that changes, the law flies a husk). */
-                    assert(simWorld().ship == g.ascent_ship);
+                    assert(simWorld().ship == simWorld().ascent_ship);
                     /* Tell the law back what happened (#941): its only feedback was
                        stages_left, which a refusal leaves put, so a once-per-value latch
                        made every refusal permanent. Both refusals are reported for
@@ -642,17 +642,17 @@ void tick(Game &g) {
                        a root refusal is not fixable up here, so re-asking would spam one
                        row/sec and the law only needs to remember it. NothingSeparated
                        already stepped the counter; NoHull means nothing left to fly. */
-                    if(oc == Game::StageOutcome::CrewRefused) { g.ascent->pressRefused(PressRefusal::Crew); }
-                    else if(oc == Game::StageOutcome::RootRefused) { g.ascent->pressRefused(PressRefusal::Root); }
+                    if(oc == Game::StageOutcome::CrewRefused) { simWorld().ascent->pressRefused(PressRefusal::Crew); }
+                    else if(oc == Game::StageOutcome::RootRefused) { simWorld().ascent->pressRefused(PressRefusal::Root); }
                 }
                 /* The verdict hands the clock back with the hull: a mission only exists
                    to fly the burn, and leaving warp where it left the player coasting
                    through an orbit they no longer fly. Always 1x, not just out of rails
                    warp as the other hand-backs do (#612). */
-                if(was_flying && !g.ascent->active() && simWorld().time_accel > 1) {
+                if(was_flying && !simWorld().ascent->active() && simWorld().time_accel > 1) {
                     simWorld().time_accel = 1;
                     simToast(g.sink, g.view, g.logClockMs() * 0.001,
-                             "Ascent %s: warp 1x", g.ascent->phaseName());
+                             "Ascent %s: warp 1x", simWorld().ascent->phaseName());
                 }
             }
 
@@ -1001,10 +1001,10 @@ void tick(Game &g) {
         /* --ascent-log: the law's own state, so a case can CHECK the phase and the
            cutoff against the same rows that drove the flight, and a failed run says
            why in one line instead of being inferred from the orbit rows. */
-        if(simWorld().ship && g.ascent && simWorld().ship == g.ascent_ship && simWorld().ship->m_parent && g.inputs.log.ascent_log) {
+        if(simWorld().ship && simWorld().ascent && simWorld().ship == simWorld().ascent_ship && simWorld().ship->m_parent && g.inputs.log.ascent_log) {
             const Uint32 now_ms = g.logClockMs();
             if(simWorld().logDue(kGateAscent, now_ms, simWorld().orbit_log_interval_ms)) {
-                const AscentLaw &law = *g.ascent;
+                const AscentLaw &law = *simWorld().ascent;
                 const OrbitElements &o = law.elements();
                 const bool conic = law.conicOk();
                 /* A dash, not a number: a railed hull or mu-less body never got a conic,

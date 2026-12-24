@@ -6,7 +6,11 @@
 #include <cassert>
 #include <cstdint>
 #include <memory>
+#include <optional>
+#include <string>
 #include <vector>
+
+#include "guidance.h"   // AscentLaw (Band 3a ascent carry; light: orbit.h + glm, no SDL)
 
 class PhysicsEngine;
 class Vehicle;    // vehicle.h -- the list + ship pointers below are non-owning
@@ -77,6 +81,16 @@ struct World {
        colliders) lives in: the active ship's frame, synced by syncWorldFrame()
        (#850). nullptr = no active ship yet. */
     Frame *worldFrame = nullptr;
+
+    /* Band 3a carries (#1685 P1), off Game so the step reads no Game; DEFAULTS ARE LAW
+       (ascent empty, ascent_ship null, dock_go_at -1). ascent is mixed-writer like
+       time_accel: Game arms/cancels/clears it, tick mutates it (flyAscent/press). */
+    std::optional<AscentLaw> ascent;
+    Vehicle *ascent_ship = nullptr;
+    /* #1039: the last mate by NAME. updateDocking writes it as the hulls join (panel draws
+       after the gate, #1040); dockedJustNow reads it. Names not pointers: b is retired. */
+    std::string dock_go_a, dock_go_b;
+    double dock_go_at = -1.0;   // log clock (0.001*logClockMs), -1 = never
 
     /* The borrowed star system (main.cpp owns the one instance; the Game ctor
        wires &sys). The three building methods below walk sys->bodies; never

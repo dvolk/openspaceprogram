@@ -185,7 +185,7 @@ static void drawGuidanceWindow(Game &g) {
 
         bool blocked = false;
         char v[32], w[32];
-        const bool flying = g.ascent && g.ascent->active();
+        const bool flying = simWorld().ascent && simWorld().ascent->active();
         auto refuse = [&](bool bad, const std::string &why) {
             if(!bad) { return; }
             blocked = true;
@@ -314,7 +314,7 @@ static void drawGuidanceWindow(Game &g) {
         // Cancel means "give the hull back", so it is for a mission that still holds
         // the hull; calling releaseAscent on a finished mission would close a throttle
         // lever the player set themselves since.
-        ImGui::BeginDisabled(!(g.ascent && g.ascent->active()));
+        ImGui::BeginDisabled(!(simWorld().ascent && simWorld().ascent->active()));
         if(ImGui::Button("Cancel")) {
             g.cancelAscent();
             g.toast("Guidance: ascent cancelled -- hand-flown");
@@ -329,10 +329,10 @@ static void drawGuidanceWindow(Game &g) {
             snprintf(buf, n, fmt, x);
             return buf;
         };
-        const AscentLaw *law = g.ascent ? &*g.ascent : nullptr;
+        const AscentLaw *law = simWorld().ascent ? &*simWorld().ascent : nullptr;
         // The law may speak for another hull (#610): apsides are altitudes over ITS
         // body's datum, so every number below is this-hull-or-dash.
-        const bool here = law != nullptr && g.ascent_ship == ship && b != nullptr;
+        const bool here = law != nullptr && simWorld().ascent_ship == ship && b != nullptr;
         ImGui::Text("status: %s%s", law ? law->phaseName() : "-",
                     law && !here ? " (another ship)" : "");
         ImGui::Text("why: %s", law && law->why()[0] != '\0' ? law->why() : "-");
@@ -2909,9 +2909,9 @@ void drawUIReadouts(Game &g) {
            The checkbox only opens the window -- a mission is a state of the SHIP, so
            closing this does not cancel it. */
         ImGui::Separator();
-        if(g.ascent) {
-            const AscentLaw &law = *g.ascent;
-            if(g.ascent_ship == ship) {
+        if(simWorld().ascent) {
+            const AscentLaw &law = *simWorld().ascent;
+            if(simWorld().ascent_ship == ship) {
                 /* why() stays empty until the law has something to say, and it is
                    the whole of a Failed verdict, so show it whenever it is set. */
                 if(law.why()[0] != '\0') {
@@ -2923,7 +2923,7 @@ void drawUIReadouts(Game &g) {
                 /* The law follows the hull it was armed on: naming it is the
                    difference between "mine stopped" and "yours is flying" (#610). */
                 ImGui::Text("Ascent: %s on '%s' -- not this ship", law.phaseName(),
-                            g.ascent_ship->displayName().c_str());
+                            simWorld().ascent_ship->displayName().c_str());
             }
         } else {
             ImGui::Text("Ascent: idle");

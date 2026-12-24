@@ -600,7 +600,7 @@ void Game::dropVehicleRefs(Vehicle *v) {
     /* An armed ascent law flies exactly one hull. With that hull gone the mission
        is over, and leaving the law armed would let a Vehicle allocated later at
        the same address inherit a flight it was never asked for. */
-    if(ascent_ship == v) { ascent = std::nullopt; ascent_ship = nullptr; }
+    if(simWorld().ascent_ship == v) { simWorld().ascent = std::nullopt; simWorld().ascent_ship = nullptr; }
     /* The map's fit latch holds v too. It is only ever compared, never read,
        but a Vehicle allocated later can land on v's block and read back as
        "same ship", which silently skips the refit a focus change owes us. */
@@ -627,22 +627,22 @@ void Game::armAscent(Vehicle *v) {
        setpoint and throttle lever, and the loser would own a hull it is no longer
        driving. The Guidance window enforces this at Go; the assert is the rule
        stated for the next caller -- the descent law (#612) will forget it. */
-    assert(!(ascent && ascent->active()));
+    assert(!(simWorld().ascent && simWorld().ascent->active()));
     /* The air is read HERE, once, off the hull this mission starts on (#961): a
        fact about the body and the launch point, not a per-tick reading. #962 makes
        it the air ABOVE this hull, so a cloud deck or orbital dock is not credited
        with the sky under it. */
-    ascent = AscentLaw(ascent_ask.target(), airAboveHull(*v));
-    ascent_ship = v;
+    simWorld().ascent = AscentLaw(ascent_ask.target(), airAboveHull(*v));
+    simWorld().ascent_ship = v;
 }
 
 void Game::cancelAscent() {
     /* Let go of the hull first, while it is still here to be told. Clearing the
        law alone is not a Cancel: tick.cpp's gate then stops calling flyAscent, so
        the release pass never runs and the ship keeps steering with no law behind it. */
-    if(ascent && ascent_ship != nullptr) { releaseAscent(*ascent_ship); }
-    ascent = std::nullopt;
-    ascent_ship = nullptr;
+    if(simWorld().ascent && simWorld().ascent_ship != nullptr) { releaseAscent(*simWorld().ascent_ship); }
+    simWorld().ascent = std::nullopt;
+    simWorld().ascent_ship = nullptr;
     /* The clock goes back with the hull: a player who was at 10x while the law
        flew did not ask for 10x while flying it themselves. Never UPWARD:
        time_accel 0 is the pause, and a Cancel must not unpause its own game. */
@@ -1493,7 +1493,7 @@ void Game::clearEphemeralState() {
        so a save taken BEFORE a dock and reloaded within the hold would otherwise keep
        reporting a mate the player just un-did -- and name a hull of the old world while
        doing it. */
-    dock_go_at = -1.0;
+    simWorld().dock_go_at = -1.0;
     /* Per-active-ship, and a teardown has none. Not the only place this needs
        clearing: ui_remove_vehicle hands control to a successor, which must not
        inherit the latch, so it clears its own (game.cpp). */
@@ -1502,8 +1502,8 @@ void Game::clearEphemeralState() {
        WITHOUT dropVehicleRefs -- the bulk `delete v` in resetWorld below. A stale
        ascent_ship lets the next Vehicle at that address inherit a mission. No
        releaseAscent(): the hull is leaving the world. ascent_ask survives. */
-    ascent = std::nullopt;
-    ascent_ship = nullptr;
+    simWorld().ascent = std::nullopt;
+    simWorld().ascent_ship = nullptr;
     /* The combo's selection is NOT the player's fields: it names which law family
        the window offers to arm NEXT, and every family it can name is a mission that
        just went away. A new game opening Guidance on "Transfer" would show no
@@ -1790,16 +1790,16 @@ void Game::select_vehicle(Vehicle *v) {
        must leave the hull alone (#616). releaseControl() took the lever/stick/thrust
        but NOT the law's SlewFree latch -- a LAW's latch is not a player decision.
        Switching PARKS the mission: the law stays armed, re-latching next tick. */
-    if(ascent && ascent->active() && ascent_ship != nullptr) {
-        if(ascent_ship == was) {
-            releaseAscent(*ascent_ship);
+    if(simWorld().ascent && simWorld().ascent->active() && simWorld().ascent_ship != nullptr) {
+        if(simWorld().ascent_ship == was) {
+            releaseAscent(*simWorld().ascent_ship);
             /* The measured state AFTER the release, not the intention: a build that
                stops letting go prints a different word here, which is what the e2e
                case that holds this rule reads. */
             printf("Autopilot: ascent parked on '%s' -- not the selected ship (latch now %s, mission still armed)\n",
-                   ascent_ship->displayName().c_str(),
-                   slewModeName(ascent_ship->slewRequestMode()));
-        } else if(ascent_ship == v) {
+                   simWorld().ascent_ship->displayName().c_str(),
+                   slewModeName(simWorld().ascent_ship->slewRequestMode()));
+        } else if(simWorld().ascent_ship == v) {
             printf("Autopilot: ascent resumed on '%s'\n", v->displayName().c_str());
         }
     }
@@ -2538,9 +2538,9 @@ void Game::updateDocking() {
        one answer the Docking window can never get by asking, the panel draws after the
        gate (#1040), and the next tick's answer is NoArm. Held by NAME: `b` is retired
        below, so there is nothing left to point at. */
-    dock_go_a = a->displayName();
-    dock_go_b = bName;
-    dock_go_at = 0.001 * (double)logClockMs();   // the log clock: ticks under --sim-steps
+    simWorld().dock_go_a = a->displayName();
+    simWorld().dock_go_b = bName;
+    simWorld().dock_go_at = 0.001 * (double)logClockMs();   // the log clock: ticks under --sim-steps
     /* b's parts are already a's, so this frees the empty vessel -- and its hull
        leaves the Bullet world here, not at the sweep, or the ship that just
        swallowed it spends the next substep colliding with a ghost. */
@@ -2566,10 +2566,10 @@ void Game::updateDocking() {
    live names unique. The claim ends with the age bound, a foreign name, or an explicit
    drop (undock / teardown) -- NOT a stage press: a dock seam is not a decoupler seam. */
 bool Game::dockedJustNow(const Vehicle *a, std::string &mate) const {
-    if(a == nullptr || dock_go_at < 0.0) { return false; }
-    if(0.001 * (double)logClockMs() - dock_go_at > kDockGoLife) { return false; }
-    if(a->displayName() != dock_go_a) { return false; }
-    mate = dock_go_b;
+    if(a == nullptr || simWorld().dock_go_at < 0.0) { return false; }
+    if(0.001 * (double)logClockMs() - simWorld().dock_go_at > kDockGoLife) { return false; }
+    if(a->displayName() != simWorld().dock_go_a) { return false; }
+    mate = simWorld().dock_go_b;
     return true;
 }
 
@@ -2631,7 +2631,7 @@ Vehicle *Game::splitSeam(Vehicle *a, Vehicle::DockSeam seam) {
     dropPartWindowsFor(a);
     /* #1039: and the mate goes with the seam -- the latch claims these two hulls
        ARE joined, so a player who presses U has taken the claim back. */
-    dock_go_at = -1.0;
+    simWorld().dock_go_at = -1.0;
     toast("Undocked %s", out->displayName().c_str());
 
     printf("[undock] t=%.3f a=\"%s\" b=\"%s\"\n", simWorld().time, a->displayName().c_str(),

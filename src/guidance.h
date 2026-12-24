@@ -265,7 +265,7 @@ private:
    world, so the caller acts on *want_stage BEFORE the substeps.
    One law per hull, one hull per law: a second mission fights the first for the
    aim and lever channels (the Guidance window refuses a second Go, #612). Keep
-   calling this on the hull the law was armed on -- Game::ascent_ship is the gate.
+   calling this on the hull the law was armed on -- World::ascent_ship is the gate.
    Returns false when there was no aim to send. A zero aim cancels the aim ONLY:
    the throttle write still goes out, because the lever latches. */
 class Vehicle;

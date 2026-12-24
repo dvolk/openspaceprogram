@@ -1367,7 +1367,7 @@ int main(int argc, char **argv)
                schedule the hull flies quote one sky. A deck launch reads what is
                ABOVE the deck -- a cloud platform says 60 km, not the body's 116 km
                (#962). */
-            const AirFacts air = game.ascent ? game.ascent->airFacts() : AirFacts();
+            const AirFacts air = simWorld().ascent ? simWorld().ascent->airFacts() : AirFacts();
             char air_txt[80];
             if(air.overhead > 0.0) {
                 snprintf(air_txt, sizeof(air_txt), "%.0f m of air overhead, %.0f kg/m^2",

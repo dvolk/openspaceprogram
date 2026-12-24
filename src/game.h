@@ -732,13 +732,6 @@ struct Game {
     // --- one-shot on-screen messages (gameui.cpp draws the last N) ----------
     std::vector<ToastMsg> toasts;
 
-    /* #1039: the last mate, held by NAME. updateDocking() writes it the tick the hulls
-       join, because the Docking panel draws AFTER the gate has acted (#1040), so
-       asking dockSituation() later never gets the verdict. Names not pointers: the
-       absorbed hull is retired -- there is nothing left to point at. */
-    std::string dock_go_a, dock_go_b;
-    double dock_go_at = -1.0;   // log clock (0.001*logClockMs), -1 = never
-
     // --- the fixed-timestep loop (tick.cpp) ---------------------------------
     /* The per-frame clock product (#1685 P1 step 4): the loop fills frame_now_ms
        each iteration, the tick tail re-stamps scripted when it spends the budget,
@@ -962,12 +955,7 @@ struct Game {
        one-shot buttons. Held here because the whole Game shares it. */
     Gamepad gamepad;
 
-    /* The ascent autopilot (#400): a law that flies a ship to a circular orbit.
-       Empty until the Guidance window's Go (or --ascent) arms it; tick.cpp steps
-       it after key input. Held here, not in Vehicle, because it is a mission:
-       switching ships used to hand the law to the new one (#610 review). */
-    std::optional<AscentLaw> ascent;
-    Vehicle *ascent_ship = nullptr;
+    /* The flying law (AscentLaw) + its hull are on World now (Band 3a, #1685 P1). */
     /* The Guidance window's fields, kept out of the law on purpose (#612): a
        mission ends and the player wants to see what they had asked for, tweak
        it and re-fly. armAscent() is the one door from these to a flying law, so
