@@ -2022,6 +2022,7 @@ int main(int argc, char **argv)
     while (running == true) {
         loop_frame++;
         const Uint32 iter_start_ms = SDL_GetTicks();
+        game.frame_now_ms = iter_start_ms;   // the tick path's one clock (#1685 P1)
         pf_iter = std::chrono::steady_clock::now();
 
         /* Free the vehicles retired since the last frame (#297). One point per

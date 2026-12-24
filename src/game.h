@@ -719,6 +719,10 @@ struct Game {
     double dock_go_at = -1.0;   // Game::currentTime (wall), -1 = never
 
     // --- the fixed-timestep loop (tick.cpp) ---------------------------------
+    /* This frame's wall ms, supplied by the main loop every iteration (#1685
+       P1): the tick path reads no SDL clock of its own -- the loop is the
+       adapter, and SDL time enters the sim only here. */
+    Uint32 frame_now_ms = 0;
     // The loop's wall clock; the scripted branch never advances it (tick.cpp:239).
     double currentTime = 0.001 * (double)(SDL_GetTicks());
     double accumulator = 0.0;

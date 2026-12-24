@@ -402,7 +402,7 @@ void tick(Game &g) {
         g.sim_frames_run++;   // the press/log clock's base: one per frame
         g.accumulator = g.dt * feed;
     } else {
-        double newTime = (double)(SDL_GetTicks()) * 0.001;
+        double newTime = (double)g.frame_now_ms * 0.001;
         double frameTime = newTime - g.currentTime;
         g.currentTime = newTime;
         g.accumulator += frameTime * feed;
