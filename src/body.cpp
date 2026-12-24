@@ -16,7 +16,8 @@ static bool samePartEnv(const PartEnv &a, const PartEnv &b) {
         && a.hazeParams == b.hazeParams && a.skyParams == b.skyParams
         && a.cloudParams == b.cloudParams && a.cloudTex == b.cloudTex
         && a.seaColor == b.seaColor && a.waterRadius == b.waterRadius
-        && a.camAlt == b.camAlt && a.seaRef == b.seaRef;
+        && a.camAlt == b.camAlt && a.seaRef == b.seaRef
+        && a.camRender == b.camRender && a.atmos == b.atmos;
 }
 
 void setPartEnv(Shader *shader, const PartEnv &env)
@@ -35,6 +36,8 @@ void setPartEnv(Shader *shader, const PartEnv &env)
         shader->setUniform_vec1(PartsU::WaterRadius, env.waterRadius);
         shader->setUniform_vec1(PartsU::CamAlt, env.camAlt);
         shader->setUniform_vec3(PartsU::SeaRef, env.seaRef);
+        shader->setUniform_vec3(PartsU::CamRender, env.camRender);
+        shader->setUniform_vec1(PartsU::Atmos, env.atmos);
         shader->setUniform_i(PartsU::MyTexture, 0);
         shader->setUniform_i(PartsU::CloudTex, 1);
         last_shader = shader;
@@ -85,6 +88,8 @@ void DrawModelAt(const Camera *camera, Mesh *mesh, Shader *shader, Texture *text
     shader->setUniform_vec1(PartsU::Alpha, opts.alpha);
     shader->setUniform_vec3(PartsU::Tint, opts.tint);
     shader->setUniform_vec1(PartsU::FlatLight, opts.flat);
+    shader->setUniform_vec1(PartsU::Roughness, opts.roughness);
+    shader->setUniform_vec1(PartsU::Metal, opts.metal);
     setPartEnv(shader, env);
 
     /* Translucent (ghost) pass: blend, no depth write, so a ghost previews

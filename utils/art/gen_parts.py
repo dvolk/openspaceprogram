@@ -1088,6 +1088,24 @@ def display_name_for(name, ptype, radius, height):
     return "%s (%sm)" % (base, d)
 
 
+# Surface finish (#1772): named table in src/shipdef.cpp; "paint" is omitted.
+GLOSS_FINISH = {"capsule", "nose_cap", "nose_cone", "solar_panel"}
+METAL_FINISH = {"engine", "orbital_engine", "nuclear_engine", "jet", "propeller",
+                "fuel_tank", "jet_tank", "mono_tank", "adapter", "decoupler",
+                "docking_port", "rcs", "rtg", "gear", "leg", "ladder", "barometer"}
+MATTE_FINISH = {"chute", "kerbal"}
+
+
+def finish_for(ptype):
+    if ptype in GLOSS_FINISH:
+        return "gloss"
+    if ptype in METAL_FINISH:
+        return "metal"
+    if ptype in MATTE_FINISH:
+        return "matte"
+    return None
+
+
 def generate(name, ptype, mesh, texture):
     if ptype == "fuel_link":
         e = {"name": name, "type": ptype, "display_name": "Fuel Link"}
@@ -1095,13 +1113,15 @@ def generate(name, ptype, mesh, texture):
         return e
 
     radius, height, volume, planform, extents, bounds, volume_is_shell = mesh_geom(mesh)
-    e = {
-        "name": name,
-        "type": ptype,
+    e = {"name": name, "type": ptype}
+    finish = finish_for(ptype)
+    if finish is not None:
+        e["finish"] = finish
+    e.update({
         "display_name": display_name_for(name, ptype, radius, height),
         "mesh": mesh,
         "texture": texture,
-    }
+    })
     assert mesh.startswith("meshes/"), mesh
     assert texture.startswith("textures/"), texture
 

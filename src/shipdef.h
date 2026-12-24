@@ -199,6 +199,9 @@ struct PartDef {
        together; no sleeve keeps the old pose. */
     std::string sleeve;
     std::string sleeve_texture;
+    /* Surface finish (#1772): named table in shipdef.cpp; "paint" is the default. */
+    float roughness = 0.55f;
+    float metal = 0.0f;
     double mass;          // kg
 
     /* Physical size [m]; the .obj is authored to match (origin centered,

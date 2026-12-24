@@ -61,17 +61,22 @@ though the guard is lexical: a loop spelled with `./` or `../` never repeats the
 joined string, so a 16-deep cap backs it. Expansion is textual, so an include
 above `#version` reaches the driver and the driver refuses it. Nothing is
 include-ONCE: a diamond of chunks injects a chunk twice and the driver calls it a
-redefinition. Eight chunks live in `res/shaders/common/`: `haze.glsl` (the #1497
+redefinition. Nine chunks live in `res/shaders/common/`: `haze.glsl` (the #1497
 law; expects `camRel`, `hazeColor`, `hazeParams`), `daylight.glsl` (the #1624 day
 gate; terrain, ocean, clouds, atmosphere and parts all read it), `skylight.glsl`
-(the #1498 ambient law; terrain and parts, #1770), `skylaw.glsl` (#1715 and
-#1707: one sky colour for the dome that paints it and the sea that mirrors it),
-`water.glsl` (terrain and ocean), `waterfog.glsl` and `cloudshadow.glsl`
+(the #1498 ambient law; terrain and parts, #1770), `specular.glsl` (the GGX sun
+lobe; terrain and parts, #1772), `skylaw.glsl` (#1715, #1707 and #1772: `domeSky`
+for the dome that paints the sky and `skyReflect` for the sea and parts that
+mirror it; expects `daylight.glsl` first), `water.glsl` (terrain and ocean),
+`waterfog.glsl` and `cloudshadow.glsl`
 (terrain, ocean and parts), `noise.glsl` (terrain). Each expects its inputs from
 whoever includes it, so the uniform declarations stay in the programs.
-`partsShader.fs` now takes the body's environment through `PartEnv` (#1770) for
-skylight, haze, murk and cloud shadow; the cloud deck itself is still unfogged
-(#1502) and the ocean keeps its own light law (#1499).
+`partsShader.fs` takes the body's environment through `PartEnv` (#1770) for
+skylight, haze, murk and cloud shadow, and its material response (#1772) shares
+the ground's GGX lobe and the sea's sky mirror; per-part finish (`paint`/`gloss`/
+`metal`/`matte` in `parts.json`, resolved in `shipdef.cpp`) sets roughness/metal.
+The VAB/ghost branch (`flatLight > 0`) stays the old studio look. The cloud deck
+itself is still unfogged (#1502) and the ocean keeps its own light law (#1499).
 
 ## 2 · What is still positional, and where the traps are
 

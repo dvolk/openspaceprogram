@@ -1804,6 +1804,8 @@ void paintVab(Game &g) {
                                * glm::dmat4(bp.localRot);
         DrawOpts opts;
         opts.flat = 0.8f;   // mostly studio light, a touch of bias (the editor look)
+        opts.roughness = bp.def->roughness;
+        opts.metal = bp.def->metal;
         if((int)i == g.vab.selected) { opts.tint = glm::vec3(1.0f, 0.75f, 0.2f); }
         /* The 3D hover and a staging-ladder row point at the same thing: "this part". The
            row has no id to read, so the ship answers instead (#1022). */
@@ -1849,8 +1851,11 @@ void paintVab(Game &g) {
                     const glm::dmat4 model =
                         glm::translate(rp + rr * bp.localPos)
                         * glm::dmat4(rr * bp.localRot);
+                    DrawOpts po = go;
+                    po.roughness = bp.def->roughness;
+                    po.metal = bp.def->metal;
                     DrawModelAt(cam, m, g.partsshader, t, model, sunlight, 1.0f,
-                                glm::dmat4(1.0), go);
+                                glm::dmat4(1.0), po);
                 }
             }
         } else if(!g.vab.armed.empty()) {
@@ -1859,6 +1864,8 @@ void paintVab(Game &g) {
                 Mesh *gm = get_mesh(std::string("res/") + ad->mesh);
                 Texture *gt = get_texture(std::string("res/") + ad->texture);
                 if(gm != nullptr && gt != nullptr) {
+                    go.roughness = ad->roughness;
+                    go.metal = ad->metal;
                     const glm::dmat4 gmodel = glm::translate(g.vab.ghostPos)
                                             * glm::dmat4(g.vab.ghostRot);
                     DrawModelAt(cam, gm, g.partsshader, gt, gmodel, sunlight,

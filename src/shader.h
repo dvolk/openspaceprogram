@@ -126,11 +126,13 @@ namespace PartsU {
 enum Slot : int { MVP, Normal, LightDirection, Shadow, Alpha, Tint, FlatLight,
                   CamRel, EnvOrigin, BodyRot, HazeColor, HazeParams, SkyParams,
                   CloudParams, SeaColor, WaterRadius, CamAlt, SeaRef,
+                  CamRender, Atmos, Roughness, Metal,
                   MyTexture, CloudTex, COUNT };
 inline constexpr std::array<const char *, COUNT> NAMES = {
     "MVP", "Normal", "lightDirection", "shadow", "alpha", "tint", "flatLight",
     "camRel", "envOrigin", "bodyRot", "hazeColor", "hazeParams", "skyParams",
     "cloudParams", "seaColor", "waterRadius", "camAlt", "seaRef",
+    "camRender", "atmos", "roughness", "metal",
     "mytexture", "cloudTex" };
 static_assert(noHoles(NAMES), "partsShader: NAMES has a hole, COUNT is wrong");
 }

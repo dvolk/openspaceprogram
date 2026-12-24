@@ -8166,13 +8166,20 @@ void Vehicle::Draw(const Camera* camera, Frame *renderFrame, double frameDt,
            part owns a profile (part.h), so every other part stays neutral. */
         DrawOpts opts;
         if(p->kerbal != nullptr) { opts.tint = p->kerbal->tint(); }
+        DrawOpts finishOpts;
+        if(p->def != nullptr) {
+            opts.roughness = p->def->roughness;
+            opts.metal = p->def->metal;
+            finishOpts.roughness = p->def->roughness;
+            finishOpts.metal = p->def->metal;
+        }
         p->body->DrawAt(camera, sunlightVec, shadow, model, xformShip, opts, env);
 
         // shroud: the open cylinder hides the engine below
         if(p->shroud != nullptr && hasChildBelow(p)) {
             DrawModelAt(camera, p->shroud, p->body->shader,
                         p->shroud_texture, model, sunlightVec, shadow, xformShip,
-                        DrawOpts(), env);
+                        finishOpts, env);
         }
 
         /* THE OLEO SLEEVE (#1302). The slide above moves the WHOLE mesh, and a gear's
@@ -8195,7 +8202,7 @@ void Vehicle::Draw(const Camera* camera, Frame *renderFrame, double frameDt,
                 * glm::scale(glm::dvec3(1.0, 1.0, slide));
             DrawModelAt(camera, p->sleeve, p->body->shader, p->sleeve_texture,
                         sleeveModel, sunlightVec, shadow, xformShip,
-                        DrawOpts(), env);
+                        finishOpts, env);
             p->sleeveDrawn = slide;
         } else {
             p->sleeveDrawn = -1.0;
@@ -8211,7 +8218,7 @@ void Vehicle::Draw(const Camera* camera, Frame *renderFrame, double frameDt,
                 * glm::scale(glm::dvec3(side, side, side));
             DrawModelAt(camera, p->chute_mesh, p->body->shader,
                         p->chute_texture, cmodel,
-                        sunlightVec, shadow, xformShip, DrawOpts(), env);
+                        sunlightVec, shadow, xformShip, finishOpts, env);
         }
     }
 }

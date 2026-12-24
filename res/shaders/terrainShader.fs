@@ -51,6 +51,7 @@ uniform float camAlt;        // [m] camera over that datum, from CPU doubles (#1
 
 #include "common/daylight.glsl"
 #include "common/skylight.glsl"
+#include "common/specular.glsl"
 #include "common/haze.glsl"
 #include "common/water.glsl"
 #include "common/waterfog.glsl"
@@ -424,29 +425,18 @@ void main()
     float rockGain = 0.85 * detailMix * rock;
     albedo *= mix(1.0, 0.62 + 0.76 * dl.b, rockGain);
 
-    /* Ground specular (GGX): rough soil barely responds, rock/snow pick up a
-       sun lobe, and a wet strip just above the sea line gets a broad sheen. */
+    /* Ground specular (GGX, shared lobe #1772): rough soil barely responds, rock/snow
+       pick up a sun lobe, and a wet strip just above the sea line gets a broad sheen. */
     vec3 Vview = normalize(camRel - up0);   // fragment -> camera
-    float NoL = max(NdSun, 0.0);
-    float NoV = max(dot(Nd, Vview), 1e-3);
+    vec3 Hv = normalize(sunDir + Vview);
+    float NoH = max(dot(Nd, Hv), 0.0);
     float rough = mix(0.90, 0.66, rock);
     rough = mix(rough, 0.46, snowish);
     rough = mix(rough, 0.28, wet * 0.8);
-    float a = rough * rough;
-    float a2 = a * a;
-    vec3 Hv = normalize(sunDir + Vview);
-    float NoH = max(dot(Nd, Hv), 0.0);
-    float VoH = max(dot(Vview, Hv), 0.0);
-    float dh = NoH * NoH * (a2 - 1.0) + 1.0;
-    float D = a2 / (3.14159265 * dh * dh);
-    float kg = (rough + 1.0) * (rough + 1.0) * 0.125;
-    float G = (NoL / (NoL * (1.0 - kg) + kg))
-            * (NoV / (NoV * (1.0 - kg) + kg));
     float F0 = mix(0.04, 0.055, snowish);
-    float F = F0 + (1.0 - F0) * pow(1.0 - VoH, 5.0);
-    float spec = clamp(D * G * F / (4.0 * NoL * NoV + 1e-4), 0.0, 8.0);
-    vec3 specCol = vec3(1.0, 0.98, 0.94) * (spec * NoL * directVis
-                                           * (1.0 - water));
+    vec3 specCol = vec3(1.0, 0.98, 0.94)
+                 * (ggxSunLobe(Nd, Vview, sunDir, rough, vec3(F0))
+                    * directVis * (1.0 - water));
 
     // Sun glint: the mirror lobe the flat-sea path never had. Tight, and it rides
     // the wave normals -- with WAVE at 0 it mirrors the whole sun as one blaze.

@@ -48,6 +48,14 @@ const PartDef *PartsCatalog::find(const std::string &name) const {
     return nullptr;
 }
 
+static bool finish_params(const std::string &name, float &roughness, float &metal) {
+    if(name == "paint" || name.empty()) { roughness = 0.55f; metal = 0.0f; return true; }
+    if(name == "gloss") { roughness = 0.28f; metal = 0.0f; return true; }
+    if(name == "metal") { roughness = 0.38f; metal = 0.85f; return true; }
+    if(name == "matte") { roughness = 0.88f; metal = 0.0f; return true; }
+    return false;
+}
+
 static int resource_index_from_string(const std::string &s, const std::string &ctx) {
     /* The accepted keys are the table's fileKey column (#334), so the hint below
        cannot list a spelling the parser never accepted. */
@@ -451,6 +459,11 @@ PartsCatalog load_parts_catalog(const char *path) {
             if((d.sleeve.empty()) != (d.sleeve_texture.empty())) {
                 throw std::runtime_error(ctx
                                          + "\"sleeve\" and \"sleeve_texture\" must be set together");
+            }
+            const std::string finish = optString(pv, "finish", std::string("paint"), ctx);
+            if(!finish_params(finish, d.roughness, d.metal)) {
+                throw std::runtime_error(ctx + "unknown \"finish\" '" + finish
+                                         + "' (known: paint, gloss, metal, matte)");
             }
             d.mass = optNumber(pv, "mass", -1.0, ctx, "kg");
             if(d.mass <= 0.0) {

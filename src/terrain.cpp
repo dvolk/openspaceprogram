@@ -219,6 +219,8 @@ PartEnv TerrainBody::partEnv(const Camera *camera, bool haze, double time) const
     const bool mesh_sea = surface.has_sea && surface.ocean_mode == OceanMode::Mesh;
     env.waterRadius = mesh_sea ? (float)seaLevelRadius() : 0.0f;
     env.camAlt = mesh_sea ? (float)cameraSeaAltitude(camera) : 0.0f;
+    env.camRender = glm::vec3(camera->GetPos() - camera->GetRenderOrigin());
+    env.atmos = surface.atmosphere.physical() ? 1.0f : 0.0f;
     if(mesh_sea) {
         // Small offset from the sea point under renderOrigin: the shader's side test
         // cannot compare a 6.4e6 m float radius directly (0.5 m of ulp, #1708).
@@ -253,6 +255,7 @@ void StaticBuilding::Draw(const Camera *camera, const TerrainBody *current,
     const glm::dvec3 t = pf->GetPositionRelTo(renderFrame) + O * posePos;
     const glm::dmat4 model = glm::translate(glm::dmat4(1.0), t)
                            * glm::dmat4(O * poseOrient);
+    // Site buildings keep the default "paint" finish (#1772), like hull paint.
     DrawModelAt(camera, body->mesh, body->shader, body->texture, model,
                 sunlightVec, shadow, glm::dmat4(1.0), DrawOpts(),
                 parent->partEnv(camera, haze, time));

@@ -3,6 +3,7 @@
     {
       "name": "capsule",
       "type": "capsule",
+      "finish": "gloss",
       "display_name": "Capsule (2m)",
       "mesh": "meshes/capsule.obj",
       "texture": "textures/capsule.png",
@@ -42,6 +43,7 @@
     {
       "name": "capsule_r0.5h1.5",
       "type": "capsule",
+      "finish": "gloss",
       "display_name": "Capsule (1m)",
       "mesh": "meshes/capsule_r0.5h1.5.obj",
       "texture": "textures/capsule.png",
@@ -85,6 +87,7 @@
     {
       "name": "capsule_r1.5h3",
       "type": "capsule",
+      "finish": "gloss",
       "display_name": "Capsule (3m)",
       "mesh": "meshes/capsule_r1.5h3.obj",
       "texture": "textures/capsule.png",
@@ -128,6 +131,7 @@
     {
       "name": "capsule_r2.25h4.5",
       "type": "capsule",
+      "finish": "gloss",
       "display_name": "Capsule (4.5m)",
       "mesh": "meshes/capsule_r2.25h4.5.obj",
       "texture": "textures/capsule.png",
@@ -171,6 +175,7 @@
     {
       "name": "capsule_cyl_r1h2",
       "type": "capsule",
+      "finish": "gloss",
       "display_name": "Capsule (2m, cylinder)",
       "mesh": "meshes/capsule_cyl_r1h2.obj",
       "texture": "textures/capsule_cyl.png",
@@ -330,6 +335,7 @@
     {
       "name": "rtg",
       "type": "rtg",
+      "finish": "metal",
       "display_name": "RTG (2m)",
       "mesh": "meshes/reaction_wheel_r1h0.25.obj",
       "texture": "textures/reaction_wheel.png",
@@ -348,6 +354,7 @@
     {
       "name": "rtg_r1.5h0.375",
       "type": "rtg",
+      "finish": "metal",
       "display_name": "RTG (3m)",
       "mesh": "meshes/reaction_wheel_r1.5h0.375.obj",
       "texture": "textures/reaction_wheel.png",
@@ -366,6 +373,7 @@
     {
       "name": "rtg_r2.25h0.5625",
       "type": "rtg",
+      "finish": "metal",
       "display_name": "RTG (4.5m)",
       "mesh": "meshes/reaction_wheel_r2.25h0.5625.obj",
       "texture": "textures/reaction_wheel.png",
@@ -384,6 +392,7 @@
     {
       "name": "engine",
       "type": "engine",
+      "finish": "metal",
       "display_name": "Engine (2m)",
       "mesh": "meshes/engine.obj",
       "texture": "textures/engine.png",
@@ -410,6 +419,7 @@
     {
       "name": "engine_r1.5h3",
       "type": "engine",
+      "finish": "metal",
       "display_name": "Engine (3m)",
       "mesh": "meshes/engine_r1.5h3.obj",
       "texture": "textures/engine.png",
@@ -436,6 +446,7 @@
     {
       "name": "engine_r2.25h4.5",
       "type": "engine",
+      "finish": "metal",
       "display_name": "Engine (4.5m)",
       "mesh": "meshes/engine_r2.25h4.5.obj",
       "texture": "textures/engine.png",
@@ -462,6 +473,7 @@
     {
       "name": "orbital_engine",
       "type": "orbital_engine",
+      "finish": "metal",
       "display_name": "Orbital Engine (2m)",
       "mesh": "meshes/orbital_engine.obj",
       "texture": "textures/engine.png",
@@ -488,6 +500,7 @@
     {
       "name": "orbital_engine_r1.5h1.5",
       "type": "orbital_engine",
+      "finish": "metal",
       "display_name": "Orbital Engine (3m)",
       "mesh": "meshes/orbital_engine_r1.5h1.5.obj",
       "texture": "textures/engine.png",
@@ -514,6 +527,7 @@
     {
       "name": "orbital_engine_r2.25h2.25",
       "type": "orbital_engine",
+      "finish": "metal",
       "display_name": "Orbital Engine (4.5m)",
       "mesh": "meshes/orbital_engine_r2.25h2.25.obj",
       "texture": "textures/engine.png",
@@ -540,6 +554,7 @@
     {
       "name": "nuclear_engine",
       "type": "nuclear_engine",
+      "finish": "metal",
       "display_name": "Nuclear Engine (2m)",
       "mesh": "meshes/nuclear_engine.obj",
       "texture": "textures/engine.png",
@@ -563,6 +578,7 @@
     {
       "name": "jet",
       "type": "jet",
+      "finish": "metal",
       "display_name": "Jet (2m)",
       "mesh": "meshes/jet.obj",
       "texture": "textures/jet_engine.png",
@@ -587,6 +603,7 @@
     {
       "name": "jet_r0.25h1",
       "type": "jet",
+      "finish": "metal",
       "display_name": "Jet (0.5m)",
       "mesh": "meshes/jet_r0.25h1.obj",
       "texture": "textures/jet_engine.png",
@@ -611,6 +628,7 @@
     {
       "name": "prop_r1",
       "type": "propeller",
+      "finish": "metal",
       "display_name": "Propeller (2m)",
       "mesh": "meshes/propeller.obj",
       "texture": "textures/propeller.png",
@@ -632,6 +650,7 @@
     {
       "name": "jet_tank_r0.4h2",
       "type": "jet_tank",
+      "finish": "metal",
       "display_name": "Jet Fuel Tank (0.8m x 2m)",
       "mesh": "meshes/tank_r0.4h2.obj",
       "texture": "textures/fuel_tank.png",
@@ -652,6 +671,7 @@
     {
       "name": "jet_tank_r1h1",
       "type": "jet_tank",
+      "finish": "metal",
       "display_name": "Jet Fuel Tank (2m x 1m)",
       "mesh": "meshes/tank_r1h1.obj",
       "texture": "textures/fuel_tank.png",
@@ -672,6 +692,7 @@
     {
       "name": "jet_tank_r1h3",
       "type": "jet_tank",
+      "finish": "metal",
       "display_name": "Jet Fuel Tank (2m x 3m)",
       "mesh": "meshes/tank_r1h3.obj",
       "texture": "textures/fuel_tank.png",
@@ -692,6 +713,7 @@
     {
       "name": "jet_tank_r1h5",
       "type": "jet_tank",
+      "finish": "metal",
       "display_name": "Jet Fuel Tank (2m x 5m)",
       "mesh": "meshes/tank_r1h5.obj",
       "texture": "textures/fuel_tank.png",
@@ -712,6 +734,7 @@
     {
       "name": "fuel_tank",
       "type": "fuel_tank",
+      "finish": "metal",
       "display_name": "Fuel Tank (2m x 2m)",
       "mesh": "meshes/fuel_tank.obj",
       "texture": "textures/fuel_tank.png",
@@ -733,6 +756,7 @@
     {
       "name": "tank_r1h1",
       "type": "fuel_tank",
+      "finish": "metal",
       "display_name": "Fuel Tank (2m x 1m)",
       "mesh": "meshes/tank_r1h1.obj",
       "texture": "textures/fuel_tank.png",
@@ -754,6 +778,7 @@
     {
       "name": "tank_r1h3",
       "type": "fuel_tank",
+      "finish": "metal",
       "display_name": "Fuel Tank (2m x 3m)",
       "mesh": "meshes/tank_r1h3.obj",
       "texture": "textures/fuel_tank.png",
@@ -775,6 +800,7 @@
     {
       "name": "tank_r1h5",
       "type": "fuel_tank",
+      "finish": "metal",
       "display_name": "Fuel Tank (2m x 5m)",
       "mesh": "meshes/tank_r1h5.obj",
       "texture": "textures/fuel_tank.png",
@@ -796,6 +822,7 @@
     {
       "name": "tank_r1.5h1",
       "type": "fuel_tank",
+      "finish": "metal",
       "display_name": "Fuel Tank (3m x 1m)",
       "mesh": "meshes/tank_r1.5h1.obj",
       "texture": "textures/fuel_tank.png",
@@ -817,6 +844,7 @@
     {
       "name": "tank_r1.5h2",
       "type": "fuel_tank",
+      "finish": "metal",
       "display_name": "Fuel Tank (3m x 2m)",
       "mesh": "meshes/tank_r1.5h2.obj",
       "texture": "textures/fuel_tank.png",
@@ -838,6 +866,7 @@
     {
       "name": "tank_r1.5h3",
       "type": "fuel_tank",
+      "finish": "metal",
       "display_name": "Fuel Tank (3m x 3m)",
       "mesh": "meshes/tank_r1.5h3.obj",
       "texture": "textures/fuel_tank.png",
@@ -859,6 +888,7 @@
     {
       "name": "tank_r1.5h5",
       "type": "fuel_tank",
+      "finish": "metal",
       "display_name": "Fuel Tank (3m x 5m)",
       "mesh": "meshes/tank_r1.5h5.obj",
       "texture": "textures/fuel_tank.png",
@@ -880,6 +910,7 @@
     {
       "name": "tank_r2.25h1",
       "type": "fuel_tank",
+      "finish": "metal",
       "display_name": "Fuel Tank (4.5m x 1m)",
       "mesh": "meshes/tank_r2.25h1.obj",
       "texture": "textures/fuel_tank.png",
@@ -901,6 +932,7 @@
     {
       "name": "tank_r2.25h3",
       "type": "fuel_tank",
+      "finish": "metal",
       "display_name": "Fuel Tank (4.5m x 3m)",
       "mesh": "meshes/tank_r2.25h3.obj",
       "texture": "textures/fuel_tank.png",
@@ -922,6 +954,7 @@
     {
       "name": "tank_r2.25h5",
       "type": "fuel_tank",
+      "finish": "metal",
       "display_name": "Fuel Tank (4.5m x 5m)",
       "mesh": "meshes/tank_r2.25h5.obj",
       "texture": "textures/fuel_tank.png",
@@ -943,6 +976,7 @@
     {
       "name": "mono_tank_r1",
       "type": "mono_tank",
+      "finish": "metal",
       "display_name": "Mono Tank (2m)",
       "mesh": "meshes/reaction_wheel_r1h0.25.obj",
       "texture": "textures/reaction_wheel.png",
@@ -963,6 +997,7 @@
     {
       "name": "mono_tank_r1.5",
       "type": "mono_tank",
+      "finish": "metal",
       "display_name": "Mono Tank (3m)",
       "mesh": "meshes/reaction_wheel_r1.5h0.375.obj",
       "texture": "textures/reaction_wheel.png",
@@ -983,6 +1018,7 @@
     {
       "name": "mono_tank_r2.25",
       "type": "mono_tank",
+      "finish": "metal",
       "display_name": "Mono Tank (4.5m)",
       "mesh": "meshes/reaction_wheel_r2.25h0.5625.obj",
       "texture": "textures/reaction_wheel.png",
@@ -1003,6 +1039,7 @@
     {
       "name": "rcs_box",
       "type": "rcs",
+      "finish": "metal",
       "display_name": "RCS box (5-dir)",
       "mesh": "meshes/rcs_box.obj",
       "texture": "textures/rcs_box.png",
@@ -1025,6 +1062,7 @@
     {
       "name": "adapter_r1to1.5",
       "type": "adapter",
+      "finish": "metal",
       "display_name": "Adapter 1 to 1.5",
       "mesh": "meshes/adapter_r1to1.5.obj",
       "texture": "textures/adapter.png",
@@ -1042,6 +1080,7 @@
     {
       "name": "adapter_r1to2.25",
       "type": "adapter",
+      "finish": "metal",
       "display_name": "Adapter 1 to 2.25",
       "mesh": "meshes/adapter_r1to2.25.obj",
       "texture": "textures/adapter.png",
@@ -1059,6 +1098,7 @@
     {
       "name": "adapter_r1.5to1",
       "type": "adapter",
+      "finish": "metal",
       "display_name": "Adapter 1.5 to 1",
       "mesh": "meshes/adapter_r1.5to1.obj",
       "texture": "textures/adapter.png",
@@ -1076,6 +1116,7 @@
     {
       "name": "adapter_r1.5to2.25",
       "type": "adapter",
+      "finish": "metal",
       "display_name": "Adapter 1.5 to 2.25",
       "mesh": "meshes/adapter_r1.5to2.25.obj",
       "texture": "textures/adapter.png",
@@ -1093,6 +1134,7 @@
     {
       "name": "adapter_r2.25to1",
       "type": "adapter",
+      "finish": "metal",
       "display_name": "Adapter 2.25 to 1",
       "mesh": "meshes/adapter_r2.25to1.obj",
       "texture": "textures/adapter.png",
@@ -1110,6 +1152,7 @@
     {
       "name": "adapter_r2.25to1.5",
       "type": "adapter",
+      "finish": "metal",
       "display_name": "Adapter 2.25 to 1.5",
       "mesh": "meshes/adapter_r2.25to1.5.obj",
       "texture": "textures/adapter.png",
@@ -1127,6 +1170,7 @@
     {
       "name": "decoupler_r1",
       "type": "decoupler",
+      "finish": "metal",
       "display_name": "Decoupler (2m)",
       "mesh": "meshes/decoupler_r1.obj",
       "texture": "textures/decoupler.png",
@@ -1146,6 +1190,7 @@
     {
       "name": "decoupler_r1.5",
       "type": "decoupler",
+      "finish": "metal",
       "display_name": "Decoupler (3m)",
       "mesh": "meshes/decoupler_r1.5.obj",
       "texture": "textures/decoupler.png",
@@ -1165,6 +1210,7 @@
     {
       "name": "decoupler_r2.25",
       "type": "decoupler",
+      "finish": "metal",
       "display_name": "Decoupler (4.5m)",
       "mesh": "meshes/decoupler_r2.25.obj",
       "texture": "textures/decoupler.png",
@@ -1184,6 +1230,7 @@
     {
       "name": "decoupler_radial",
       "type": "decoupler",
+      "finish": "metal",
       "display_name": "Radial Decoupler",
       "mesh": "meshes/decoupler_radial.obj",
       "texture": "textures/decoupler.png",
@@ -1203,6 +1250,7 @@
     {
       "name": "docking_port_r1",
       "type": "docking_port",
+      "finish": "metal",
       "display_name": "Docking Port (2m)",
       "mesh": "meshes/docking_port_r1.obj",
       "texture": "textures/docking_port.png",
@@ -1264,6 +1312,7 @@
     {
       "name": "docking_port_r1.5",
       "type": "docking_port",
+      "finish": "metal",
       "display_name": "Docking Port (3m)",
       "mesh": "meshes/docking_port_r1.5.obj",
       "texture": "textures/docking_port.png",
@@ -1325,6 +1374,7 @@
     {
       "name": "docking_port_r2.25",
       "type": "docking_port",
+      "finish": "metal",
       "display_name": "Docking Port (4.5m)",
       "mesh": "meshes/docking_port_r2.25.obj",
       "texture": "textures/docking_port.png",
@@ -1386,6 +1436,7 @@
     {
       "name": "nose_cap",
       "type": "nose_cap",
+      "finish": "gloss",
       "display_name": "Nose Cap (2m)",
       "mesh": "meshes/nose_cap.obj",
       "texture": "textures/nose_cap.png",
@@ -1403,6 +1454,7 @@
     {
       "name": "nose_cap_r1.5h0.75",
       "type": "nose_cap",
+      "finish": "gloss",
       "display_name": "Nose Cap (3m)",
       "mesh": "meshes/nose_cap_r1.5h0.75.obj",
       "texture": "textures/nose_cap.png",
@@ -1420,6 +1472,7 @@
     {
       "name": "nose_cap_r2.25h1.125",
       "type": "nose_cap",
+      "finish": "gloss",
       "display_name": "Nose Cap (4.5m)",
       "mesh": "meshes/nose_cap_r2.25h1.125.obj",
       "texture": "textures/nose_cap.png",
@@ -1437,6 +1490,7 @@
     {
       "name": "nose_cone_r1h2",
       "type": "nose_cone",
+      "finish": "gloss",
       "display_name": "Nose Cone (2m x 2m)",
       "mesh": "meshes/nose_cone_r1h2.obj",
       "texture": "textures/nose_cone.png",
@@ -1454,6 +1508,7 @@
     {
       "name": "nose_cone_r1h3",
       "type": "nose_cone",
+      "finish": "gloss",
       "display_name": "Nose Cone (2m x 3m)",
       "mesh": "meshes/nose_cone_r1h3.obj",
       "texture": "textures/nose_cone.png",
@@ -1471,6 +1526,7 @@
     {
       "name": "kerbal",
       "type": "kerbal",
+      "finish": "matte",
       "display_name": "Staff",
       "mesh": "meshes/kerbal.obj",
       "texture": "textures/kerbal.png",
@@ -1530,6 +1586,7 @@
     {
       "name": "barometer",
       "type": "barometer",
+      "finish": "metal",
       "display_name": "Barometer",
       "mesh": "meshes/barometer.obj",
       "texture": "textures/barometer.png",
@@ -1761,6 +1818,7 @@
     {
       "name": "chute",
       "type": "chute",
+      "finish": "matte",
       "display_name": "Parachute (2m)",
       "mesh": "meshes/nose_cap.obj",
       "texture": "textures/nose_cap.png",
@@ -1778,6 +1836,7 @@
     {
       "name": "gear",
       "type": "gear",
+      "finish": "metal",
       "display_name": "Landing Gear (0.7m)",
       "mesh": "meshes/gear.obj",
       "texture": "textures/gear.png",
@@ -1816,6 +1875,7 @@
     {
       "name": "gear_nose",
       "type": "gear",
+      "finish": "metal",
       "display_name": "Nose Gear (0.7m, steers)",
       "mesh": "meshes/gear.obj",
       "texture": "textures/gear.png",
@@ -1854,6 +1914,7 @@
     {
       "name": "leg",
       "type": "leg",
+      "finish": "metal",
       "display_name": "Landing Leg",
       "mesh": "meshes/leg.obj",
       "texture": "textures/gear.png",
@@ -1889,6 +1950,7 @@
     {
       "name": "ladder",
       "type": "ladder",
+      "finish": "metal",
       "display_name": "Ladder (2m)",
       "mesh": "meshes/ladder.obj",
       "texture": "textures/ladder.png",
@@ -1962,6 +2024,7 @@
     {
       "name": "ladder_1m",
       "type": "ladder",
+      "finish": "metal",
       "display_name": "Ladder (1m)",
       "mesh": "meshes/ladder_1m.obj",
       "texture": "textures/ladder.png",
@@ -2035,6 +2098,7 @@
     {
       "name": "ladder_0.5m",
       "type": "ladder",
+      "finish": "metal",
       "display_name": "Ladder (0.5m)",
       "mesh": "meshes/ladder_0.5m.obj",
       "texture": "textures/ladder.png",
@@ -2108,6 +2172,7 @@
     {
       "name": "solar_panel",
       "type": "solar_panel",
+      "finish": "gloss",
       "display_name": "Solar Panel (2m)",
       "mesh": "meshes/solar_panel.obj",
       "texture": "textures/solar_panel.png",

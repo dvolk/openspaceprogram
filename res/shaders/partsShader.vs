@@ -7,6 +7,7 @@ in vec3 normal;
 out vec3 normal0;
 out vec2 uv0;
 out vec3 fragRel0;
+out vec3 fragRender0;
 out vec3 seaRel0;
 
 uniform mat4 MVP;
@@ -18,12 +19,14 @@ void main()
 {
 
     gl_Position = MVP * vec4(position, 1.0);
+    vec4 fragRender = Normal * vec4(position, 1.0);
     /* `Normal` is the model matrix, not a normal matrix on the two scaled draws:
-       the oleo sleeve (vehicle.cpp) and the deployed canopy (sqrt(chute_area)).
-       Without normalize the sun dot shrinks and a cap goes dark at the strut joint. */
+       the oleo sleeve and the deployed canopy (sqrt(chute_area)); normalize it
+       or a cap goes dark where the strut meets the hull. */
     normal0 = normalize(Normal * vec4(normal, 0.0)).xyz;
     uv0 = uv;
-    // Body-relative position for haze/murk/skylight, small numbers near the body.
-    fragRel0 = (Normal * vec4(position, 1.0)).xyz + envOrigin;
-    seaRel0 = (Normal * vec4(position, 1.0)).xyz + seaRef;
+    // Render-frame position: small near the focus, so the view vector stays exact.
+    fragRender0 = fragRender.xyz;
+    fragRel0 = fragRender.xyz + envOrigin;
+    seaRel0 = fragRender.xyz + seaRef;
 }

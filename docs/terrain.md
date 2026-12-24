@@ -402,7 +402,8 @@ runs, and off from boot its texture is never allocated either.
 
 Cloud shadows intersect the sun ray with the cloud shell and sample the same
 baked coverage map (`uv` and drift as `cloudShader`), attenuating direct light
-by up to 0.65 of cover. Ground specular is a GGX lobe whose roughness is soil
+by up to 0.65 of cover. Ground specular is the shared `common/specular.glsl` GGX
+lobe (#1772, parts call the same one) whose roughness is soil
 0.90 / rock 0.66 / snow 0.46 / wet shore 0.28; it is off for Flat-sea water,
 which keeps its own wave-normal glint. Both sea paths read the same cloud shadow
 through `common/cloudshadow.glsl`, so a deck crossing a coast darkens both sides
@@ -750,9 +751,11 @@ away, not the dome the sea would be reflecting (§14 prices what gating on the f
 did). The mirror earns its place because a low flight otherwise sees painted glass:
 only the sun lobe moved with the wave normals (#1707; its §14 entry holds the std
 numbers). What it mirrors is the dome's own surface-view law, `common/skylaw.glsl`,
-called as `domeSky(surfUp, sunDir, hazeColor, 1.0 - reflUp, glowRef * skyLit)`: the
-patch's UN-WAVED zenith as `up`, the horizon ramp read off the mirrored direction's
-elevation, and the dome's warm star glow mirrored along refl. So the pale horizon ramp
+through `skyReflect(refl, surfUp, sunDir, hazeColor, atmos)` (sea and parts share
+it, #1772), which calls `domeSky(surfUp, sunDir, hazeColor, 1.0 - reflUp,
+glowRef * skyLit)`: the patch's UN-WAVED zenith as `up`, the horizon ramp read off
+the mirrored direction's elevation, and the dome's warm star glow mirrored along refl.
+So the pale horizon ramp
 and the glow follow the waved normal while the sun-side ramp does not, and Fresnel
 gates the sum. The pow-12 term is the star's disc, `glowRef` (cos^2 of refl to the
 star) its air glow; a mirror without the glow keeps a dark cliff along the waterline on

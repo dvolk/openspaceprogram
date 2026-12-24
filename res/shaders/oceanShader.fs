@@ -115,26 +115,9 @@ void main()
     float spec = pow(max(dot(N, H), 0.0), lobe) * (3.0 * seaParams.x)
                * mix(1.0, widePeak, unres);
 
-    /* What the sea mirrors: the dome's own sky law (skylaw.glsl) along refl. The
-       horizon ramp and the star's glow follow the waved normal; the sun-side ramp
-       reads the patch's un-waved zenith. It rides `atmos`, not the haze switch. */
-    float dayUp = skyDay(dot(sunDir, surfUp));
+    // The mirror law is common/skylaw.glsl skyReflect(): sea and parts share it (#1772).
     vec3 refl = reflect(V, N);
-    float reflUp = clamp(dot(refl, surfUp), 0.0, 1.0);
-    /* The dome is brightest at its horizon, and brightest of all there toward the
-       star; a mirror missing that paints a dark cliff along the waterline from a low
-       vantage, worst on the sunward half (#1715). The pow 12 term is the star's disc. */
-    float rs = max(dot(refl, sunDir), 0.0);
-    float glowRef = rs * rs;
-    /* The dome paints its glow only where it still has alpha, and that falls with
-       the day ramp. Mirror the same gate or a night sea glows toward a star that is
-       under its own horizon, with no sky above it to mirror (#1715 follow-up). */
-    float skyLit = max(dayUp, 0.35 * glowRef * domeGlow(dot(sunDir, surfUp)));
-    vec3 skyMirror = atmos
-                   * (domeSky(surfUp, sunDir, hazeColor, 1.0 - reflUp,
-                              glowRef * skyLit)
-                   * (0.10 + 0.90 * dayUp)
-                   + vec3(1.0, 0.96, 0.88) * (0.25 * pow(rs, 12.0) * dayUp));
+    vec3 skyMirror = skyReflect(refl, surfUp, sunDir, hazeColor, atmos);
     float F = 0.02 + 0.98 * pow(1.0 - cosTheta, 5.0);   // Schlick: water's F0 is 2%
 
     /* Depth stand-in, not depth: nothing in this pass knows the water column, so the

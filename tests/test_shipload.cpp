@@ -124,6 +124,18 @@ int main() {
         for(const PartDef &d : cat.parts) { CHECK(!d.behaviors.empty()); }
     }
 
+    // Surface finish (#1772): the named table in parts.json resolves to shader values.
+    {
+        const PartDef *tank = cat.find("tank_r1h3");
+        const PartDef *cap = cat.find("capsule");
+        const PartDef *wing = cat.find("wing");
+        const PartDef *chute = cat.find("chute");
+        CHECK(tank != nullptr && tank->metal > 0.5f && tank->roughness < 0.5f);
+        CHECK(cap != nullptr && cap->metal == 0.0f && cap->roughness < 0.4f);
+        CHECK(wing != nullptr && wing->metal == 0.0f && wing->roughness > 0.5f);
+        CHECK(chute != nullptr && chute->roughness > 0.8f);
+    }
+
     // Every shipped ship def loads against the live catalog (#1542): the e2e bed
     // flies a frozen snapshot, so this is the C++ loader's witness on live content.
     // Parts/sites/systems/roster/experiments load in their own tests.

@@ -1,20 +1,20 @@
 //
-// One sky law, shared by the two programs that need it (#1715, #1707).
+// One sky law, shared by the dome, the sea and parts (#1715, #1707, #1772).
 //
-// res/shaders/common/skylaw.glsl holds the air shell's surface-view sky colour, and
-// the dark cliff along the waterline is what appeared each time one side painted the
-// sky for itself: first the dome's horizon ramp had no counterpart in the sea's
-// mirror, then the dome's warm star glow had none either. Neither is reachable at
-// runtime without a pixel oracle, and the e2e bed cannot see the mesh sea at all
-// (#1690), so the guard is textual. What is worth pinning is the sharing, not the
-// arity -- a wrong argument count never reaches runtime, GLSL will not compile it --
-// so each program must CALL the law exactly once, the sea's glow term must be
-// measured along refl rather than along the view ray (the difference the law's own
-// header names), and the two shapes that drew the cliff stay dead. Comments are
-// stripped first: prose that quotes the call is not a call, and this repo has
-// already been bitten by a shader loader expanding an #include quoted in prose
-// (src/shader.cpp). Whitespace is dropped before matching, so a reformat cannot
-// redden a pin that is only asking what the code means.
+// res/shaders/common/skylaw.glsl holds the air shell's surface-view sky colour
+// (domeSky) and what a glossy surface mirrors (skyReflect). The dark cliff along the
+// waterline appeared each time one side painted the sky for itself: first the dome's
+// horizon ramp had no counterpart in the sea's mirror, then the dome's warm star glow
+// had none either. Neither is reachable at runtime without a pixel oracle, and the
+// e2e bed cannot see the mesh sea at all (#1690), so the guard is textual. What is
+// worth pinning is the sharing, not the arity -- a wrong argument count never reaches
+// runtime, GLSL will not compile it -- so each program must CALL the law exactly
+// once, the mirror's glow term must be measured along refl rather than along the view
+// ray (the difference the law's own header names), and the two shapes that drew the
+// cliff stay dead. Comments are stripped first: prose that quotes the call is not a
+// call, and this repo has already been bitten by a shader loader expanding an
+// #include quoted in prose (src/shader.cpp). Whitespace is dropped before matching,
+// so a reformat cannot redden a pin that is only asking what the code means.
 //
 // Build & run (from repo root) -- also part of `make test`:
 //   make test_skylaw
@@ -82,19 +82,31 @@ int main() {
     const std::string law = glslStripComments(lawRaw);
     const std::string dome = glslStripComments(slurp("res/shaders/atmosphereShader.fs"));
     const std::string sea = glslStripComments(slurp("res/shaders/oceanShader.fs"));
-    const std::string domeX = nospace(dome), seaX = nospace(sea);
+    const std::string parts = glslStripComments(slurp("res/shaders/partsShader.fs"));
+    const std::string domeX = nospace(dome), seaX = nospace(sea), partsX = nospace(parts);
+    const std::string lawX = nospace(law);
 
-    CHECK(!law.empty() && !dome.empty() && !sea.empty(), "the three sources are readable");
+    CHECK(!law.empty() && !dome.empty() && !sea.empty() && !parts.empty(),
+          "the four sources are readable");
     CHECK(occurrences(law, "vec3 domeSky(") == 1, "the sky law is defined once");
     CHECK(callArgs(law, "vec3 domeSky").size() == 5,
           "and takes up, sun, sky colour, horizon ramp, star glow");
+    CHECK(occurrences(lawX, "vec3skyReflect(") == 1, "the mirror law is defined once");
+    CHECK(callArgs(law, "vec3 skyReflect").size() == 5,
+          "and takes refl, up, sun, sky colour, atmos");
 
     CHECK(nospace(dome).find("#include\"common/skylaw.glsl\"") != std::string::npos,
           "the dome includes it");
     CHECK(nospace(sea).find("#include\"common/skylaw.glsl\"") != std::string::npos,
           "the sea includes it");
-    CHECK(occurrences(dome, "domeSky(") == 1, "the dome calls it, once");
-    CHECK(occurrences(sea, "domeSky(") == 1, "the sea mirrors it, once");
+    CHECK(partsX.find("#include\"common/skylaw.glsl\"") != std::string::npos,
+          "parts include it");
+    CHECK(occurrences(dome, "domeSky(") == 1, "the dome calls the sky colour, once");
+    CHECK(occurrences(law, "domeSky(") == 2, "domeSky calls its own definition and the mirror");
+    CHECK(occurrences(sea, "skyReflect(") == 1 && occurrences(parts, "skyReflect(") == 1,
+          "sea and parts each call the mirror once");
+    CHECK(occurrences(sea, "domeSky(") == 0 && occurrences(parts, "domeSky(") == 0,
+          "neither mirrors the sky by hand");
 
     /* The distinction that made the sunward cliff: the dome's glow is cos^2 toward
        the star along the VIEW ray, and the mirror has to measure it along refl. A
@@ -102,25 +114,32 @@ int main() {
     CHECK(domeX.find("dot(sunDir,V)") < domeX.find("domeSky(")
           && domeX.find("domeSky(N,sunDir,color,haze,glow)") != std::string::npos,
           "the dome hands its glow window in along V, as the fifth argument");
-    CHECK(seaX.find("dot(refl,sunDir)") < seaX.find("glowRef")
-          && seaX.find("glowRef") < seaX.find("domeSky("),
-          "the sea measures it along refl before calling");
+    const std::string mirror = lawX.substr(lawX.find("vec3skyReflect("));
+    CHECK(mirror.find("dot(refl,sunDir)") < mirror.find("glowRef")
+          && mirror.find("glowRef") < mirror.find("domeSky("),
+          "the mirror measures it along refl before calling");
     /* Pinned as spelled: a rename here is fine, it just has to be a deliberate edit
        to this line rather than a silent drift out of the alpha gate. */
-    CHECK(seaX.find("domeSky(surfUp,sunDir,hazeColor,1.0-reflUp,glowRef*skyLit)")
+    CHECK(mirror.find("domeSky(up,sunDir,skyColor,1.0-reflUp,glowRef*skyLit)")
             != std::string::npos,
           "gated by the shell's own alpha floor, not mirrored bare");
+    CHECK(seaX.find("skyReflect(refl,surfUp,sunDir,hazeColor,atmos)") != std::string::npos,
+          "the sea passes its patch zenith and the atmos flag");
+    CHECK(partsX.find("skyReflect(refl,up,sunDir,hazeColor,atmos)") != std::string::npos,
+          "parts pass their local vertical and the atmos flag");
 
     /* The warm star glow is the term the sea was missing. Spelled out in a program
        again, that program has forked the law. */
-    CHECK(occurrences(nospace(law), "vec3(1.0,0.55,0.30)") == 1, "the tint lives in the law");
+    CHECK(occurrences(lawX, "vec3(1.0,0.55,0.30)") == 1, "the tint lives in the law");
     CHECK(occurrences(domeX, "vec3(1.0,0.55,0.30)") == 0, "not in the dome");
     CHECK(occurrences(seaX, "vec3(1.0,0.55,0.30)") == 0, "not in the sea");
+    CHECK(occurrences(partsX, "vec3(1.0,0.55,0.30)") == 0, "not in parts");
 
     /* The two shapes that drew the dark cliff stay dead: a mirror gain keyed to the
        mirrored direction's elevation, and a flat sky constant mirrored at all -- the
        latter asked only ABOVE water, where the Snell ceiling legitimately spells it. */
     CHECK(seaX.find("0.65*reflUp") == std::string::npos, "no elevation gain on the mirror");
+    CHECK(lawX.find("0.65*reflUp") == std::string::npos, "nor in the shared mirror");
     const size_t under = seaX.find("camAlt<0.0");
     CHECK(under != std::string::npos, "the underwater branch is still there to cut at");
     CHECK(seaX.substr(0, under).find("mix(hazeColor,vec3(1.0),0.35)*(0.10+0.90*dayUp)")
