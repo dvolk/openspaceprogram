@@ -74,6 +74,38 @@ elements instead of hashing. At ~300 bodies that is cheap and `Bullet`'s body or
 near-stable between ticks, but if it ever shows up in a *time* profile: sort a 16-byte
 `(ptr, index)` key array rather than the payload, or exploit the near-sorted input.
 
+## The 2026-12-24 pass (#1685 session, A/B-decomposed)
+
+Re-ran the ascent rig after the #1685 kernel-extraction session (Sink seams, clock
+seams, observation flags, world-extraction steps 1-3, M2a/M2b fleet hash). Raw totals
+moved vs the 12-21 after (+7.7% allocations, +73% temporary), but that comparison spans
+content commits, so an A/B at `876baccd` -- the commit before the session's 22 --
+decomposes the delta:
+
+| rig | #1684 after (12-21) | 876baccd (pre-session) | bb377e8b (post-session) |
+|---|---|---|---|
+| ascent, allocations | 1,108,595 | 1,196,439 | 1,193,852 |
+| ascent, temporary | 66,497 | 116,200 | 115,178 |
+| ascent, leaked | 28,634 | 29,599 | 29,254 |
+
+- **Session delta (876baccd -> bb377e8b): allocations -2,587 (-0.2%), temporary -1,022
+  (-0.9%), leaked -345.** Net negative -- the session's 22 commits added no hot-path
+  allocation. The leaked drop is the physics debug-drawer leak the headless kernel test
+  fixed (8a1a9822).
+- **Content delta (#1684 after -> 876baccd): +87,844 allocations, +49,703 temporary** --
+  the ocean wave/mirror rendering work (#1706, landed 12-22, *after* the 12-21 capture),
+  kerbal v1's crew pool (`mintCrewPool` boot +60%), baked albedo/skins (#1774), matte
+  paint. The temporary rise is driver-side: the top temporary stacks are libgallium in
+  both captures (75,410 vs 66,153 on the main driver stack); our own symbols are flat
+  (`PhysicsEngine` 75 vs 68 temporary, `Vehicle::` 700 vs 743).
+- **Determinism:** two bare runs of the ascent rig (RUNS-filtered) are line-for-line
+  identical (0-line diff) at bb377e8b -- the rig exercises staging, culling and SoI
+  transitions, broader coverage than the rcs_box_pair bed (flight/1685-b). The cull-order
+  differences vs the 12-21 capture are content drift (atmosphere column shifted 2 m),
+  not nondeterminism.
+
+Artifacts: `tmp/1685/perf-post/{ascend,ab_ascend}.zst` + the 12-21 `tmp/night21/ht/after.zst`.
+
 ## Reproducing
 
 ```bash
