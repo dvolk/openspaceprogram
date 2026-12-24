@@ -851,8 +851,9 @@ int main(int argc, char **argv)
     // start bullet; see physics.cpp
     create_physics();
     check_gl_error();
-    /* Boot-assign the log-gate cadences (S4.5a: they moved off Game onto World).
+    /* Boot-assign the World's args-derived scalars (S4.5a/b: moved off Game).
        Defaults are the CLI defaults; set once from args, not UI-writable. */
+    simWorld().dt = 1.0 / args.physics_hz;
     simWorld().orbit_log_interval_ms = gateIntervalMs(args.orbit_interval);
     simWorld().record_interval_ms = gateIntervalMs(args.record_interval);
 
@@ -2033,7 +2034,7 @@ int main(int argc, char **argv)
         game.clock.frame_now_ms = iter_start_ms;
         game.clock.scripted = (game.sim_steps_left >= 0);
         game.clock.loop_start_ms = game.loop_start_ms;
-        game.clock.dt = game.dt;
+        game.clock.dt = simWorld().dt;
         pf_iter = std::chrono::steady_clock::now();
 
         /* Free the vehicles retired since the last frame (#297). One point per
@@ -2106,8 +2107,8 @@ int main(int argc, char **argv)
                                "%.0f Hz) discarded another %.1f s of sim time, so this "
                                "run fell short of its --timeout x --time-accel. Pin frames "
                                "with --sim-steps if the case measures sim seconds (#402).\n",
-                               kMaxCatchUpFrames, 1000.0 * kMaxCatchUpFrames * game.dt,
-                               1.0 / game.dt, simWorld().sim_seconds_dropped);
+                               kMaxCatchUpFrames, 1000.0 * kMaxCatchUpFrames * simWorld().dt,
+                               1.0 / simWorld().dt, simWorld().sim_seconds_dropped);
                     }
                 }
                 fflush(stdout);

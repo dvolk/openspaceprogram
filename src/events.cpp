@@ -888,8 +888,8 @@ void gamepadActions(Game &g) {
     const float cx = pad.camX();
     const float cy = pad.camY();
     if(cx != 0.0f || cy != 0.0f) {
-        g.camera->RotateY(-cx * kPadTurnRate * g.dt);
-        g.camera->Pitch( cy * kPadTurnRate * g.dt);
+        g.camera->RotateY(-cx * kPadTurnRate * simWorld().dt);
+        g.camera->Pitch( cy * kPadTurnRate * simWorld().dt);
     }
 
     // Buttons on the press edge: time warp, brakes, the UI windows, thrust latch.

@@ -420,7 +420,7 @@ void tick(Game &g) {
     double frameOwe;
     if(scripted) {
         g.clock.frames_run++;   // the press/log clock's base: one per frame
-        frameOwe = g.dt * feed;
+        frameOwe = simWorld().dt * feed;
         simWorld().accumulator = frameOwe;   // a scripted frame is self-contained (#472)
     } else {
         const double newTime = (double)g.clock.frame_now_ms * 0.001;
@@ -435,9 +435,9 @@ void tick(Game &g) {
            on rails feed is 1 and a slot is dt of WALL buying dt*time_accel of sim, so
            the leftover must be converted or the accounting under-reports by the warp
            factor (10^7 at max). main.cpp reports the total when --timeout drove the run. */
-        const double cap = kMaxCatchUpFrames * g.dt * feed;
+        const double cap = kMaxCatchUpFrames * simWorld().dt * feed;
         if(simWorld().accumulator > cap) {
-            simWorld().sim_seconds_dropped += (simWorld().accumulator - cap) / g.dt * g.tickSim();
+            simWorld().sim_seconds_dropped += (simWorld().accumulator - cap) / simWorld().dt * simWorld().tickSim();
             simWorld().accumulator = cap;
         }
     }
@@ -467,7 +467,7 @@ void tick(Game &g) {
        binds/presses would segfault deep in keys.cpp, so make a wiring miss legible. */
     assert(slotActive.binds && slotActive.presses);
 
-    while (simWorld().accumulator >= g.dt) {
+    while (simWorld().accumulator >= simWorld().dt) {
         // Clear per-tick commands so a tick without the keys does not keep
         // pushing from the last one. No ship -> nothing to clear.
         if(simWorld().ship) {
@@ -497,7 +497,7 @@ void tick(Game &g) {
         }
 
         if (g.ctl_free_cam) {
-            applyFreeCamMotion(*g.view.cam, g.view.cam_speed, g.dt, slotActive);
+            applyFreeCamMotion(*g.view.cam, g.view.cam_speed, simWorld().dt, slotActive);
         }
 
         // Piloting (orbit / first person). Free cam is a flier: no sticks.
@@ -546,7 +546,7 @@ void tick(Game &g) {
                     const glm::dvec3 eva_fwd = glm::normalize(g.view.cam->forward);
                     const glm::dvec3 eva_up = glm::normalize(evaOntoPlane(g.view.cam->up, eva_fwd));
                     const EvaArm arm{slotActive, eva_fwd, eva_up, vehicles,
-                                     simWorld().time, g.dt, g.tickSim()};
+                                     simWorld().time, simWorld().dt, simWorld().tickSim()};
                     static_cast<Kerbal *>(simWorld().ship)->armInput(arm);
                 }
             } else {
@@ -578,13 +578,13 @@ void tick(Game &g) {
             if (slotActive.held(Slot::RollRight)) { simWorld().ship->Command(ShipCmd(Roll,   f_roll  * +1.0f), game_running); }
 
             // Thrust latch keeps engines lit with the key released.
-            if (slotActive.held(Slot::Thrust) || g.inputs.thrust_latched) { simWorld().ship->Command(ShipCmd(Thrust), game_running, g.tickSim()); }
+            if (slotActive.held(Slot::Thrust) || g.inputs.thrust_latched) { simWorld().ship->Command(ShipCmd(Thrust), game_running, simWorld().tickSim()); }
             if (slotActive.held(Slot::KillRot)) { simWorld().ship->Command(ShipCmd(KillRot), game_running); }
 
-            // Throttle is a control input, so it ramps on WALL time (g.dt),
+            // Throttle is a control input, so it ramps on WALL time (simWorld().dt),
             // not on the warped sim interval Thrust takes.
-            if (slotActive.held(Slot::ThrottleUp)) { simWorld().ship->Command(ShipCmd(ThrottleUp), game_running, g.dt); }
-            if (slotActive.held(Slot::ThrottleDown)) { simWorld().ship->Command(ShipCmd(ThrottleDown), game_running, g.dt); }
+            if (slotActive.held(Slot::ThrottleUp)) { simWorld().ship->Command(ShipCmd(ThrottleUp), game_running, simWorld().dt); }
+            if (slotActive.held(Slot::ThrottleDown)) { simWorld().ship->Command(ShipCmd(ThrottleDown), game_running, simWorld().dt); }
 
             /* The gamepad, after the keyboard: an actively-used pad wins a stick,
                an idle one issues nothing and leaves the keys in charge. The pad
@@ -598,8 +598,8 @@ void tick(Game &g) {
                 if (gp_roll != 0.0f)  { simWorld().ship->Command(ShipCmd(Roll,  gp_roll),  game_running); }
                 /* Throttle is a rate on the shoulder buttons, ramping on wall
                    time exactly like the R/F keys -- not a trigger setpoint. */
-                if (g.inputs.pad.throttle_up)   { simWorld().ship->Command(ShipCmd(ThrottleUp),   game_running, g.dt); }
-                if (g.inputs.pad.throttle_down) { simWorld().ship->Command(ShipCmd(ThrottleDown), game_running, g.dt); }
+                if (g.inputs.pad.throttle_up)   { simWorld().ship->Command(ShipCmd(ThrottleUp),   game_running, simWorld().dt); }
+                if (g.inputs.pad.throttle_down) { simWorld().ship->Command(ShipCmd(ThrottleDown), game_running, simWorld().dt); }
             }
 
             /* The ascent autopilot, after the keys and before the substeps: after, so
@@ -611,7 +611,7 @@ void tick(Game &g) {
             if(g.ascent && game_running && simWorld().ship == g.ascent_ship) {
                 const bool was_flying = g.ascent->active();
                 bool want_stage = false;
-                flyAscent(*simWorld().ship, *g.ascent, g.tickSim(), &want_stage);
+                flyAscent(*simWorld().ship, *g.ascent, simWorld().tickSim(), &want_stage);
                 if(want_stage) {
                     /* The press lives here, not in the driver: separating a hull
                        restructures the world (new Vehicle, chutes, deduped names), so
@@ -670,11 +670,11 @@ void tick(Game &g) {
 
         // Advance the analytic clock by exactly what this tick integrates --
         // the frame tree and the ship integration must share the clock.
-        simWorld().time += g.tickSim();
+        simWorld().time += simWorld().tickSim();
         simWorld().logic_ticks++;   // one logic tick ran (its substeps are not counted)
         /* How much sim this run actually simulated, summed per tick so a load
            that rewinds simWorld().time cannot corrupt it (--sim-steps exit report). */
-        simWorld().sim_seconds_ran += g.tickSim();
+        simWorld().sim_seconds_ran += simWorld().tickSim();
 
         // Driven buildings ride the clock even PAUSED (pose is pure f(time)). Rails
         // warp skips the substep loop too. While PHYSICS runs the substep loop owns
@@ -723,7 +723,7 @@ void tick(Game &g) {
             if(simWorld().time_accel >= kRailsWarp) {
                 /* Rails warp: analytic coast (or frozen on the ground);
                    Bullet is not stepped. */
-                const double step = g.tickSim();   // dt*time_accel here: rails keeps the hop
+                const double step = simWorld().tickSim();   // dt*time_accel here: rails keeps the hop
                 RailEnd end = RailEndNone;
                 Vehicle *ended = nullptr;
                 for(auto *s : vehicles) {
@@ -765,7 +765,7 @@ void tick(Game &g) {
                    (#1050). Before railsTick() for the same hop-start reason as the warp
                    branch above. */
                 s->syncInsolation(g.sun);
-                if(s->onRails) { s->railsTick(simWorld().time, g.tickSim()); }
+                if(s->onRails) { s->railsTick(simWorld().time, simWorld().tickSim()); }
                 else { s->switchFrames(simWorld().time); }
                 // Keep the compound COM tracking the mass distribution.
                 // Not on the rails-warp path: nothing burns there.
@@ -783,7 +783,7 @@ void tick(Game &g) {
             // before EACH: Bullet clears forces at each step, and velocity-dependent
             // terms must not freeze at the step start. Off rails the step is one dt at
             // EVERY warp rung (warp buys ticks), so the count no longer grows with warp.
-            const double step = g.tickSim();
+            const double step = simWorld().tickSim();
             const int n = substepCount(step, g.inputs.log.max_sub_step);
             const double h = step / n;
             for (int i = 0; i < n; i++) {
@@ -960,7 +960,7 @@ void tick(Game &g) {
            once (#376); dt= in the row says how much sim it covers. A paused ship
            prints nothing. */
         if(simWorld().ship && g.inputs.log.drain_log) {
-            if(simWorld().time_accel != 0) { simWorld().ship->drainSample(g.tickSim()); }
+            if(simWorld().time_accel != 0) { simWorld().ship->drainSample(simWorld().tickSim()); }
             if(simWorld().logDue(kGateDrain, g.logClockMs(), kStateLogMs)) {
                 simWorld().ship->drain_log(simWorld().time);
             }
@@ -2003,7 +2003,7 @@ void tick(Game &g) {
                      s->displayName().c_str());
         }
 
-        simWorld().accumulator -= g.dt;
+        simWorld().accumulator -= simWorld().dt;
     }
 
     /* --sim-steps (#472): spend the budget on FRAMES, then stop the main loop. A frame is

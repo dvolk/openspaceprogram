@@ -61,10 +61,6 @@ struct Kerbal;
 struct SceneFrame;
 struct System;
 
-// Above this accel every ship coasts on rails and the Bullet world is not stepped.
-// 11 == first accel above 10.
-static const int kRailsWarp = 11;
-
 /* Top of the warp ladder: the last WarpUp allowed. The cap is SoI resolution,
    not accuracy -- railsTick tests the SoI only at a tick's END, so a tick
    longer than a body's sphere flies past it. */
@@ -753,15 +749,6 @@ struct Game {
        camera mode between that derivation and the tick, so the value holds. */
     bool ctl_pilot = false;
     bool ctl_free_cam = false;
-    const double dt = 1.0 / args.physics_hz;   // --physics-hz (60 default)
-    /* How far one logic tick advances AT THE RUNG the game is on right now: dt at
-       every off-rails warp (warp buys ticks, not coarser ones -- #1269), the whole
-       dt*time_accel hop on rails, 0 while paused. A function, not a frame-armed
-       field: the tick loop changes time_accel mid-tick (tick.cpp:308/:328). */
-    double tickSim() const {
-        const int ta = simWorld().time_accel;
-        return (ta > 0 && ta < kRailsWarp) ? dt : dt * (double)ta;
-    }
 
     // jobs.poll() runs the finished jobs' main-thread continuations (job.h).
     JobRunner jobs;

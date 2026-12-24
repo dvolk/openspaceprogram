@@ -1361,7 +1361,7 @@ void paintWorld(Game &g) {
             }
             printf("[jitter] t=%9.3f fdt=%6.2f ticks=%2d alpha=%.3f "
                    "r=%12.1f gap=%10.4f dang=%9.6f\n",
-                   simWorld().time, 1000.0 * fdt, (int)simWorld().logic_ticks, simWorld().accumulator / g.dt,
+                   simWorld().time, 1000.0 * fdt, (int)simWorld().logic_ticks, simWorld().accumulator / simWorld().dt,
                    glm::length(com), gap, dang);
             fflush(stdout);
         }

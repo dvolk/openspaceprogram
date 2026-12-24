@@ -27,6 +27,10 @@ enum LogGate { kGateOrbit, kGateDbg, kGateInfo, kGateAtt, kGateShake,
                kGatePadShadow, kGateProp, kGateWater,
                kGateCount };
 
+// Above this accel every ship coasts on rails and the Bullet world is not stepped.
+// 11 == first accel above 10.
+static constexpr int kRailsWarp = 11;
+
 /* The sim's world, owned. UI/scene fields are deliberately NOT at home:
    tick() reads those today (architecture.md P1), and World is where they
    stop. */
@@ -44,6 +48,18 @@ struct World {
     /* #402: the sim time the 10-frame catch-up cap threw away. Non-zero means
        this run is shorter than --timeout x --time-accel asks for. */
     double sim_seconds_dropped = 0.0;
+
+    /* DEFAULTS ARE LAW: a bare `double dt;` zero-inits and the sim STALLS
+       silently (the accumulator never reaches it). Boot assigns
+       1.0/args.physics_hz (main.cpp, after create_physics). */
+    double dt = 1.0 / 60.0;             // cli.h physics_hz=60 default
+    /* How far one logic tick advances at the current rung: dt off-rails (#1269),
+       the dt*time_accel hop on rails, 0 paused. A function, not a field -- the
+       tick loop changes time_accel mid-tick. */
+    double tickSim() const {
+        const int ta = time_accel;
+        return (ta > 0 && ta < kRailsWarp) ? dt : dt * (double)ta;
+    }
 
     /* The fleet (#1685 P1 S4.6 Band 1). DEFAULTS ARE LAW (S4.5): carry verbatim.
        vehicles is in spawn order -- hulls die BEFORE their bodies (resetWorld)
