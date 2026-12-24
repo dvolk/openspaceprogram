@@ -979,10 +979,12 @@ struct Game {
     // smoothingDt per part would hand the first one the frame and the rest a zero.
     Uint32 prop_spin_last_ms = 0;
 
-    /* #1487: red screen flash on a hard impact. The seam (tick.cpp printImpact)
-       sets it to 1; tick decays it; drawImpactFlash paints it under the windows. */
+    /* #1487: red screen flash on a hard impact. The sim reports it (printImpact
+       sets impactFlashRequested); the adapter fades + applies it each frame
+       (updateImpactFlash); drawImpactFlash paints it under the windows. */
     float impactFlash = 0.0f;        // 0..1 intensity
     Uint32 impactFlash_last_ms = 0;
+    bool impactFlashRequested = false;   // sim set it; adapter clears it each frame
 
     // --- control-axis flips (the Settings window writes, tick.cpp reads) --
     bool flip_pitch = false;
@@ -1356,6 +1358,10 @@ struct Game {
        routing (ctl_pilot/ctl_free_cam) the tick branches on (#1685 P1): the
        adapter calls it before the tick, so tick() reads no UI/scene/camera state. */
     void syncObservation();
+    /* Adapter-side impact-flash advance (#1685 P1): fade, THEN apply this frame's
+       sim request (order matters, or the impact frame paints a faded flash). Not
+       the world step -- a headless replay has no screen to flash. */
+    void updateImpactFlash();
     /* The one way a live Vehicle dies: out of Game::vehicles, out of every reference
        the Game and planner hold, and out of the physics world -- then parked in
        `retired` until the next sweep frees it. After this only the caller's own

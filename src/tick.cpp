@@ -116,7 +116,6 @@ static RecSample recSample(Vehicle &v, const ShipView &view, double t) {
 /* #1487: the impact seam. One [flash] line per affected vessel and contact
    point, and the same event lights the red screen flash (drawImpactFlash).
    The speed floors live in impact.h, where --help quotes them. */
-static constexpr double kImpactFlashFade = 0.5;   // s: flash intensity 1 -> 0
 /* m under the authored surface before the [ground] tripwire speaks (#1559). A hull at
    rest on a slope, or one whose gear sinks a hand's width, reads a few metres: not that. */
 static constexpr double kUnderGroundReport = 10.0;
@@ -164,8 +163,8 @@ static void printImpact(Game &g, double t, Vehicle *v, Part *part,
                         double speed, double impulse, const Body *other,
                         const char *kind) {
     /* Only the player's own vessel lights the screen; a distant ship's crash
-       still prints telemetry. tick decays the intensity. */
-    if(v == g.ship) { g.impactFlash = 1.0f; }
+       still prints telemetry. The adapter fades + applies the request. */
+    if(v == g.ship) { g.impactFlashRequested = true; }
     char target[160];
     impactTarget(g, other, target, sizeof target);
     char impulseCell[32];
@@ -400,10 +399,6 @@ static void applyFreeCamMotion(Camera &cam, int cam_speed, double tick_dt,
 }
 
 void tick(Game &g) {
-    /* The impact flash fades in real seconds (wall-clock, or the sim step under
-       --sim-steps so a replay matches), independent of warp and of painting. */
-    g.impactFlash = std::max(0.0f, g.impactFlash -
-        (float)(g.smoothingDt(g.impactFlash_last_ms) / kImpactFlashFade));
     /* --sim-steps (#472): a fixed accumulator per frame, not whatever the wall clock
        gives, so two runs of one case step identically. Off rails a frame owes
        --time-accel ticks, so the unit the scripted budget counts is the FRAME;

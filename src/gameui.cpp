@@ -3942,9 +3942,9 @@ void drawToasts(Game &g) {
     ImGui::PopFont();
 }
 
-/* #1487: the red flash a hard impact lights (tick.cpp's seam). Background draw
-   list: over the composited scene, under the windows, so the UI stays readable.
-   The seam sets the intensity and tick decays it; this only paints it. */
+/* #1487: the red flash a hard impact lights. The sim reports it and the adapter
+   fades + applies it (Game::updateImpactFlash); this only paints it. Background
+   draw list: over the scene, under the windows, so the UI stays readable. */
 void drawImpactFlash(Game &g) {
     if(g.impactFlash <= 0.0f) { return; }
     const ImGuiViewport *vp = ImGui::GetMainViewport();

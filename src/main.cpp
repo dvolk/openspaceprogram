@@ -2130,6 +2130,7 @@ int main(int argc, char **argv)
             const SceneDef &sc = curScene(game);
             sc.update(game);
         }
+        game.updateImpactFlash();   // adapter-side flash fade + apply (#1685 P1)
         /* Post-update hooks (none today; the phase stays for a future one). */
         game.fireHooks(kHookPostUpdate);
         pf_b = std::chrono::steady_clock::now();

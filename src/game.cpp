@@ -447,6 +447,16 @@ void Game::syncObservation() {
     }
 }
 
+static constexpr double kImpactFlashFade = 0.5;   // s: flash intensity 1 -> 0 (#1487)
+
+/* Adapter-side (#1685 P1): fade the flash, then apply the impact the sim reported
+   this frame. Fade first: applying before fading would paint a faded impact flash. */
+void Game::updateImpactFlash() {
+    impactFlash = std::max(0.0f, impactFlash -
+        (float)(smoothingDt(impactFlash_last_ms) / kImpactFlashFade));
+    if(impactFlashRequested) { impactFlashRequested = false; impactFlash = 1.0f; }
+}
+
 void Game::removeVehicle(Vehicle *v) {
     if(std::erase(vehicles, v) == 0) {
         /* retire() only ever gets a vehicle the list holds, and the bulk
@@ -1474,6 +1484,7 @@ void Game::clearEphemeralState() {
     shake_last_ms = 0;
     impactFlash = 0.0f;
     impactFlash_last_ms = 0;
+    impactFlashRequested = false;
     // A rebind grab is a live input grab on a UI that is going away.
     rebind_capture_slot = -1;
     rebind_capture_append = false;
