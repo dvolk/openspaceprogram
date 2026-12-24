@@ -68,7 +68,8 @@ static const int kRailsWarp = 11;
    longer than a body's sphere flies past it. */
 static const int kMaxWarp = 10000000;
 
-// Toast lifetimes are wall-clock (sim time is paused or warped).
+// Toast lifetimes: wall-clock for UI toasts and live runs; sim toasts
+// under --sim-steps age on the scripted clock (simToast, #1685 §6).
 static const double kToastLife = 3.0;
 static const int kToastVisible = 3;
 
@@ -83,7 +84,7 @@ static const int kPickClickMs = 400;
 
 struct ToastMsg {
     std::string text;
-    double born;   // wall-clock seconds (SDL_GetTicks() * 0.001)
+    double born;   // seconds: SDL_GetTicks()*0.001 (UI + live); scripted clock under --sim-steps (simToast)
 };
 
 // One open part window (right-clicked part); dropPartWindowsFor drops them
