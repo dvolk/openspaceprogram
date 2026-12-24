@@ -496,6 +496,13 @@ void Game::fillInputs() {
     inputs.tuning.drag_cd         = args.drag_cd;
     inputs.tuning.hull_lift_scale = args.hull_lift_scale;
     inputs.tuning.dv_log_enabled  = args.dv_log;
+    inputs.tuning.prox_fly_on     = args.prox_fly_on;
+    inputs.tuning.prox_fly_off    = args.prox_fly_off;
+    inputs.tuning.prox_ground_on  = args.prox_ground_on;
+    inputs.tuning.prox_ground_off = args.prox_ground_off;
+    inputs.tuning.prox_warp       = args.prox_warp;
+    inputs.tuning.prox_close_v    = args.prox_close_v;
+    inputs.tuning.cull_radius     = args.cull_radius;
     inputs.log.mass_log           = args.mass_log;
     inputs.log.fleet_log          = args.fleet_log;
     inputs.log.fuel_log           = args.fuel_log;
@@ -525,6 +532,7 @@ void Game::fillInputs() {
     inputs.log.terrain_log        = args.terrain_log;
     inputs.log.impact_damage      = args.impact_damage;
     inputs.log.impact_destroy     = args.impact_destroy;
+    inputs.log.prox_log           = args.prox_log;
     inputs.log.radial_test_active = !args.radial_test.empty();
     inputs.log.max_sub_step       = args.max_sub_step;
 }

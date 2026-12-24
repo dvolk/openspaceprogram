@@ -49,6 +49,16 @@ struct SimTuning {
     double drag_cd = 1.2;         // drag BILL multiplier (cli.h:129)
     float hull_lift_scale = 1.0f; // hull-family lift (cli.h:122)
     bool dv_log_enabled = false;  // the ship's delta-v budget row (cli.h:255)
+    // Proximity + cull knobs (cli.h:263-276); DEFAULTS ARE LAW = the CLI defaults.
+    // All double -- no narrowing (the drag_cd lesson). Band 3b repoints
+    // updateProximity / cullFarDebris off args onto these.
+    double prox_fly_on = 2000.0;     // engage radius while flying (m)
+    double prox_fly_off = 10000.0;   // release radius while flying (m)
+    double prox_ground_on = 10.0;    // engage radius while grounded (m; 0 = never auto-wake)
+    double prox_ground_off = 20.0;   // release radius while grounded (m)
+    double prox_warp = 1.0;          // max time accel while engaged
+    double prox_close_v = 50.0;      // closing-speed floor for bearing_down (#937)
+    double cull_radius = 25000.0;    // debris cull radius (m; 0 = off) (#939)
 };
 
 // The ~30 log/behavior gates tick reads (cli.h): snapshotted once at fill so the
@@ -63,6 +73,7 @@ struct LogFlags {
          water_log = false, force_log = false, record = false, debug_accel = false,
          ground_log = false, no_ground_hold = false, terrain_log = false,
          impact_damage = false, impact_destroy = false;
+    bool prox_log = false;       // proximity engage/release + distances (cli.h:260)
     bool radial_test_active = false;   // !args.radial_test.empty(), computed once
     double max_sub_step = 0.0;         // substep cap (cli.h:328)
 };
