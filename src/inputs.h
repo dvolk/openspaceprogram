@@ -1,10 +1,10 @@
 // inputs.h -- the per-frame input product the sim kernel is handed (#1685 P1,
-// step 4). S4.1 lands ClockSource; S4.4 lands the control input product
-// (PadState / SimTuning / Inputs: held probe, pad snapshot, latch, flips, SAS
-// policy, tuning); the log-flag gates land in S4.4b. SlotProbe pulls keys.h --
-// SDL header typedefs/enums only, no SDL runtime, so a headless harness still
-// constructs Inputs without SDL_Init. Clock methods stay DECLARED here, DEFINED
-// out-of-line in clock.cpp (the SDL side).
+// step 4). S4.1 lands ClockSource; S4.4 lands the input product (PadState /
+// SimTuning / LogFlags / Inputs: held probe, pad snapshot, latch, flips, SAS
+// policy, tuning, log gates). SlotProbe pulls keys.h -- SDL header typedefs/
+// enums only, no SDL runtime, so a headless harness still constructs Inputs
+// without SDL_Init. Clock methods stay DECLARED here, DEFINED out-of-line in
+// clock.cpp (the SDL side).
 #pragma once
 
 #include <cstdint>

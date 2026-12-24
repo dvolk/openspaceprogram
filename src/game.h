@@ -1136,9 +1136,9 @@ struct Game {
        declaration order holds. Declared after all ten targets on purpose. */
     View view;
 
-    /* The per-frame control input product (#1685 P1 S4.4): fillInputs() snapshots
-       it at the loop's fill site; the tick reads CONTROL from here, never live
-       SDL. The log-gate args reads move in S4.4b. */
+    /* The per-frame input product (#1685 P1 S4.4): fillInputs() snapshots it at
+       the loop's fill site; the tick reads CONTROL and log gates from here, never
+       live SDL (the sim_steps exit reads leave in S4.7). */
     Inputs inputs;
 
     // --- world-stamped caches ------------------------------------------------
@@ -1387,8 +1387,8 @@ struct Game {
        routing (ctl_pilot/ctl_free_cam) the tick branches on (#1685 P1): the
        adapter calls it before the tick, so tick() reads no UI/scene/camera state. */
     void syncObservation();
-    /* The per-frame control input product (#1685 P1 S4.4): snapshot the held probe,
-       gamepad and settings inputs once at the fill site so the tick reads one frozen
+    /* The per-frame input product (#1685 P1 S4.4): snapshot the held probe, gamepad,
+       settings and log gates once at the fill site so the tick reads one frozen
        product. Adapter-side, like syncObservation. */
     void fillInputs();
     /* Adapter-side impact-flash advance (#1685 P1): fade, THEN apply this frame's

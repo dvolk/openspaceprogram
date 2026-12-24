@@ -2132,7 +2132,7 @@ int main(int argc, char **argv)
            bodies + registration order are in installHeadlessHooks. */
         game.fireHooks(kHookPreScene);
         game.syncObservation();   // the observation boundary (#1685 P1), before the tick
-        game.fillInputs();        // the control input product (#1685 S4.4), frozen for the tick
+        game.fillInputs();        // the input product (#1685 S4.4), frozen for the tick
         {
             const SceneDef &sc = curScene(game);
             sc.update(game);
