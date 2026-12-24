@@ -1,0 +1,37 @@
+# WHY THIS CASE EXISTS. #1685 M2b's done-when is a pin that two scripted runs of one
+# segment land on the same fleet-consumables hash: the replay/save/rollback work behind
+# M2 depends on the sim answering the same way twice, and until now that was a human
+# running the rig twice and eyeballing numbers. RUNS 2 spawns the same ARGS twice from a
+# swept scratch dir and compares every line in order except the run's own timing, so the
+# [fuelhash] rows and the whole output must agree line for line. The rig is a hydrazine
+# RCS burn -- idle to t=2s, then N fires the RCS and drains the tanks -- so the fleet hash
+# holds still while idle and moves once the burn starts: the bed exercises the drain path
+# and the allocation that rides on it, not just a sim that never changes.
+#
+# WHAT THIS BED CANNOT SEE. A refactor of how the hash is COMPOSED -- mixing the fleet
+# epoch once vs per part -- drifts both runs identically, so run_diffs stays 0 and this
+# case stays green. That rule is pinned by tests/test_fleethash.cpp (composition + part-
+# order sensitivity), its right home: a line-for-line run comparison catches
+# nondeterminism, not a consistently-wrong hash. MUTATION: a worker race or an
+# unordered-iteration order that differs boot to boot reddens the comparison (run_diffs
+# > 0); stop printing [fuelhash] and EXPECT plus the row regex redden.
+NAME two-runs-of-one-segment-agree-on-the-fleet-hash
+CLAIM RUNS 2 spawns the same hydrazine-burn segment twice and demands the whole output agree line-for-line apart from the run's own timing -- the [fuelhash] fleet-consumables rows among them, still while idle and moving once the RCS burn drains the tanks. That is M2b's done-when (#1685): replay depends on the sim answering the same way twice, and a nondeterminism regression reddens this case (run_diffs == 0). The hash's composition rule is pinned separately by test_fleethash, which a run comparison cannot see.
+KIND invariant
+RUNS 2
+ARGS --startship rcs_box_pair,res/ships/rcs_box_pair.json,Kerbin,inertial-orbit
+ARGS --fuel-log --no-paint --timeout 60
+ARGS --sim-steps 480
+ARGS --sim-press 2000,3000,N
+LIMIT 60
+EXPECT [fuelhash]
+# The comparison is the harness's verdict, so the case pins its own evidence: two spawns
+# really happened with enough lines to compare -- without it a [fuelhash] keyword that
+# stopped printing would leave run_diffs == 0 over an empty diff, a green pin nobody can
+# see (653's vacuity, in harness form). ~120 lines compared, one timing line skipped.
+CHECK runs == 2 and run_diffs == 0 and run_lines > 100
+# The row this case is about, on run 1: present and well-formed -- t= sim seconds, fleet=
+# a 64-bit hash -- so EXPECT's tag match is backed by a shape, not a bare substring.
+CHECK re.search(r"\[fuelhash\] t=\d+\.\d+s fleet=[0-9a-f]{16}", out)
+FORBID error:
+FORBID FAILED
