@@ -13,6 +13,18 @@ struct Game;
 
 enum EvaMode { EVA_GROUND, EVA_SPACE, EVA_LADDER };
 
+/* armInput's explicit deps, built at the tick call site (stack, no allocation):
+   the kernel reads no Game. The camera basis is a per-frame snapshot -- armInput
+   runs only when !ctl_free_cam, and free-cam is the only in-tick camera motion. */
+struct EvaArm {
+    const SlotProbe &held;              // the tick's held-control probe
+    glm::dvec3 view_fwd, view_up;       // camera-basis snapshot (normalized + projected)
+    std::vector<Vehicle *> &vehicles;   // fleet: nearestLadder / resolveLadder
+    double t;                           // World.time -- [crew] timestamps
+    double dt;                          // step dt -- viewYaw rate
+    double tick_sim;                    // World.tickSim() -- ladder climb rate
+};
+
 struct Kerbal : Vehicle {
     /* Frictionless feet: foot friction pairs with the COM walk force (see
        applyEva) into a tipping couple attitude authority cannot out-torque.
@@ -70,9 +82,9 @@ protected:
 public:
     /* Arm this kerbal's controls for one tick: keys + camera basis + ground
        state. tick.cpp calls it once per tick, only where a pilot could hold
-       keys -- a paused sim or a non-piloting scene arms nothing. `active` is
-       the tick's SlotProbe, by reference so arming allocates nothing (#581). */
-    void armInput(Game &g, const SlotProbe &active);
+       keys -- a paused sim or a non-piloting scene arms nothing. Deps ride in
+       as EvaArm, built at the call site, so arming allocates nothing (#581). */
+    void armInput(const EvaArm &arm);
 
     /* Neutralize one tick for a kerbal armInput() did NOT run on (#215). The
        laws run per substep for every live hull, so a suit whose arm stopped

@@ -359,12 +359,12 @@ bool Kerbal::hatchPose(const Part *cap, const PartDef *suit,
     return true;
 }
 
-void Kerbal::armInput(Game &g, const SlotProbe &active) {
-    const Camera *cam = g.camera;
+void Kerbal::armInput(const EvaArm &arm) {
+    const SlotProbe &active = arm.held;   // the held-read sites below stay as they were
 
     // Camera positions/directions live in the render frame (= the kerbal's frame).
-    const glm::dvec3 fwd = glm::normalize(cam->forward);
-    const glm::dvec3 up = glm::normalize(evaOntoPlane(cam->up, fwd));
+    const glm::dvec3 fwd = arm.view_fwd;   // basis snapshot, computed at the call site
+    const glm::dvec3 up = arm.view_up;
     const glm::dvec3 sright = evaScreenRight(fwd, up);
     camBasis = evaCamBasis(fwd, up);
 
@@ -379,9 +379,9 @@ void Kerbal::armInput(Game &g, const SlotProbe &active) {
         if(ladderUid != 0) {
             ladderUid = 0;
             ladderPart = nullptr;
-            printf("[crew] t=%.1f Let go: '%s'\n", g.time, displayName().c_str());
+            printf("[crew] t=%.1f Let go: '%s'\n", arm.t, displayName().c_str());
         } else {
-            Part *p = nearestLadder(g.vehicles, kLadderGrabRange, 0);
+            Part *p = nearestLadder(arm.vehicles, kLadderGrabRange, 0);
             if(p != nullptr) {
                 /* Only the uid: resolveLadder sees the empty cache and
                    re-projects ladderS onto the NEW segment; setting the part
@@ -393,11 +393,11 @@ void Kerbal::armInput(Game &g, const SlotProbe &active) {
                    against this grip in the same tick (#1095). */
                 climbDir = 0.0;
                 printf("[crew] t=%.1f Grab: '%s' on '%s' ladder\n",
-                       g.time, displayName().c_str(),
+                       arm.t, displayName().c_str(),
                        p->owner->displayName().c_str());
             } else {
                 printf("[crew] t=%.1f No ladder in reach of '%s'\n",
-                       g.time, displayName().c_str());
+                       arm.t, displayName().c_str());
             }
         }
     }
@@ -407,7 +407,7 @@ void Kerbal::armInput(Game &g, const SlotProbe &active) {
        disarm pass skips the active suit (it would spend the grab/jump edges
        this arm exists to consume, #1073). The ladder grip wins over any
        contact reading: a hang is a regime of its own. */
-    if(resolveLadder(g.vehicles)) {
+    if(resolveLadder(arm.vehicles)) {
         grounded = false;
         mode = EVA_LADDER;
     } else {
@@ -430,8 +430,8 @@ void Kerbal::armInput(Game &g, const SlotProbe &active) {
         glm::dvec3 A, B, out;
         ladderSegment(A, B, out);
         /* The hold target must advance on the same clock as the physics
-           (g.tickSim()), or the climb crawls at physics warp. */
-        ladderS = glm::clamp(ladderS + climbDir * kClimbSpeed * g.tickSim(),
+           (arm.tick_sim), or the climb crawls at physics warp. */
+        ladderS = glm::clamp(ladderS + climbDir * kClimbSpeed * arm.tick_sim,
                              0.0, glm::length(B - A));
         if(jumpWanted) {
             /* SPACE on a ladder: let go with an outward kick. The space law
@@ -442,7 +442,7 @@ void Kerbal::armInput(Game &g, const SlotProbe &active) {
             jumping = true;
             mode = EVA_SPACE;
             printf("[crew] t=%.1f Let go: '%s' (jump)\n",
-                   g.time, displayName().c_str());
+                   arm.t, displayName().c_str());
         }
     } else if(mode == EVA_GROUND) {
         glm::dvec3 w(0.0);
@@ -472,7 +472,7 @@ void Kerbal::armInput(Game &g, const SlotProbe &active) {
         double yaw = 0.0;
         if(active.held(Slot::EvaYawLeft)) { yaw += 1.0; }
         if(active.held(Slot::EvaYawRight)) { yaw -= 1.0; }
-        viewYaw += yaw * kYawRate * g.dt;
+        viewYaw += yaw * kYawRate * arm.dt;
     }
 }
 

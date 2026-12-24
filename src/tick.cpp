@@ -9,6 +9,7 @@
 #include "keys.h"                // Slot, SlotProbe (the command map)
 #include "angmath.h"             // acosUnit: the one acos(clamp) spelling (#622)
 #include "eva.h"                 // Kerbal::armInput (the kerbal's controls)
+#include "evamath.h"             // evaOntoPlane: the EvaArm call-site camera-basis snapshot
 #include "impact.h"              // kHardImpactSpeed, kDestroyImpactSpeed (#1553)
 #include "drag.h"                // formatAlphaDeg: the one spelling of a refused AoA (#1058)
 #include "water.h"               // splashHurts: the forgiving splashdown policy
@@ -538,7 +539,13 @@ void tick(Game &g) {
                 /* EVA: arm the kerbal's controls for this tick (eva.cpp).
                    Nothing is armed while paused. */
                 if(game_running) {
-                    static_cast<Kerbal *>(g.ship)->armInput(g, slotActive);
+                    // Basis snapshot: constant across the frame -- free-cam (the only
+                    // in-tick camera motion) does not run when !ctl_free_cam, which gates this.
+                    const glm::dvec3 eva_fwd = glm::normalize(g.camera->forward);
+                    const glm::dvec3 eva_up = glm::normalize(evaOntoPlane(g.camera->up, eva_fwd));
+                    const EvaArm arm{slotActive, eva_fwd, eva_up, vehicles,
+                                     g.time, g.dt, g.tickSim()};
+                    static_cast<Kerbal *>(g.ship)->armInput(arm);
                 }
             } else {
             // Autopilot slew: apply after clearRotCmd so the ship keeps
