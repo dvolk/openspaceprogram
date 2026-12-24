@@ -1,4 +1,5 @@
-// sink.h -- the one log outlet (#1685 P1): no second logging system.
+// sink.h -- the log outlet (#1685 P1): the caller supplies it and the tick
+// path writes through it; remaining direct-printing TUs migrate on touch.
 #pragma once
 
 #include <cstdarg>

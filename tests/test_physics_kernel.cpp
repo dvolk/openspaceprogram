@@ -95,7 +95,6 @@ int main() {
     /* Out of the world before the delete: ~Vehicle removes a hull whose
        broadphase handle is set, and the only world here is this engine's. */
     engine.RemoveBody(s.v->hull);
-    s.v->onRails = true;
     delete s.v;
 
     printf("%d checks, %d red\n", g_checks, g_failures);

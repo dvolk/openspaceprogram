@@ -724,10 +724,10 @@ struct Game {
 
     // --- the fixed-timestep loop (tick.cpp) ---------------------------------
     /* This frame's wall ms, supplied by the main loop every iteration (#1685
-       P1): the tick path reads no SDL clock of its own -- the loop is the
-       adapter, and SDL time enters the sim only here. */
+       P1): the accumulator reads no SDL clock. logClockMs/smoothingDt still
+       read SDL live (scripted-deterministic) -- P1 walls M2 turns explicit. */
     Uint32 frame_now_ms = 0;
-    // The loop's wall clock; the scripted branch never advances it (tick.cpp:239).
+    // The loop's wall clock; the scripted branch never advances it (tick.cpp:401).
     double currentTime = 0.001 * (double)(SDL_GetTicks());
     double accumulator = 0.0;
     const double dt = 1.0 / args.physics_hz;   // --physics-hz (60 default)

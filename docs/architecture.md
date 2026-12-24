@@ -246,10 +246,11 @@ also a precondition for P1/P2: a headless test over an unstamped world reproduce
   ("print the state at tick 4213" without booting GL); measuring sim cost without GL
   (feed `docs/perf.md`).
 - **M1 (S) — kernel:** make the physics world an owned object instead of
-  `PhysicsEngine *physics` (`physics.cpp:22`); make `tick()` stop calling `SDL_GetTicks()`
-  (`tick.cpp:405`) and writing stdout directly (81 `printf`/`fprintf` calls) — route logs to a `Sink&`;
-  pass observation flags explicitly. Then write one `tests/` case that steps a parked
-  ship N ticks with no `SDL_Init`.
+  `PhysicsEngine *physics` (LANDED: `World` owns it, `src/world.h`); make `tick()` stop
+  calling `SDL_GetTicks()` (LANDED: the loop supplies `frame_now_ms`) and writing stdout
+  directly (LANDED: 80 rows through a `Sink&`, `src/sink.h`; the `[rec]` file row keeps
+  its channel) — pass observation flags explicitly (REMAINING). Then one `tests/` case
+  that steps a parked ship N ticks with no `SDL_Init` (LANDED: `test_physics_kernel`).
 - **M2 (M) — clock + input:** have the existing scripted path and the live SDL path both
   produce `SimInput` + `dt`. A recorded pad-to-orbit segment replays to an identical
   **world-state hash** — which needs P2's hash slice (below) and a canonical hash rule
