@@ -623,10 +623,13 @@ LOST_ROSTER_RE = rowRE(
 # build_start_vehicles (src/vehicle.cpp, #1518): the pad a --startship bed stands on. deck_m
 # is what that site lifts everything standing on it, so a bed bounds a height against its own
 # stand instead of the survey figure the site carries this month; "-" = an orbiting site's.
+# ground_asl=/wet= (#1685 P0) are the ground UNDER the stand, metres above the datum and
+# whether that is below sea: "-" on an orbiting site, which has no ground to stand on.
 BEDPAD_RE = rowRE(
     r'\[bedpad\]\s+ship="([^"]*)"\s+body=(\S+)\s+site=(\S+)\s+'
     r"deck_m=([-+\d.]+)\s+hdg_site=([-+\d.]+)\s+hdg_asked=([-+\d.]+)"
     r"(?:\s+spawn_along=([-+\d.]+))?"
+    r"\s+ground_asl=([-+\d.]+)\s+wet=([-01])"
 )
 # --ground-line (buildings.cpp groundLineProbe, #1535): a walked line across one site,
 # one row per sample. ray=none = the collision world has nothing here; wheel= is what
@@ -2972,13 +2975,16 @@ def parse_dockwin(out):
 def parse_bedpad(out):
     rows = []
     for m in BEDPAD_RE.finditer(out):
-        (ship, body, site, deck, hsite, hasked, along) = m.groups()
+        (ship, body, site, deck, hsite, hasked, along, gasl, wet) = m.groups()
         # Dashed means no number, not a zero one: deck_m on an orbiting site (kerbin_dock) and
         # hdg_asked on a bed that took its site's azimuth (#1520). spawn_along dashes on a pad
-        # with no deck to measure along (#1533); absent on a printer predating it.
+        # with no deck to measure along (#1533); absent on a printer predating it. ground_asl/
+        # wet dash on an orbiting site (#1685 P0): no ground there, so wet is None, not dry.
         rows.append({"ship": ship, "body": body, "site": site, "deck": num(deck),
                      "hdg_site": num(hsite), "hdg_asked": num(hasked),
-                     "spawn_along": num(along) if along else None})
+                     "spawn_along": num(along) if along else None,
+                     "ground_asl": num(gasl),
+                     "wet": None if wet == "-" else wet == "1"})
     return rows
 
 
@@ -5908,9 +5914,9 @@ def self_test():
          "[waterpart] t=24.5s part=leg_1 uid=13 vol=0.462 m3 frac=0.655",
          [("t=24.5s", "t=24.5"), ("vol=0.462 m3", "vol=0.462"), (" frac=0.655", "")]),
         ("BEDPAD_RE", BEDPAD_RE, '[bedpad] ship="racer" body=Kerbin site=main_space_port '
-         'deck_m=8.62 hdg_site=+140.0 hdg_asked=-',
+         'deck_m=8.62 hdg_site=+140.0 hdg_asked=- ground_asl=+19.5 wet=0',
          [("hdg_site=+140.0", "hdg_site=+abc"), (" deck_m=8.62", ""),
-          (" hdg_asked=-", "")]),
+          (" hdg_asked=-", ""), (" ground_asl=+19.5", ""), ("wet=0", "wet=x")]),
         ("SKYDIM_RE", SKYDIM_RE, '[skydim] t=5.0s sun_off=12.4 limb=-2.1 in_view=1.00 '
          'lit=1.00 fade=0.87 gain=0.335',
          [("fade=0.87", "fade=nan"), (" gain=0.335", ""), ("in_view=1.00 ", "")]),

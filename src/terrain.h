@@ -26,6 +26,7 @@
 #include "job.h"
 #include "buildingorbit.h"   // orbital-building pose (pure math)
 #include "body.h"            // PartEnv (the parts program's world lighting)
+#include "worldstamp.h"      // the world-generation stamp (#1685 P0)
 
 class btRigidBody;
 
@@ -280,6 +281,10 @@ struct TerrainBody {
     /* What a picture must answer to: 0 until AttachRoot has measured this world, so a
        sheet taken before then is not stale-but-current, it is unbaked-ground (#1641). */
     int measureStamp() const { return ready ? attach_seq : 0; }
+    /* The stamp of the world this body IS (#1685 P0): which generator (seed) and
+       whether it has been measured (built). World-derived values carry this; the
+       seam that owns a value asserts the stamp agrees on read. */
+    WorldStamp stamp() const { return WorldStamp{seed, measureStamp()}; }
     Surface surface;
     Frame *frame = nullptr;       // owned; deleted by ~TerrainBody
     Frame *rot_frame = nullptr;

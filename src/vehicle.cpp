@@ -1701,13 +1701,23 @@ Vehicle *build_start_vehicles(Game &g, const std::vector<DebugStartShip> &entrie
                survey figure the site carries this month. hdg_* says which heading the hull got. */
             const StaticBuilding *ps = site != nullptr ? site : find_launch_site(hb, "");
             assert(ps != nullptr);   // place_vehicle_def refused a body with no pad already
-            char deck[24], hsite[24], hask[24], along[24];
+            char deck[24], hsite[24], hask[24], along[24], gasl[24], wet[8];
             if(ps->orbital) {
                 snprintf(deck, sizeof deck, "-");
                 snprintf(hsite, sizeof hsite, "-");
+                snprintf(gasl, sizeof gasl, "-");
+                snprintf(wet, sizeof wet, "-");
             } else {
                 snprintf(deck, sizeof deck, "%.2f", ps->height_m);
                 snprintf(hsite, sizeof hsite, "%+.1f", ps->heading_deg);
+                /* The ground under the stand, metres above the datum (#1685 P0):
+                   what a pad's height answers to, and what reddens when the world
+                   moves it under the sea. Only the BUILT world has ground to measure. */
+                assert(hb->measureStamp() != 0);
+                const double ground_asl =
+                    hb->GetTerrainHeight(glm::vec3(ps->dir)) - hb->seaLevelRadius();
+                snprintf(gasl, sizeof gasl, "%+.1f", ground_asl);
+                snprintf(wet, sizeof wet, "%d", ground_asl < 0.0);
             }
             if(std::isnan(fe.heading_deg)) { snprintf(hask, sizeof hask, "-"); }
             else { snprintf(hask, sizeof hask, "%+.1f", fe.heading_deg); }
@@ -1721,9 +1731,9 @@ Vehicle *build_start_vehicles(Game &g, const std::vector<DebugStartShip> &entrie
                          + ps->length_m * 0.5);
             }
             printf("[bedpad] ship=\"%s\" body=%s site=%s deck_m=%s hdg_site=%s"
-                   " hdg_asked=%s spawn_along=%s\n",
+                   " hdg_asked=%s spawn_along=%s ground_asl=%s wet=%s\n",
                    v->name.c_str(), hb->name.c_str(), ps->id.c_str(), deck, hsite,
-                   hask, along);
+                   hask, along, gasl, wet);
         }
         /* The asks ride on the hull to spawn_vehicle -- see SpawnPlace. */
         v->place.lat_deg = fe.lat_deg;

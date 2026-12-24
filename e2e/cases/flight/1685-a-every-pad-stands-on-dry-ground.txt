@@ -1,0 +1,36 @@
+# Every pad a bed stands on must be above the sea: [bedpad] (src/vehicle.cpp,
+# #1685 P0) reports ground_asl= -- the ground under the stand, metres above the
+# datum -- and wet= whether that is below sea. This bed spawns a racer on every
+# Kerbin fixture pad and asks the row, not a survey figure: move a pad under its
+# own sea (a re-site, or a seed change that moves the ground -- #1683 left
+# main_space_port ~295 m under the datum) and wet=1 reddens it. No tolerance:
+# wet is a sign, and ground_asl rides along so the margin is citable but never
+# pinned. Blind to: moho_pad/duna_pad (other bodies; the two-planet sync cap
+# defers Duna, so this bed does not spawn there), deck-wet (only the ground's
+# wet is asked -- #1683's failure was ground-below-datum), and unbuilt worlds
+# (the printer asserts a built world, so an unbaked spawn aborts instead of
+# passing silently). The orbital site dashes both fields: no ground there, and
+# wet=None is not wet.
+NAME every-pad-stands-on-dry-ground
+CLAIM Every Kerbin fixture pad a bed stands on is above the sea: [bedpad]'s wet row is dry, or dashed on an orbital site.
+KIND invariant
+ARGS --timeout 8
+ARGS --startship p1,res/ships/racer.json,Kerbin,pad,site=main_space_port
+ARGS --startship p2,res/ships/racer.json,Kerbin,pad,site=ksc_runway
+ARGS --startship p3,res/ships/racer.json,Kerbin,pad,site=polar_pad
+ARGS --startship p4,res/ships/racer.json,Kerbin,pad,site=north_airstrip
+ARGS --startship p5,res/ships/racer.json,Kerbin,pad,site=south_airstrip
+ARGS --startship p6,res/ships/racer.json,Kerbin,pad,site=equator_airstrip
+ARGS --startship p7,res/ships/racer.json,Kerbin,pad,site=highland_airstrip
+ARGS --startship p8,res/ships/racer.json,Kerbin,pad,site=antipodal_airstrip
+ARGS --startship p9,res/ships/racer.json,Kerbin,pad,site=mountain_pad
+ARGS --startship p10,res/ships/racer.json,Kerbin,pad,site=north_pad
+ARGS --startship p11,res/ships/racer.json,Kerbin,pad,site=far_pad
+ARGS --startship p12,res/ships/racer.json,Kerbin,pad,site=kerbin_dock
+EXPECT [bedpad]
+# Every row printed, and none of them under the sea: a dropped row would leave
+# all() over an empty list quietly green, so the count is pinned too.
+CHECK len(bedpad) == 12
+CHECK all(b["wet"] is not True for b in bedpad)
+FORBID error:
+FORBID FAILED

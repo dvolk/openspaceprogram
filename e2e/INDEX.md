@@ -8,11 +8,11 @@ world (`e2e/fixtures/world`), uniformly (#1542); content correctness is
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 655 |
+| `invariant` | a behaviour or a player route the game must keep | 656 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 92 |
 | `harness` | CLI/test-engine plumbing, not game spec | 27 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **778** |
+| | **total** | **779** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -38,7 +38,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1380-a-stacking-two-shipped-hulls-diverges-at-level-flight.txt` | #1380 | --aero-sweep over res/ships/two_hulls.json -- liftbody_4m with liftbody_2m below it, 196 kg -- bills the hull-lift kernel's shape (no force to arithmetic dust at alpha 0, all of its slope there), a near-antisymmetric 2 kN m form-drag couple at +-30 deg, and a static margin of -0.183 m at level flight, which is the fix criterion and reads RED until the geometry changes. |
 | `flight/1496-a-banked-deck-edge-is-a-ramp-not-a-kerb.txt` | #1535 | Dead bed (#1535): from the #1533 tenth-along spawn the deck edge is a 1.6 m kerb, so this red witnesses the near-end bank, not the mid-deck ramp #1496 graded. |
 
-## flight (317)
+## flight (318)
 
 | case | kind | pins |
 |---|---|---|
@@ -359,6 +359,7 @@ witness that stopped witnessing asserts nothing.
 | `flight/1666-d-each-part-clips-its-own-waterline.txt` | invariant | The per-part water rows show each part clipped where that part stands, and the hull row's displaced volume is exactly their sum. |
 | `flight/1666-e-a-hull-parked-on-the-sea-stays-put.txt` | invariant | A hull settled on a rotating body's sea holds its latitude: buoyancy opposes effective gravity, so no tangential component is left to slide it toward the equator. |
 | `flight/1682-a-held-where-the-ground-has-not-landed.txt` | invariant | A hull arriving over a terrain column with no collider is eased onto the surface instead of plunging through it. |
+| `flight/1685-a-every-pad-stands-on-dry-ground.txt` | invariant | Every Kerbin fixture pad a bed stands on is above the sea: [bedpad]'s wet row is dry, or dashed on an orbital site. |
 
 ## crew (43)
 
