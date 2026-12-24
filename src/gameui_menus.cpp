@@ -170,13 +170,13 @@ static void navSpaceCenter(Game &g, float bw) {
     }
     // Offered only when the hub sits ON TOP of a live flight; when the hub IS the floor
     // there is nothing to pop to.
-    if(g.ship != nullptr && ImGui::Button("Resume Flight", ImVec2(bw, 0.0f))) {
+    if(simWorld().ship != nullptr && ImGui::Button("Resume Flight", ImVec2(bw, 0.0f))) {
         setWinOpen(W_SpaceCenterMenu, false);
         popScene(g);
     }
     /* Shown whenever there is a ship to recover, including a walking crew member:
        one rule, not two (#316). */
-    if(g.ship != nullptr
+    if(simWorld().ship != nullptr
        && ImGui::Button("Recover Vessel", ImVec2(bw, 0.0f))) {
         g.recoverActive();
     }
@@ -231,7 +231,7 @@ void drawSpaceCenterTopBar(Game &g) {
         ImGui::SameLine();
         ImGui::TextDisabled("|");
         ImGui::SameLine();
-        ImGui::Text("Vessels: %d", (int)g.vehicles.size());
+        ImGui::Text("Vessels: %d", (int)simWorld().vehicles.size());
     });
 }
 

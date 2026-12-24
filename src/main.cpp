@@ -440,7 +440,7 @@ static void installHeadlessHooks(Game &game) {
         game.addHook(kHookPostRefresh, args.hub_cam_dump_ms, nullptr,
                      [](Game &g) {
             if(g.camera == nullptr || g.home == nullptr) { return; }
-            Frame *rf = g.ship ? g.ship->frame : g.home->frame;
+            Frame *rf = simWorld().ship ? simWorld().ship->frame : g.home->frame;
             Frame *rot = g.home->frame->getRotFrame();
             if(rf == nullptr || rot == nullptr) { return; }
             const glm::dmat3 o = glm::transpose(rot->GetOrientRelTo(rf));
@@ -1103,7 +1103,7 @@ int main(int argc, char **argv)
     }
 
     // Aliases into game's members for the loop body below.
-    Vehicle *&ship = game.ship;
+    Vehicle *&ship = simWorld().ship;
     int &time_accel = simWorld().time_accel;
     int &cam_speed = game.cam_speed;
     bool &poly_mode = game.poly_mode;
@@ -1198,7 +1198,7 @@ int main(int argc, char **argv)
             printf("Load failed: %s\n", e.what());
             return 1;
         }
-        first = game.ship;
+        first = simWorld().ship;
         check_gl_error();
         ship = first;
         // switchSystem DELETED the old bodies, so the boot-time `sun`/`home`
@@ -1486,7 +1486,7 @@ int main(int argc, char **argv)
     // bodies. A --load boot from a different system has already run switchSystem,
     // which rebuilds the list -- appending without clearing would double bodies (#298).
     game.focusTargets.clear();
-    if(game.ship != nullptr) {
+    if(simWorld().ship != nullptr) {
         game.focusTargets.push_back({ "ship", nullptr });
     }
     for (TerrainBody *b : sys.bodies) {
@@ -1619,9 +1619,9 @@ int main(int argc, char **argv)
            (#850). */
         game.driveBuildingPoses();
         game.gateBuildingColliders();
-        for(auto *s : game.vehicles) { s->switchFrames(simWorld().time); }
+        for(auto *s : simWorld().vehicles) { s->switchFrames(simWorld().time); }
         bool all_eligible = true;
-        for(auto *s : game.vehicles) {
+        for(auto *s : simWorld().vehicles) {
             if(!s->canRail()) {
                 /* railRefusalReason, not a hardcoded atmosphere: a save can load
                    with a kerbal gripping a ladder, and a suit on a hatch is not
@@ -1634,7 +1634,7 @@ int main(int argc, char **argv)
             }
         }
         if(all_eligible) {
-            for(auto *s : game.vehicles) { s->goOnRails(); }
+            for(auto *s : simWorld().vehicles) { s->goOnRails(); }
         } else {
             time_accel = 10;
         }
@@ -2495,8 +2495,8 @@ int main(int argc, char **argv)
     game.jobs.abort();
 
     game.sweepRetired();
-    for(Vehicle *v : game.vehicles) { delete v; }
-    game.vehicles.clear();
+    for(Vehicle *v : simWorld().vehicles) { delete v; }
+    simWorld().vehicles.clear();
 
     for(auto&& body : sys.bodies) { delete body; }
 

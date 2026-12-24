@@ -177,7 +177,7 @@ static constexpr float kGuidanceSectionRows = 4.0f;
 static void drawGuidanceWindow(Game &g) {
     drawWin(g, W_Guidance, [&] {
         AscentAsk &ask = g.ascent_ask;
-        Vehicle *ship = g.ship;
+        Vehicle *ship = simWorld().ship;
         TerrainBody *b = ship->m_parent;
 
         int &type = g.guidance_type;
@@ -356,9 +356,9 @@ static void drawGuidanceWindow(Game &g) {
 void drawUIReadouts(Game &g) {
     // The window bodies' locals alias Game members.
     TransferPlanner &planner = g.xferPlanner;
-    Vehicle *ship = g.ship;
+    Vehicle *ship = simWorld().ship;
     System &sys = g.sys;
-    std::vector<Vehicle *> &vehicles = g.vehicles;
+    std::vector<Vehicle *> &vehicles = simWorld().vehicles;
     GameArgs &args = g.args;
     Camera *camera = g.camera;
     int &time_accel = simWorld().time_accel;
@@ -853,7 +853,7 @@ void drawUIReadouts(Game &g) {
         // Pair on the target's IDENTITY, not on valid alone: xfer.valid outlives a
         // combo change by a frame, so skipping this shows the old target's numbers
         // under the new label (#405). The SUBJECT is half of the identity too (#809).
-        if(!xfer.valid || xfer.target != planner.xfer_sel || xfer.subject != g.ship) {
+        if(!xfer.valid || xfer.target != planner.xfer_sel || xfer.subject != simWorld().ship) {
             ImGui::Text("No transfer solution for this target / ToF.");
             return;
         }
@@ -3031,7 +3031,7 @@ static int partPowerRow(char *row, size_t n, bool curOk, double cur, double peak
    pickAt). Plain Begin/End -- user-placed popups, NOT slot-layout windows. Staging that
    drops the part leaves the entry stale (dropped, not re-pointed). */
 void drawPartWindows(Game &g) {
-    std::vector<Vehicle *> &vehicles = g.vehicles;
+    std::vector<Vehicle *> &vehicles = simWorld().vehicles;
     for(int i = (int)g.part_sels.size() - 1; i >= 0; i--) {
         const size_t idx = (size_t)i;
         PartSel &live = g.part_sels[idx];
@@ -3465,7 +3465,7 @@ void drawPartWindows(Game &g) {
                so undocking cannot immediately re-dock. */
             if(def->docking_port) {
                 ImGui::Separator();
-                Vehicle *act = g.ship;
+                Vehicle *act = simWorld().ship;
                 if(act != nullptr && !act->isEva()) {
                     if(act != ship) {
                         // On another ship: make it the dock target (the other ship's half of the intent).
@@ -3804,7 +3804,7 @@ void drawPartWindows(Game &g) {
                     if(ImGui::SmallButton(pick.c_str())) {
                         // Picking up the ship you are flying leaves orbit-view -- hand the player back to
                         // the carrier.
-                        const bool wasFlying = (g.ship == v);
+                        const bool wasFlying = (simWorld().ship == v);
                         if(g.pickUpItem(v, cont)) {
                             if(wasFlying) { g.select_vehicle(cont->owner); }
                             worldChanged = true;
@@ -3992,15 +3992,15 @@ static ImU32 forceKindColor(int kind) {
 void drawForceOverlay(Game &g) {
     // Screenshots DO include the arrows: unlike toasts, the overlay is
     // explicitly opted into, and photographing it is the point.
-    if(!g.show_force_overlay || g.ship == nullptr || g.camera == nullptr) { return; }
-    const std::vector<Vehicle::ForceVec> &fvs = g.ship->lastForceVecs;
+    if(!g.show_force_overlay || simWorld().ship == nullptr || g.camera == nullptr) { return; }
+    const std::vector<Vehicle::ForceVec> &fvs = simWorld().ship->lastForceVecs;
     if(fvs.empty()) { return; }
     double fmax = 0.0;
     for(const Vehicle::ForceVec &fv : fvs) { fmax = std::max(fmax, glm::length(fv.vec)); }
     // The COM is where the ship draws (it IS the render origin); cam.pos is
     // the unshifted eye position in the same space (the draw/view -renderOrigin
     // shifts cancel, pick.cpp).
-    const glm::dvec3 com = g.ship->get_center_of_mass();
+    const glm::dvec3 com = simWorld().ship->get_center_of_mass();
     const double camDist = glm::length(g.camera->pos - com);
     if(fmax <= 0.0 || camDist < 1e-3) { return; }
     const double lenW = camDist * 0.12;  // world length of the STRONGEST arrow
@@ -4090,7 +4090,7 @@ void drawForceOverlay(Game &g) {
 }
 
 static bool staffWhereIs(const Game &g, uint64_t id, char *out, size_t n) {
-    for(Vehicle *v : g.vehicles) {
+    for(Vehicle *v : simWorld().vehicles) {
         if(v->isEva()) {
             if(static_cast<Kerbal *>(v)->profileId() != id) { continue; }
             if(v->m_parent != nullptr) {
@@ -4236,8 +4236,8 @@ void dumpStageTree(Game &g) {
                    i, p.id.c_str(), p.def != nullptr ? p.def->name.c_str() : "?",
                    pid, p.stage, stageRoleName(roles));
         }
-    } else if(g.ship != nullptr) {
-        Vehicle &v = *g.ship;   // not const: activeStage()/numStages() are not qualified
+    } else if(simWorld().ship != nullptr) {
+        Vehicle &v = *simWorld().ship;   // not const: activeStage()/numStages() are not qualified
         printf("[stagetree] src=hull hull=%s parts=%zu stage=%d/%d\n",
                v.displayName().c_str(), v.parts.size(), v.activeStage(),
                v.numStages());

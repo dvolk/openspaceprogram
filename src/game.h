@@ -891,24 +891,9 @@ struct Game {
     bool lmbPressed = false;    // one-frame edge; cleared by poll_events
     bool poly_mode = false;         // F11 wireframe
     bool screenshot_requested = false;
-    /* Every Vehicle in the world, in spawn order, OWNED here -- the one
-       authoritative list the Ship List, F6, tick, saves and planner all read.
-       Ordering invariant: these die BEFORE the bodies they reference (resetWorld
-       / switchSystem), or the tick follows freed memory. */
-    std::vector<Vehicle *> vehicles;
-
-    // The player-controlled ship (every vessel is in `vehicles` above).
-    Vehicle *ship = nullptr;
-    // `kerbal` is the one most recently EVA'd (the V toggle-back); `lastShip` the
-    // ship they came from.
-    Kerbal *kerbal = nullptr;
-    Vehicle *lastShip = nullptr;
-
-    /* The frame the ONE Bullet world's static content (terrain collision leaves,
-       building colliders) is expressed in: the active ship's frame, synced by
-       syncWorldFrame() whenever it changes (#850) -- a ship can rest 56 km up in a
-       non-rot frame. nullptr = no active ship yet. */
-    Frame *worldFrame = nullptr;
+    // The fleet (vehicles/ship/kerbal/lastShip) + worldFrame live on World now
+    // (#1685 P1 S4.6 Band 1); reach them through simWorld(). part_sels below is
+    // adapter state and stays.
 
     // --- part windows (pickAt opens one per right-clicked part) -----------
     std::vector<PartSel> part_sels;

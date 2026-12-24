@@ -27,7 +27,7 @@ struct InertialShip {
     double mu_parent = 0.0;
 };
 InertialShip shipInertial(Game &g, const glm::dvec3 &com, const glm::dvec3 &vel) {
-    Frame *sf = g.ship->frame;
+    Frame *sf = simWorld().ship->frame;
     Frame *inertial = sf->getNonRotFrame();
     InertialShip s;
     s.inertial = inertial;
@@ -242,7 +242,7 @@ void TransferPlanner::dropStaleTarget() {
 
 void TransferPlanner::update(const glm::dvec3 &com, const glm::dvec3 &vel) {
     xferTargets.clear();
-    if(g->ship == nullptr) {
+    if(simWorld().ship == nullptr) {
         // No active ship: drop any stale target / plan (orbit-view boot).
         xfer_sel = TargetRef();
         dropSolve();
@@ -250,7 +250,7 @@ void TransferPlanner::update(const glm::dvec3 &com, const glm::dvec3 &vel) {
         return;
     }
     {
-        TerrainBody *pb = g->ship->frame->body;
+        TerrainBody *pb = simWorld().ship->frame->body;
         for(auto *b : g->sys.bodies) {
             if(b->frame && b->frame->parent == pb->frame) {
                 xferTargets.push_back({.name = b->name.c_str(), .body = b});
@@ -259,8 +259,8 @@ void TransferPlanner::update(const glm::dvec3 &com, const glm::dvec3 &vel) {
         /* Sibling vessels: Game::vehicles filtered to the subject's SoI body.
            Every entry is flyable -- a seated kerbal is a seat on its capsule's
            Part (part.h), never a target here. */
-        for(auto *s : g->vehicles) {
-            if(s != g->ship && s->m_parent == pb) {
+        for(auto *s : simWorld().vehicles) {
+            if(s != simWorld().ship && s->m_parent == pb) {
                 xferTargets.push_back({.name = s->displayName().c_str(), .ship = s});
             }
         }
@@ -356,7 +356,7 @@ void TransferPlanner::update(const glm::dvec3 &com, const glm::dvec3 &vel) {
         }
     } else {
         xfer.frame++;
-        const bool dirty = solve_is_stale(xfer, xfer_sel, g->ship, xfer_auto,
+        const bool dirty = solve_is_stale(xfer, xfer_sel, simWorld().ship, xfer_auto,
                                           xfer_tof_log, xfer.frame);
         if(dirty) {
             const InertialShip s1 = shipInertial(*g, com, vel);
@@ -382,13 +382,13 @@ void TransferPlanner::update(const glm::dvec3 &com, const glm::dvec3 &vel) {
             xfer.valid = sol.valid;
             if(sol.valid) {
                 // A dv delta carries no stasis term: it cancels in the difference.
-                const glm::dmat3 O = g->ship->frame->GetOrientRelTo(s1.inertial);
+                const glm::dmat3 O = simWorld().ship->frame->GetOrientRelTo(s1.inertial);
                 xfer.burn_dir = glm::transpose(O) * (sol.v_departure - s1.v);
             } else {
                 xfer.burn_dir = glm::dvec3(0.0);
             }
             xfer.target = xfer_sel;
-            xfer.subject = g->ship;
+            xfer.subject = simWorld().ship;
             xfer.auto_tof = xfer_auto;
             xfer.tof_log = xfer_tof_log;
             xfer.solved_frame = xfer.frame;
@@ -414,7 +414,7 @@ void TransferPlanner::update(const glm::dvec3 &com, const glm::dvec3 &vel) {
                or swaps a hull drops the solve rather than waiting for the
                refresh tick. Assert it where the plan prints with the hull's own
                name next to it. */
-            assert(!xfer.valid || xfer.subject == g->ship);
+            assert(!xfer.valid || xfer.subject == simWorld().ship);
             if(xfer.valid) {
                 /* r_cap is the capture periapsis RADIUS around the target and
                    r_cap_asl the same point as a HEIGHT above its sea level
@@ -431,7 +431,7 @@ void TransferPlanner::update(const glm::dvec3 &com, const glm::dvec3 &vel) {
                        "dv_cap=%.6g m/s total=%.6g m/s tof=%.6g s "
                        "v_inf=%.6g m/s%s "
                        "burn=[%.4f %.4f %.4f] retrograde=%d rev=%d\n",
-                       simWorld().time, tn, g->ship->displayName().c_str(), xfer.sol.dv_departure,
+                       simWorld().time, tn, simWorld().ship->displayName().c_str(), xfer.sol.dv_departure,
                        xfer.sol.dv_capture, xfer.sol.total_dv,
                        xfer.sol.tof, xfer.sol.v_inf, cap_s,
                        xfer.burn_dir.x, xfer.burn_dir.y,
@@ -439,7 +439,7 @@ void TransferPlanner::update(const glm::dvec3 &com, const glm::dvec3 &vel) {
                        xfer.sol.revolutions);
             } else {
                 printf("[xferlog] t=%.1fs target=\"%s\" ship=\"%s\" no-solution\n",
-                       simWorld().time, tn, g->ship->displayName().c_str());
+                       simWorld().time, tn, simWorld().ship->displayName().c_str());
             }
             fflush(stdout);
         }

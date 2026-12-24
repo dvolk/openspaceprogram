@@ -272,7 +272,7 @@ void emit_sim_events(Game &g) {
    engage (#424). Gated on isEva(): tick.cpp applies slewRequest only to ships.
    Free cam is NOT a refusal -- the ship still simulates. */
 static void toggleSlew(Game &g, SlewMode m, const char *name) {
-    Vehicle *ship = g.ship;
+    Vehicle *ship = simWorld().ship;
     if(ship == nullptr || ship->isEva()) { return; }
     ship->Command(ShipCmd(Sas, m), true);   // latch is state; tick.cpp gates the effect
     const bool engaged = (ship->slewRequestMode() == m);
@@ -304,9 +304,9 @@ static void warpDown(Game &g) {
         const bool leaving_rails_warp =
             (simWorld().time_accel >= kRailsWarp) && (simWorld().time_accel / 10 < kRailsWarp);
         simWorld().time_accel /= 10;
-        if(leaving_rails_warp && g.ship != nullptr) {
+        if(leaving_rails_warp && simWorld().ship != nullptr) {
             // Only the active ship re-enters physics; idle ones stay parked.
-            g.ship->leaveRails(simWorld().time);
+            simWorld().ship->leaveRails(simWorld().time);
         }
         g.toast("Time accel: %dx", simWorld().time_accel);
     }
@@ -317,9 +317,9 @@ static void warpDown(Game &g) {
 }
 
 static void toggleBrakes(Game &g) {
-    if(g.ship == nullptr) { return; }
-    g.ship->brakesOn = !g.ship->brakesOn;
-    g.toast("Brakes %s", g.ship->brakesOn ? "on" : "off");
+    if(simWorld().ship == nullptr) { return; }
+    simWorld().ship->brakesOn = !simWorld().ship->brakesOn;
+    g.toast("Brakes %s", simWorld().ship->brakesOn ? "on" : "off");
 }
 
 static void toggleThrustLatch(Game &g) {
@@ -344,7 +344,7 @@ void flightKeyActions(Game &g, SDL_Scancode ksc, Uint16 kmod, bool repeat) {
         // Zero the cam shake first: the transitions sample the live pose.
         g.shake_off = glm::dvec3(0.0);
         g.shake_ang = glm::dvec3(0.0);
-        const bool first_ok = g.ship && !g.ship->isEva();
+        const bool first_ok = simWorld().ship && !simWorld().ship->isEva();
         if(first_ok) {
             // Ship: C is orbit <-> first person. From free, enter first.
             if(g.camera->mode == CAM_FIRST) {
@@ -388,11 +388,11 @@ void flightKeyActions(Game &g, SDL_Scancode ksc, Uint16 kmod, bool repeat) {
     const bool shipFwd = slotFired(Slot::NextShip, ksc, kmod, g.binds);
     const bool shipBack = slotFired(Slot::PrevShip, ksc, kmod, g.binds);
     if((shipFwd || shipBack) && !repeat) {
-        const std::vector<Vehicle *> &all = g.vehicles;
+        const std::vector<Vehicle *> &all = simWorld().vehicles;
         const size_t n = all.size();
         if(n > 1) {
             for(size_t i = 0; i < n; i++) {
-                if(all[i] != g.ship) { continue; }
+                if(all[i] != simWorld().ship) { continue; }
                 // Forward wins if a rebind ever puts both slots on one key.
                 g.select_vehicle(all[shipFwd ? (i + 1) % n : (i + n - 1) % n]);
                 break;
@@ -408,25 +408,25 @@ void flightKeyActions(Game &g, SDL_Scancode ksc, Uint16 kmod, bool repeat) {
         // EVA: space is the jump key (edge the arm consumes). Not from free cam:
         // the edge would sit in jumpPressed and fire an unasked hop on return
         // (#215). Pause is different: there the press waits for the sim.
-        if(!repeat && g.ship && g.ship->isEva() && g.camera->mode != CAM_FREE) {
-            static_cast<Kerbal *>(g.ship)->pressJump();
+        if(!repeat && simWorld().ship && simWorld().ship->isEva() && g.camera->mode != CAM_FREE) {
+            static_cast<Kerbal *>(simWorld().ship)->pressJump();
         }
         // No staging from free cam or with time stopped.
-        if(!repeat && g.ship && g.camera->mode != CAM_FREE && simWorld().time_accel > 0
-           && !g.ship->isEva()) {
+        if(!repeat && simWorld().ship && g.camera->mode != CAM_FREE && simWorld().time_accel > 0
+           && !simWorld().ship->isEva()) {
             g.stage();
         }
     }
     if(slotFired(Slot::EvaGrab, ksc, kmod, g.binds)) {
         // Ladder grab / let-go (#1073): an edge the arm consumes, like the jump;
         // same doors (not from free cam).
-        if(!repeat && g.ship && g.ship->isEva() && g.camera->mode != CAM_FREE) {
-            static_cast<Kerbal *>(g.ship)->pressGrab();
+        if(!repeat && simWorld().ship && simWorld().ship->isEva() && g.camera->mode != CAM_FREE) {
+            static_cast<Kerbal *>(simWorld().ship)->pressGrab();
         }
     }
     if(slotFired(Slot::Undock, ksc, kmod, g.binds)) {
-        if(!repeat && g.ship && g.camera->mode != CAM_FREE && simWorld().time_accel > 0
-           && !g.ship->isEva()) {
+        if(!repeat && simWorld().ship && g.camera->mode != CAM_FREE && simWorld().time_accel > 0
+           && !simWorld().ship->isEva()) {
             g.undock();
         }
     }
@@ -485,9 +485,9 @@ void flightKeyActions(Game &g, SDL_Scancode ksc, Uint16 kmod, bool repeat) {
        sink onto its fuselage -- asking what the struts do, not where the hull is,
        makes both directions work (#1309). The isEva() door is load-bearing: this
        handles the same G EvaGrab uses. [gear] is the row e2e reads. */
-    if(slotFired(Slot::GearStow, ksc, kmod, g.binds) && !repeat && g.ship != nullptr
-       && !g.ship->isEva()) {
-        Vehicle *v = g.ship;
+    if(slotFired(Slot::GearStow, ksc, kmod, g.binds) && !repeat && simWorld().ship != nullptr
+       && !simWorld().ship->isEva()) {
+        Vehicle *v = simWorld().ship;
         const char *refused = nullptr;
         if(v->gearParts.empty() && v->legParts.empty()) {
             refused = "no_gear";
@@ -755,7 +755,7 @@ void poll_events(Game &g) {
                 if(slotFired(Slot::GoSpaceCenter, ksc, kmod, g.binds)) {
                     goScene(g, SceneId::SpaceCenter);
                 }
-                if(g.ship != nullptr && slotFired(Slot::GoFlight, ksc, kmod, g.binds)) {
+                if(simWorld().ship != nullptr && slotFired(Slot::GoFlight, ksc, kmod, g.binds)) {
                     enterFlight(g);
                     g.syncShipFocus();
                 }

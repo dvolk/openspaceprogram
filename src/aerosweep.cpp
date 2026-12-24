@@ -65,7 +65,7 @@ static std::vector<double> parseList(const std::string &s) {
 }
 
 int runAeroSweep(Game &g, const GameArgs &args) {
-    Vehicle *v = g.ship;
+    Vehicle *v = simWorld().ship;
     if(v == nullptr) {
         printf("error: --aero-sweep needs an active ship: pass "
                "--startship NAME,file,body,scenario\n");

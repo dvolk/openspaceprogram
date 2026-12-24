@@ -57,15 +57,15 @@ static int rails_epoch = -1;
    mid-pass: later windows would read another ship's snapshot, or zeros (#235).
    Re-take on a mismatch. */
 void syncShipView(Game &g) {
-    if(g.ship != nullptr && g.hud.view.ship != g.ship) { updateShipView(g); }
+    if(simWorld().ship != nullptr && g.hud.view.ship != simWorld().ship) { updateShipView(g); }
 }
 
 /* Every key the table can legally hold: hulls, bodies, and the pads bodies carry.
    A keyed thing missing here (or a sample site absent from this list) reddens
    --map-log's pruned= column, which then runs non-zero every frame. */
 static void collectRailKeys(Game &g, std::vector<const void *> &out) {
-    out.reserve(g.vehicles.size() + g.sys.bodies.size());
-    for(Vehicle *v : g.vehicles) { out.push_back(v); }
+    out.reserve(simWorld().vehicles.size() + g.sys.bodies.size());
+    for(Vehicle *v : simWorld().vehicles) { out.push_back(v); }
     for(TerrainBody *b : g.sys.bodies) {
         out.push_back(b);
         for(StaticBuilding *p : b->pads) { out.push_back(p); }
@@ -94,7 +94,7 @@ void pruneOrbitCaches(Game &g) {
     rail_prunes_total += pruned;
     if(g.args.map_log && g.logDue(kGateMap, g.logClockMs(), g.orbit_log_interval_ms)) {
         printf("[maprail] t=%.1fs rails=%zu hulls=%zu keys=%zu pruned=%zu total=%zu\n",
-               simWorld().time, orbit_caches.size(), g.vehicles.size(), live.size(),
+               simWorld().time, orbit_caches.size(), simWorld().vehicles.size(), live.size(),
                pruned, rail_prunes_total);
     }
 }
@@ -656,8 +656,8 @@ void drawUIMap(Game &g) {
     // there leaves the conic describing the previous vessel.
     syncShipView(g);
     TransferPlanner &planner = g.xferPlanner;
-    Vehicle *ship = g.ship;
-    std::vector<Vehicle *> &vehicles = g.vehicles;
+    Vehicle *ship = simWorld().ship;
+    std::vector<Vehicle *> &vehicles = simWorld().vehicles;
     OrbitElements &o = g.hud.view.o;
     double &mu = g.hud.view.mu;
     glm::dvec3 &orbit_pos = g.hud.view.orbit_pos;
@@ -982,7 +982,7 @@ void drawUIMap(Game &g) {
            so clicking "none" stops the pair matching in the same frame (index pairing read
            xferTargets[-1], #392). And xfer.subject: a subject mismatch is one hull's place along
            another's burn (#809). */
-        if(xfer.valid && xfer.target == planner.xfer_sel && xfer.subject == g.ship) {
+        if(xfer.valid && xfer.target == planner.xfer_sel && xfer.subject == simWorld().ship) {
             const TransferSolution &sol = xfer.sol;
             // Even-in-anomaly (not uniform-in-time) so the leg draws with an even outline.
             std::vector<glm::dvec3> xfer_pts =
@@ -1008,8 +1008,8 @@ void drawUIMap(Game &g) {
 // the Tracking versions can diverge.
 
 void drawTrackingShipList(Game &g) {
-    Vehicle *ship = g.ship;
-    std::vector<Vehicle *> &vehicles = g.vehicles;
+    Vehicle *ship = simWorld().ship;
+    std::vector<Vehicle *> &vehicles = simWorld().vehicles;
     drawWin(g, W_TrackingShipList, [&] {
     // Back to the hub (the frame below); Esc does the same (trackingKeyActions).
     if(ImGui::Button("Back to Space Center")) {
@@ -1070,7 +1070,7 @@ void drawTrackingMap(Game &g) {
        the STATE pass saw -- re-take the snapshot before pairing it (#810). */
     syncShipView(g);
     TransferPlanner &planner = g.xferPlanner;
-    Vehicle *ship = g.ship;
+    Vehicle *ship = simWorld().ship;
     OrbitElements &o = g.hud.view.o;
     double &mu = g.hud.view.mu;
     glm::dvec3 &orbit_pos = g.hud.view.orbit_pos;
@@ -1266,7 +1266,7 @@ void drawTrackingMap(Game &g) {
 
             // Every ship, any SOI: a conic around its OWN central body, projected
             // here; escaping ships get the marker only (their sample comes back empty).
-            for(auto *s : g.vehicles) {
+            for(auto *s : simWorld().vehicles) {
                 if(s == ship || !s->frame) { continue; }
                 Frame *inertial = s->frame->getNonRotFrame();
                 const double mu_c = inertial ? inertial->body->mu : 0.0;
@@ -1350,7 +1350,7 @@ static void dumpMapStations(Game &g, TerrainBody *focus) {
 /* --map-dump MS: the basis each map plane slot produces. The map is pure drawing, so
    a flipped e2 is invisible to every check but an eyeball (#181). */
 void dumpMapBasis(Game &g) {
-    Vehicle *ship = g.ship;
+    Vehicle *ship = simWorld().ship;
     dumpMapStations(g, ship ? ship->m_parent : g.home);
     if(!ship || !ship->m_parent || !ship->m_parent->frame) {
         // A silent no-op would read as "the map has no basis to report".

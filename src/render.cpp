@@ -85,7 +85,7 @@ static void camShakeStep(Game &g, Vehicle *ship) {
 // No camera state -- every scene can fill it, even the ones that paint no
 // world (#235).
 void updateShipView(Game &g) {
-    Vehicle *ship = g.ship;
+    Vehicle *ship = simWorld().ship;
     if(ship == nullptr) {
         g.hud.view.ship = nullptr;
         /* Unfilled snapshots read as zeros (game.h:126); these booleans are the
@@ -375,7 +375,7 @@ static void refreshShipState(Game &g, const glm::dvec3 &com) {
    False with no ship (title view), a body focus (turntable uses the body's spin
    frame), or at the frame origin with no bubble; callers keep their own fallback. */
 static bool focusLocalVertical(Game &g, glm::dvec3 &lv) {
-    Vehicle *ship = g.ship;
+    Vehicle *ship = simWorld().ship;
     assert(g.focusBody >= 0 && g.focusBody < (int)g.focusTargets.size());
     if(ship == nullptr || g.focusTargets[g.focusBody].body != nullptr) { return false; }
     if(ship->frame->building != nullptr) {
@@ -497,7 +497,7 @@ static void logSunPlace(Game &g, TerrainBody *planet)
 }
 
 void refreshWorld(Game &g) {
-    Vehicle *ship = g.ship;
+    Vehicle *ship = simWorld().ship;
     // Render frame: the ship's frame, or the home body's when there is no ship.
     Frame *rf = ship ? ship->frame : g.home->frame;
     // The body "we're on": the LOD and the --terrain-log key on it.
@@ -876,7 +876,7 @@ void refreshWorld(Game &g) {
    cheapest. CAMERA-CENTRED like the reference circles: translation dropped, rings
    fix orientation only. The caller binds g.lineshader and passes proj * dmat3(view). */
 static void drawOrbitPlane(Game &g, const glm::dmat4 &VP) {
-    Vehicle *ship = g.ship;
+    Vehicle *ship = simWorld().ship;
     /* Orbit state and ref plane live in the focus body's INERTIAL frame; the render
        frame may be ROTATING (rings turn with the ground -- the point when flying).
        Assert that pairing, not just non-nullness: a mismatch skews the rings silently. */
@@ -1084,7 +1084,7 @@ static int ladderPulseRung(double time, int rungs) {
 }
 
 static void drawDockLadder(Game &g) {
-    Vehicle *ship = g.ship;
+    Vehicle *ship = simWorld().ship;
     const Vehicle::DockSit s = ship->dockSituation();
     if(!Vehicle::dockGuideWanted(s.why)) {
         /* #873's lesson: say why nothing is drawn, in the same word the window uses, rather
@@ -1179,7 +1179,7 @@ static std::string alongText(const hsi::Read &r) {
    the ladder changes rung in visible jumps rather than resizing every frame -- what makes it
    read as a ruler. */
 static void drawApproachGates(Game &g) {
-    const hsi::Approach a = hsi::approach(g.ship, g.hsiSite(), simWorld().time);
+    const hsi::Approach a = hsi::approach(simWorld().ship, g.hsiSite(), simWorld().time);
     const bool logDue = g.args.gatehud_log
                      && g.logDue(kGateGateHud, g.logClockMs(), g.orbit_log_interval_ms);
     if(!a.gates.valid) {
@@ -1204,8 +1204,8 @@ static void drawApproachGates(Game &g) {
        strip stands still and measure() worked); the paint pass works in the render frame
        (origin = ship's COM). Same as StaticBuilding::Draw -- subtracting the render origin
        before the float32 cast keeps a body-centred number out of a float matrix. */
-    const glm::dmat3 O = a.frame->GetOrientRelTo(g.ship->frame);
-    const glm::dvec3 off = a.frame->GetPositionRelTo(g.ship->frame)
+    const glm::dmat3 O = a.frame->GetOrientRelTo(simWorld().ship->frame);
+    const glm::dvec3 off = a.frame->GetPositionRelTo(simWorld().ship->frame)
                          - camera->GetRenderOrigin();
     glLineWidth(2.0f);
     g.lineshader->Bind();
@@ -1279,7 +1279,7 @@ static void printPadShadow(const Game &g, const StaticBuilding &p) {
    around the clear and this call: no path leaves an FBO bound with no blit. */
 void paintWorld(Game &g) {
     TransferPlanner &planner = g.xferPlanner;
-    Vehicle *ship = g.ship;
+    Vehicle *ship = simWorld().ship;
     Frame *rf = ship ? ship->frame : g.home->frame;
     TerrainBody *localBody = ship ? ship->m_parent : g.home;
     const std::vector<TerrainBody *> &planets = g.sys.bodies;
@@ -1329,7 +1329,7 @@ void paintWorld(Game &g) {
                               : g.smoothingDt(g.prop_spin_last_ms);
         // Ships in another frame are transformed into the render frame by
         // Vehicle::Draw. The vehicles are one list; a ship's frame is its own.
-        for(auto *s : g.vehicles) {
+        for(auto *s : simWorld().vehicles) {
             s->Draw(camera, rf, frame_dt, haze, simWorld().time);
         }
     }
@@ -1787,7 +1787,7 @@ void refreshVab(Game &g) {
     cam->ComputeView();
 
     const glm::dvec3 com =
-        g.ship ? g.ship->get_center_of_mass() : glm::dvec3(0.0);
+        simWorld().ship ? simWorld().ship->get_center_of_mass() : glm::dvec3(0.0);
     refreshShipState(g, com);
 }
 

@@ -169,7 +169,7 @@ void drawUIRecorder(Game &g) {
         /* Whose flight this is: the ring follows the active hull and empties on selection change.
            The clause after it is needed because both axes are undecorated to buy plot. */
         ImGui::TextDisabled("%s: each line on its own min..max",
-                            g.ship ? g.ship->name.c_str() : "(no hull)");
+                            simWorld().ship ? simWorld().ship->name.c_str() : "(no hull)");
 
         /* Thirteen toggles are wider than the window, and SameLine draws past the right edge
            without complaining -- so the row is broken by hand against the measured width. The
@@ -1095,7 +1095,7 @@ static void drawHsiBlock(Game &g, Vehicle *a, StaticBuilding *nav) {
 
 void drawUIHsi(Game &g) {
     drawWin(g, W_Hsi, [&] {
-        Vehicle *a = g.ship;
+        Vehicle *a = simWorld().ship;
         if(a == nullptr) { uiTextDisabled("(no hull selected)"); return; }
         /* The card turns with g.hud.view, so it needs the readout windows' stale-
            snapshot guard (#790): a hull switched under this window would otherwise
@@ -1107,7 +1107,7 @@ void drawUIHsi(Game &g) {
 
 void drawUIDock(Game &g) {
     drawWin(g, W_Dock, [&] {
-        Vehicle *a = g.ship;
+        Vehicle *a = simWorld().ship;
         if(a == nullptr) { uiTextDisabled("(no hull selected)"); return; }
         /* One question, one answer: the strip is picked in the TARGET window (#1243)
            and read by the HSI (#1253). This panel used to become a landing readout on

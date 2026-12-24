@@ -1132,7 +1132,7 @@ Vehicle *place_vehicle_def(Game &g, const ShipDef &def, const std::string &defPa
                            const ScenarioDef *sc, const StaticBuilding *site,
                            double asked_heading_deg)
 {
-    std::vector<Vehicle *> &vehicles = g.vehicles;
+    std::vector<Vehicle *> &vehicles = simWorld().vehicles;
     /* slot feeds spawn_vehicle's orbit spread; pads do not slot. Every vehicle
        in the list is flyable -- a seated kerbal is not in it (part.h). */
     int slot = 0;
@@ -1343,14 +1343,14 @@ void add_vehicle(Game &g, Vehicle *v, TerrainBody *home, const ScenarioDef *sc)
     v->scenario = sc;
     v->slot = 0;   // the builder placed it; there is no slot to space out
     v->setSoi(v->frame, simWorld().time);   // journal start (the builder set frame)
-    g.vehicles.push_back(v);
+    simWorld().vehicles.push_back(v);
 }
 
 void apply_scenarios(Game &g) {
     /* No snapshot: spawn_vehicle re-homes a ship (setSoi), and re-homing no
        longer moves it between containers, so the list cannot change under the
        loop. */
-    for(auto *s : g.vehicles) {
+    for(auto *s : simWorld().vehicles) {
         if(s->scenario == nullptr) { continue; }
         spawn_vehicle(s, *s->scenario, s->home, g.sys,
                       ORBIT_SLOT_SPACING * (double)s->slot, simWorld().time, &s->place);

@@ -1331,7 +1331,7 @@ void save_game(Game &g, const std::string &dir) {
        this list -- they are a `seats` element of their capsule's part entry
        (part.h), so a slug never names a person. Slugs follow spawn order, so a
        load that adopts in save order round-trips v0/v1/.. exactly. */
-    const std::vector<Vehicle *> &vehicles = g.vehicles;
+    const std::vector<Vehicle *> &vehicles = simWorld().vehicles;
     /* Slugs for the WHOLE list first, before a single file is written: a
        ship's file references its dock target by slug, and the referent can sit
        later in the walk than the referrer. */
@@ -1340,8 +1340,8 @@ void save_game(Game &g, const std::string &dir) {
     /* The active ship is a vehicle the player is flying, so it is in the list
        the walk just took. A miss means the two disagree, and the save would
        carry "" -- a fleet that loads with nothing flown (#270). */
-    assert(g.ship == nullptr || slugs.count(g.ship) != 0);
-    meta.active_ship = slugOf(slugs, g.ship);
+    assert(simWorld().ship == nullptr || slugs.count(simWorld().ship) != 0);
+    meta.active_ship = slugOf(slugs, simWorld().ship);
     for(size_t i = 0; i < vehicles.size(); i++) {
         SaveShip s = saveShipFromVehicle(vehicles[i], slugs);
         meta.ships.push_back(slug(i));
@@ -1734,16 +1734,16 @@ void commitSaveWorld(Game &g, BuiltSave *bp, bool fleetAlreadyGone) {
     g.part_sels.clear();
     g.clearFlightSummary();  // a prior recover's summary is not this save's
     if(!fleetAlreadyGone) {
-        for(Vehicle *v : g.vehicles) { delete v; }
+        for(Vehicle *v : simWorld().vehicles) { delete v; }
     }
-    g.vehicles = b->vehicles;
+    simWorld().vehicles = b->vehicles;
     /* Adopted: ~BuiltSave must not free them. Everything below reads the fleet
-       from g.vehicles -- b->vehicles is empty from here. */
+       from simWorld().vehicles -- b->vehicles is empty from here. */
     b->vehicles.clear();
     b->commitRoster();
-    g.ship = nullptr;
-    g.kerbal = nullptr;
-    g.lastShip = nullptr;
+    simWorld().ship = nullptr;
+    simWorld().kerbal = nullptr;
+    simWorld().lastShip = nullptr;
     g.focusBody = 0;
 
     /* Pose + gate the driven buildings at the loaded instant BEFORE the rails
@@ -1773,7 +1773,7 @@ void commitSaveWorld(Game &g, BuiltSave *bp, bool fleetAlreadyGone) {
        stays lenient, unlike a dock SEAM (a dropped seam strands a real joint). */
     for(size_t i = 0; i < b->saves.size(); i++) {
         const SaveShip &s = b->saves[i];
-        Vehicle *v = g.vehicles[i];
+        Vehicle *v = simWorld().vehicles[i];
         if(!s.is_crew) {
             if(!s.dock_target_ship.empty()) {
                 std::map<std::string, Vehicle *>::const_iterator t =
@@ -1805,7 +1805,7 @@ void commitSaveWorld(Game &g, BuiltSave *bp, bool fleetAlreadyGone) {
                 k->restoreLadder(lp != b->savedUidToPart.end()
                                  ? lp->second->uid : 0);
             }
-            k->settleContact(g.vehicles);
+            k->settleContact(simWorld().vehicles);
         }
         // build left the hull out of the world: this is the one place it is
         // added or parked. A non-rail-eligible ship stays live. Crew too --
@@ -1826,7 +1826,7 @@ void commitSaveWorld(Game &g, BuiltSave *bp, bool fleetAlreadyGone) {
        its hull was not in the world yet, and the failed lookup CLEARED the uid.
        Every hull is now: re-remap from the save's own uid and re-derive. */
     for(size_t i = 0; i < b->saves.size(); i++) {
-        Vehicle *v = g.vehicles[i];
+        Vehicle *v = simWorld().vehicles[i];
         if(!v->isEva()) { continue; }
         const SaveShip &s = b->saves[i];
         Kerbal *k = static_cast<Kerbal *>(v);
@@ -1835,7 +1835,7 @@ void commitSaveWorld(Game &g, BuiltSave *bp, bool fleetAlreadyGone) {
                 b->savedUidToPart.find(s.ladder_uid);
             if(lp != b->savedUidToPart.end()) {
                 k->restoreLadder(lp->second->uid);
-                k->settleContact(g.vehicles);
+                k->settleContact(simWorld().vehicles);
             }
         }
     }
@@ -1854,18 +1854,18 @@ void commitSaveWorld(Game &g, BuiltSave *bp, bool fleetAlreadyGone) {
         assert(it != b->bySlug.end());   // saveMetaFromJson refused it otherwise
         active = it->second;
         activeSlug = meta.active_ship;
-    } else if(!meta.active_ship_recorded && !g.vehicles.empty()) {
-        active = g.vehicles[0];   // save order, so the slug is ships[0]
+    } else if(!meta.active_ship_recorded && !simWorld().vehicles.empty()) {
+        active = simWorld().vehicles[0];   // save order, so the slug is ships[0]
         activeSlug = meta.ships[0];
     }
-    g.ship = active;
-    g.kerbal = (active != nullptr && active->isEva()) ? static_cast<Kerbal *>(active) : nullptr;
-    g.lastShip = nullptr;
+    simWorld().ship = active;
+    simWorld().kerbal = (active != nullptr && active->isEva()) ? static_cast<Kerbal *>(active) : nullptr;
+    simWorld().lastShip = nullptr;
     // The save may enter OR leave the no-ship state.
     g.syncShipFocus();
     size_t invItems = 0;
-    for(size_t i = 0; i < g.vehicles.size(); i++) {
-        for(Part *p : g.vehicles[i]->parts) { invItems += countPartInventory(p); }
+    for(size_t i = 0; i < simWorld().vehicles.size(); i++) {
+        for(Part *p : simWorld().vehicles[i]->parts) { invItems += countPartInventory(p); }
     }
     if(invItems > 0) {
         printf("Loaded %zu inventory item(s) with the ships\n", invItems);

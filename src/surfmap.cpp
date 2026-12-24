@@ -42,7 +42,7 @@ bool sunDirRot(const TerrainBody *body, const TerrainBody *sun,
 TerrainBody *surfmapTargetBody(const Game &g) {
     // Default body = the active ship's parent; a combo pick pins the map.
     if(g.surfmap.body != nullptr) { return g.surfmap.body; }
-    if(g.ship != nullptr && g.ship->m_parent != nullptr) { return g.ship->m_parent; }
+    if(simWorld().ship != nullptr && simWorld().ship->m_parent != nullptr) { return simWorld().ship->m_parent; }
     return g.sys.home;
 }
 

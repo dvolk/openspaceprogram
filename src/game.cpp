@@ -100,10 +100,10 @@ void Game::fireHooks(HookPhase phase) {
 
 glm::dvec3 Game::focusWorldPos(int i) const {
     // Render frame: ship's frame, or home's when there is no ship (orbit view).
-    Frame *rf = ship ? ship->frame : home->frame;
+    Frame *rf = simWorld().ship ? simWorld().ship->frame : home->frame;
     if (focusTargets[i].body == nullptr) {
         // A stale "ship" entry with no ship focuses the origin, not null.
-        return ship ? ship->get_center_of_mass() : glm::dvec3(0.0);
+        return simWorld().ship ? simWorld().ship->get_center_of_mass() : glm::dvec3(0.0);
     }
     return focusTargets[i].body->frame->GetPositionRelTo(rf);
 }
@@ -441,12 +441,12 @@ void Game::syncObservation() {
     // Control routing for the tick: the same once-per-frame derivation.
     ctl_pilot = pilot;
     ctl_free_cam = (camera->mode == CAM_FREE);
-    for(auto *s : vehicles) {
+    for(auto *s : simWorld().vehicles) {
         // F4 overlay and --force-log are two renderings of ONE list (#1328), active
         // ship only, piloting scenes only. Off edge: clear, so a ship that stops
         // being recorded cannot paint weeks-old arrows when recording reaches it.
         const bool wantRecord = (show_force_overlay || args.force_log)
-                             && s == ship && pilot;
+                             && s == simWorld().ship && pilot;
         if(!wantRecord && s->recordForceVecs) { s->lastForceVecs.clear(); }
         s->recordForceVecs = wantRecord;
         /* #485: the per-surface alpha/q readout is asked for by the overlay (it labels
@@ -465,7 +465,7 @@ void Game::syncObservation() {
             }
         }
         s->recordSurfaceAero = wantRecord
-            || (args.drag_log && s == ship && pilot)
+            || (args.drag_log && s == simWorld().ship && pilot)
             || (partWindowWants && pilot);
     }
 }
@@ -536,7 +536,7 @@ void Game::updateImpactFlash() {
 }
 
 void Game::removeVehicle(Vehicle *v) {
-    if(std::erase(vehicles, v) == 0) {
+    if(std::erase(simWorld().vehicles, v) == 0) {
         /* retire() only ever gets a vehicle the list holds, and the bulk
            teardowns clear the list wholesale rather than calling this. A miss
            means the list and the world already disagree -- which is the bug,
@@ -552,7 +552,7 @@ void Game::removeVehicle(Vehicle *v) {
 void Game::dropVehicleRefs(Vehicle *v) {
     dropPartWindowsFor(v);
     // Ships that had v targeted for docking now dangle -- drop their intent.
-    for(auto *s : vehicles) {
+    for(auto *s : simWorld().vehicles) {
         if(s->dockTargetShip == v) { s->dockTargetShip = nullptr; s->dockTargetPort = nullptr; }
     }
     /* The list holds v's name pointer in its own row, and that row's `ship` IS v:
@@ -578,13 +578,13 @@ void Game::dropVehicleRefs(Vehicle *v) {
         xferPlanner.xfer_sel = TargetRef();
         xferPlanner.dropSolve();
     }
-    if(kerbal == v) { kerbal = nullptr; }
-    if(lastShip == v) { lastShip = nullptr; }
+    if(simWorld().kerbal == v) { simWorld().kerbal = nullptr; }
+    if(simWorld().lastShip == v) { simWorld().lastShip = nullptr; }
     /* The active pointer needs the same treatment: a caller that is about to
        hand control to another vessel reads its own saved `wasActive` flag, not
        this, so nulling it here is what keeps select_vehicle from releasing control
        back to a corpse. */
-    if(ship == v) { ship = nullptr; }
+    if(simWorld().ship == v) { simWorld().ship = nullptr; }
     /* An armed ascent law flies exactly one hull. With that hull gone the mission
        is over, and leaving the law armed would let a Vehicle allocated later at
        the same address inherit a flight it was never asked for. */
@@ -651,7 +651,7 @@ void Game::retire(Vehicle *v) {
        makes "did every ship actually die?" assertable (recover-esc-multi, dock
        cases). Flushed because a death near a crash is the line worth having. */
     printf("[vehicle] retired: '%s' (%zu vehicle(s) left in the world)\n",
-           v->displayName().c_str(), vehicles.size());
+           v->displayName().c_str(), simWorld().vehicles.size());
     fflush(stdout);
     retired.push_back(v);
 }
@@ -902,7 +902,7 @@ void pickAt(Game &g, int px, int py) {
 
 // Keeps the "ship" focus entry in sync with the active ship; else the backdrop.
 void Game::syncShipFocus() {
-    if(ship != nullptr) {
+    if(simWorld().ship != nullptr) {
         if(focusTargets.empty() || focusTargets[0].body != nullptr) {
             focusTargets.insert(focusTargets.begin(), { "ship", nullptr });
         }
@@ -912,10 +912,10 @@ void Game::syncShipFocus() {
             /* A different hull is a different subject, so the aim offset that
                framed the old one goes -- in any mode, because in First or Free
                it would otherwise sit there waiting for the next C (#919). */
-            camera->setSubject(ship->get_center_of_mass());
+            camera->setSubject(simWorld().ship->get_center_of_mass());
             if(camera->mode == CAM_ORBIT) {
                 // a kerbal is 0.75 m tall; 50 m would lose it
-                camera->distance = ship->isEva() ? 5.0 : 50.0;
+                camera->distance = simWorld().ship->isEva() ? 5.0 : 50.0;
             }
         }
     } else {
@@ -1180,7 +1180,7 @@ bool Game::openRecorder(Uint32 now_ms) {
     /* The vessel's DISPLAY name: staging hands control to another vessel, but
        the trace keeps this name -- the flight's start name, like a flight
        number, not of whatever hull is flying at the end. */
-    std::string who = (ship != nullptr) ? ship->displayName() : gameName;
+    std::string who = (simWorld().ship != nullptr) ? simWorld().ship->displayName() : gameName;
     for(char &c : who) {
         if(!std::isalnum((unsigned char)c) && c != '_' && c != '-' && c != '.') { c = '_'; }
     }
@@ -1589,12 +1589,12 @@ void Game::resetWorld() {
        teardown -- and it has to come first, because the bodies they still
        reference die below. */
     sweepRetired();
-    for(Vehicle *v : vehicles) { delete v; }
-    vehicles.clear();
-    ship = nullptr;
-    kerbal = nullptr;
-    lastShip = nullptr;
-    worldFrame = nullptr;   // the next world names its own (#850)
+    for(Vehicle *v : simWorld().vehicles) { delete v; }
+    simWorld().vehicles.clear();
+    simWorld().ship = nullptr;
+    simWorld().kerbal = nullptr;
+    simWorld().lastShip = nullptr;
+    simWorld().worldFrame = nullptr;   // the next world names its own (#850)
     /* The game's identity belongs to the game that just ended: leaving gameId set
        meant a later quicksave wrote into the PREVIOUS game's directory (#299).
        A new game claims a fresh one before it starts; a load sets its own. */
@@ -1745,26 +1745,26 @@ void Game::settleVehicles(Vehicle *active) {
     gateBuildingColliders();
     /* Idle ships park on rails: clear of the air they coast on their conic,
        pad ships freeze. A ship in the air stays in physics. */
-    for(auto *s : vehicles) {
+    for(auto *s : simWorld().vehicles) {
         if(s != active) { s->goOnRails(); }
     }
 }
 
 void Game::select_vehicle(Vehicle *v) {
-    if(v == nullptr || v == ship) { return; }
+    if(v == nullptr || v == simWorld().ship) { return; }
     // Every Vehicle is controllable: a seated kerbal is not one (part.h).
     // The old active ship (null when launching from the orbit-view state).
-    Vehicle *was = ship;
-    if(ship != nullptr) {
-        ship->releaseControl();
+    Vehicle *was = simWorld().ship;
+    if(simWorld().ship != nullptr) {
+        simWorld().ship->releaseControl();
         /* A suit left on a ladder hangs there while the player flies another
            ship (eva.h's disarm note), and the hang needs a live hull: parking a
            gripped one here drops the kerbal the same way the proximity pass did
            (#1162). */
-        if(!anySuitHangsOn(ship)) { ship->goOnRails(); }
+        if(!anySuitHangsOn(simWorld().ship)) { simWorld().ship->goOnRails(); }
     }
     v->leaveRails(simWorld().time);
-    ship = v;
+    simWorld().ship = v;
     /* A hand-off starts a new story for the Recorder window (#972): one line across
        the seam would draw a cliff the player never flew. Staging does NOT come
        through here; a VAB launch and an EVA round-trip DO, and the EVA path also
@@ -1800,7 +1800,7 @@ void Game::select_vehicle(Vehicle *v) {
     thrust_latched = false;
     if(simWorld().time_accel >= kRailsWarp) {
         simWorld().time_accel = 10;
-        toast("Active ship: %s, warp 10x", ship->displayName().c_str());
+        toast("Active ship: %s, warp 10x", simWorld().ship->displayName().c_str());
     }
     // First person is a cockpit view: drop it on an EVA handoff BEFORE the sync.
     if(camera != nullptr && camera->mode == CAM_FIRST && v->isEva()) {
@@ -1809,11 +1809,11 @@ void Game::select_vehicle(Vehicle *v) {
     syncShipFocus();
     // "N of M" in spawn order.
     int n = 0, i = 0;
-    for(auto *x : vehicles) {
+    for(auto *x : simWorld().vehicles) {
         n++;
         if(x == v) { i = n; }
     }
-    printf("Active ship %d of %d: %s\n", i, n, ship->displayName().c_str());
+    printf("Active ship %d of %d: %s\n", i, n, simWorld().ship->displayName().c_str());
 }
 
 /* --- crew. A seated kerbal is a seat on its capsule Part (part.h); a walking
@@ -1990,11 +1990,11 @@ void Game::kerbalEVA(Part *suit) {
     }
     // Re-home and join the list: starts the flight journal.
     k->setSoi(ship->frame, simWorld().time);
-    vehicles.push_back(k);
+    simWorld().vehicles.push_back(k);
     k->enterWorld();
 
-    kerbal = k;
-    lastShip = ship;
+    simWorld().kerbal = k;
+    simWorld().lastShip = simWorld().ship;
     select_vehicle(k);
     /* select_vehicle PARKS the ship it switches away from, and a grip on a railed
        hull clears on the first resolution -- the kerbal would fall off the ladder
@@ -2044,7 +2044,7 @@ void Game::kerbalBoard(Kerbal *k, Vehicle *ship, size_t part) {
        leak silently. */
     assert(k->parts.size() == 1);
     const std::string who = k->displayName();
-    const bool wasActive = (this->ship == k);
+    const bool wasActive = (simWorld().ship == k);
     /* The suit outlives the vehicle. Retire FIRST, while parts[0] still names the
        person: retire's log and a dropped transfer target both read displayName().
        The free waits for the next frame's sweep, so taking the suit off the parts
@@ -2069,7 +2069,7 @@ void Game::kerbalBoard(Kerbal *k, Vehicle *ship, size_t part) {
 
     // The kerbal is no longer controllable: hand control to the ship it entered.
     if(wasActive) {
-        lastShip = ship;
+        simWorld().lastShip = simWorld().ship;
         select_vehicle(ship);
     }
 }
@@ -2102,10 +2102,10 @@ Vehicle *Game::dropItem(Part *item) {
     Vehicle *nv = new Vehicle();
     // The part label is the same for every crate of a kind, so two drops of one
     // part type would land in the ship list under one indistinguishable name.
-    nv->name = dedupVehicleName(vehicles, item->def->label(), &roster);
+    nv->name = dedupVehicleName(simWorld().vehicles, item->def->label(), &roster);
     nv->defPath = "";
     nv->setSoi(carrier->frame, simWorld().time);   // journal starts at the drop
-    vehicles.push_back(nv);
+    simWorld().vehicles.push_back(nv);
     nv->home = carrier->home;
     nv->sun = carrier->sun;
     nv->parts.push_back(item);
@@ -2151,7 +2151,7 @@ bool Game::pickUpItem(Vehicle *itemShip, Part *dest) {
 
     /* Clear itemShip->parts BEFORE the retire: ~Vehicle deletes its parts, and
        the item is already owned by dest -- leaving it in double-frees. */
-    if(ship == itemShip) { ship->releaseControl(); }
+    if(simWorld().ship == itemShip) { simWorld().ship->releaseControl(); }
     itemShip->parts.clear();
     retire(itemShip);
     // The carrier's compound gains the item's mass.
@@ -2163,22 +2163,22 @@ bool Game::pickUpItem(Vehicle *itemShip, Part *dest) {
 /* V: toggle EVA. From a ship: put its first seat occupant out and take control;
    from the kerbal: hand control back to the ship the player came from. */
 void Game::toggle_eva() {
-    if(ship == nullptr) {
+    if(simWorld().ship == nullptr) {
         // Orbit-view state: no ship, hence no kerbal, to EVA.
         toast("EVA: no active ship");
         return;
     }
-    if(ship->isEva()) {
-        if(lastShip != nullptr && !lastShip->isEva()) {
-            select_vehicle(lastShip);
+    if(simWorld().ship->isEva()) {
+        if(simWorld().lastShip != nullptr && !simWorld().lastShip->isEva()) {
+            select_vehicle(simWorld().lastShip);
         } else {
             toast("EVA: no ship to return to");
         }
         return;
     }
-    Part *suit = firstVehicleSeat(ship);
+    Part *suit = firstVehicleSeat(simWorld().ship);
     if(suit == nullptr) {
-        toast("EVA: no crew aboard %s", ship->displayName().c_str());
+        toast("EVA: no crew aboard %s", simWorld().ship->displayName().c_str());
         return;
     }
     kerbalEVA(suit);
@@ -2188,7 +2188,7 @@ void Game::toggle_eva() {
    if any ship is in the air (drag and the ground need physics). A suborbital
    arc in vacuum is allowed; railsTick stops it where it reaches the air. */
 bool Game::enter_rails_warp() {
-    for(auto *s : vehicles) {
+    for(auto *s : simWorld().vehicles) {
         if(!s->canRail()) {
             printf("Rails warp refused: '%s' %s (warp stays %d)\n",
                    s->displayName().c_str(), railRefusalReason(s), simWorld().time_accel);
@@ -2197,7 +2197,7 @@ bool Game::enter_rails_warp() {
             return false;
         }
     }
-    for(auto *s : vehicles) { s->goOnRails(); }
+    for(auto *s : simWorld().vehicles) { s->goOnRails(); }
     // On rails the engines are off: clear the latch so it can't re-engage
     // on the way out.
     thrust_latched = false;
@@ -2205,14 +2205,14 @@ bool Game::enter_rails_warp() {
 }
 
 void Game::syncWorldFrame() {
-    if(ship == nullptr || ship->frame == nullptr) { return; }
-    if(ship->frame == worldFrame) { return; }
-    worldFrame = ship->frame;
+    if(simWorld().ship == nullptr || simWorld().ship->frame == nullptr) { return; }
+    if(simWorld().ship->frame == simWorld().worldFrame) { return; }
+    simWorld().worldFrame = simWorld().ship->frame;
     /* Every body's static content moves to the new world frame -- including
        bodies far from the ship: their (few, camera-gated) collision leaves
        must sit in the same coordinates as everything else in the one world. */
     for(TerrainBody *b : sys.bodies) {
-        b->setWorldFrame(worldFrame);
+        b->setWorldFrame(simWorld().worldFrame);
     }
 }
 
@@ -2233,8 +2233,8 @@ void Game::gateBuildingColliders() {
         for(StaticBuilding *p : b->pads) {
             if(!p->driven()) { continue; }
             double d = std::numeric_limits<double>::infinity();
-            for(Vehicle *s : vehicles) {
-                if(s->onRails && s != ship) { continue; }
+            for(Vehicle *s : simWorld().vehicles) {
+                if(s->onRails && s != simWorld().ship) { continue; }
                 glm::dvec3 sp, sv;
                 s->comStateIn(p->poseFrame(), sp, sv);
                 d = std::min(d, glm::length(sp - p->posePos));
@@ -2256,7 +2256,7 @@ void Game::gateBuildingColliders() {
 }
 
 bool Game::anySuitHangsOn(const Vehicle *v) const {
-    for(Vehicle *x : vehicles) {
+    for(Vehicle *x : simWorld().vehicles) {
         if(x == v || !x->isEva()) { continue; }
         if(static_cast<const Kerbal *>(x)->gripsLadderOf(v)) { return true; }
     }
@@ -2278,7 +2278,7 @@ const char *Game::railRefusalReason(const Vehicle *v) const {
    ground/fly regime comes from inTerrainBand(), not isGrounded(): its speed
    term would flip a still-settling lander to the wide in-air radii. */
 void Game::updateProximity() {
-    Vehicle *a = ship;
+    Vehicle *a = simWorld().ship;
     if(a == nullptr) { return; }
 
     const bool grounded = a->inTerrainBand();
@@ -2296,8 +2296,8 @@ void Game::updateProximity() {
     /* One record per neighbour for this tick (#943): the snapshot below and
        cullFarDebris() both read these instead of walking the frame chain again. */
     prox_.clear();
-    prox_.reserve(vehicles.size());
-    for(auto *s : vehicles) {
+    prox_.reserve(simWorld().vehicles.size());
+    for(auto *s : simWorld().vehicles) {
         if(s == a) { continue; }
         double d, rate;
         a->gapTo(s, d, rate);
@@ -2312,7 +2312,7 @@ void Game::updateProximity() {
                Vehicle method and knows nothing about walkDir/mode/grounded, and
                tick.cpp's per-tick disarm pass already walked past this hull while it was
                on rails, so without this the substeps later in THIS tick would run it. */
-            if(s->isEva()) { static_cast<Kerbal *>(s)->disarm(vehicles); }
+            if(s->isEva()) { static_cast<Kerbal *>(s)->disarm(simWorld().vehicles); }
             if(args.prox_log) { printf("[prox] t=%.3f %s ENGAGED at %.1f m (< %.1f m, %s)\n",
                                        simWorld().time, s->displayName().c_str(), d, r_on,
                                        grounded ? "ground" : "fly"); }
@@ -2352,7 +2352,7 @@ void Game::updateProximity() {
         /* As at the neighbour wake above: this happens AFTER tick.cpp's disarm pass and
            AFTER this tick's arm, so the substeps that follow would run whatever law the
            suit wore on the rails (#215). Next tick arms it properly from the live pose. */
-        if(a->isEva()) { static_cast<Kerbal *>(a)->disarm(vehicles); }
+        if(a->isEva()) { static_cast<Kerbal *>(a)->disarm(simWorld().vehicles); }
         if(args.prox_log) { printf("[prox] t=%.3f active %s WOKEN from rails\n",
                                    simWorld().time, a->displayName().c_str()); }
     }
@@ -2411,7 +2411,7 @@ void Game::updateProximity() {
    here is "airborne, unflyable, worthless, and out of sight". #938's residency
    proposal is the other half; the guards below are ui_remove_vehicle's plus one more. */
 void Game::cullFarDebris() {
-    if(args.cull_radius <= 0.0 || ship == nullptr) { return; }
+    if(args.cull_radius <= 0.0 || simWorld().ship == nullptr) { return; }
     /* The distance comes from this tick's proximity walk (#943): tick.cpp runs the two
        passes back to back; asserted, because a stale record would cull on last tick's
        distance in silence. prox_ never holds the active ship, so that guard is gone
@@ -2464,7 +2464,7 @@ void Game::cullFarDebris() {
    on success, so an undock cannot immediately re-dock. The decision lives in
    Vehicle::dockSituation(); what stays here is what to DO with the answer. */
 void Game::updateDocking() {
-    Vehicle *a = ship;
+    Vehicle *a = simWorld().ship;
     if(a == nullptr || a->isEva()) { return; }
     const Vehicle::DockSit s = a->dockSituation();
     switch(s.why) {
@@ -2560,7 +2560,7 @@ bool Game::dockedJustNow(const Vehicle *a, std::string &mate) const {
 
 /* Undock: split the most recent seam off the active ship into its own vessel. */
 void Game::undock() {
-    Vehicle *a = ship;
+    Vehicle *a = simWorld().ship;
     if(a == nullptr || a->isEva()) { return; }
     if(a->seams.empty()) {
         toast("Nothing docked to undock");
@@ -2602,13 +2602,13 @@ Vehicle *Game::splitSeam(Vehicle *a, Vehicle::DockSeam seam) {
     /* The seam carries the partner's name, which another live vessel may already
        hold: undocking would mint a second vehicle under one name, and every
        name-only readout can't tell them apart. */
-    const std::string nm = dedupVehicleName(vehicles, seam.name, &roster);
+    const std::string nm = dedupVehicleName(simWorld().vehicles, seam.name, &roster);
     Vehicle *out = a->extractSubtreeAsShip(seam.root, nm, simWorld().time);
     if(out == nullptr) {
         toast("Cannot undock");
         return nullptr;
     }
-    vehicles.push_back(out);   // the split ship joins the list at the cut
+    simWorld().vehicles.push_back(out);   // the split simWorld().ship joins the list at the cut
     out->enterWorld();   // the split leaves world registration to the caller
     /* No seam pop here: extractSubtreeAsShip already drops a seam split across
        the cut, so popping would drop the WRONG one. */
@@ -2771,10 +2771,10 @@ Game::StageOutcome Game::stageVehicle(Vehicle *a) {
             if(!qual.empty()) { base += " " + qual; }
             // A one-shot "slam" as the part separates; 0.4 sits it with the
             // engine hum (a transient reads louder than a steady loop).
-            const std::string nm = dedupVehicleName(vehicles, base, &roster);
+            const std::string nm = dedupVehicleName(simWorld().vehicles, base, &roster);
             Vehicle *out = a->extractSubtreeAsShip(d, nm, simWorld().time);
             if(out != nullptr) {
-                vehicles.push_back(out);       // the split subtree is its own vessel
+                simWorld().vehicles.push_back(out);       // the split subtree is its own vessel
                 audio.playOnce("res/audio/qubodup-crash.wav", 0.4f);
                 out->enterWorld();
                 ships++;
@@ -2825,7 +2825,7 @@ Game::StageOutcome Game::stageVehicle(Vehicle *a) {
 
 /* The player's key: the active hull, and the outcome folded back into the
    prints and toasts stageVehicle already makes. */
-void Game::stage() { stageVehicle(ship); }
+void Game::stage() { stageVehicle(simWorld().ship); }
 
 const char *Game::stageOutcomeName(Game::StageOutcome o) {
     switch(o) {
@@ -2842,7 +2842,7 @@ const char *Game::stageOutcomeName(Game::StageOutcome o) {
    active, control hands off to the next ship in spawn order. */
 bool Game::ui_remove_vehicle(Vehicle *v) {
     if(v == nullptr) { return false; }
-    if(vehicles.size() <= 1) {
+    if(simWorld().vehicles.size() <= 1) {
         printf("Refusing to remove the last ship\n");
         return false;
     }
@@ -2868,7 +2868,7 @@ bool Game::ui_remove_vehicle(Vehicle *v) {
               v->displayName().c_str());
         return false;
     }
-    const bool wasActive = (v == ship);
+    const bool wasActive = (v == simWorld().ship);
     const std::string removedName = v->displayName();
     if(wasActive) { v->releaseControl(); }
 
@@ -2876,9 +2876,9 @@ bool Game::ui_remove_vehicle(Vehicle *v) {
        next entry, wrapping past the end back to the previous one. */
     Vehicle *next = nullptr;
     if(wasActive) {
-        const auto at = std::find(vehicles.begin(), vehicles.end(), v);
-        if(at != vehicles.end()) {
-            next = (at + 1 != vehicles.end()) ? *(at + 1) : *(at - 1);
+        const auto at = std::find(simWorld().vehicles.begin(), simWorld().vehicles.end(), v);
+        if(at != simWorld().vehicles.end()) {
+            next = (at + 1 != simWorld().vehicles.end()) ? *(at + 1) : *(at - 1);
         }
     }
 
@@ -2887,7 +2887,7 @@ bool Game::ui_remove_vehicle(Vehicle *v) {
     if(wasActive) {
         if(next != nullptr) {
             next->leaveRails(simWorld().time);
-            ship = next;
+            simWorld().ship = next;
             /* The latch is per-active-ship and this handoff does not go through
                select_vehicle, so it clears its own: a successor inheriting it ignites
                with nobody holding thrust. The recorder ring (#972) is the same shape
@@ -2900,27 +2900,27 @@ bool Game::ui_remove_vehicle(Vehicle *v) {
             hud.rec_pinned = false;   // and a pin into the removed hull's ring (#990)
             if(simWorld().time_accel >= kRailsWarp) {
                 simWorld().time_accel = 10;
-                toast("Active ship: %s, warp 10x", ship->displayName().c_str());
+                toast("Active ship: %s, warp 10x", simWorld().ship->displayName().c_str());
             }
             focusBody = 0;
             if(camera != nullptr && camera->mode == CAM_ORBIT) {
                 // The successor is a new subject: it must not inherit the
                 // framing the removed ship had (#919).
-                camera->setSubject(ship->get_center_of_mass());
+                camera->setSubject(simWorld().ship->get_center_of_mass());
                 camera->distance = 50.0;
             }
             // N/M in the remaining ships.
             int n = 0, i = 0;
-            for(auto *x : vehicles) {
+            for(auto *x : simWorld().vehicles) {
                 n++;
                 if(x == next) { i = n; }
             }
             printf("Removed '%s'; active ship %d of %d: %s\n",
-                   removedName.c_str(), i, n, ship->displayName().c_str());
+                   removedName.c_str(), i, n, simWorld().ship->displayName().c_str());
         } else {
             /* Unreachable with today's model, but without this guard
                `ship` would keep pointing at the deleted vehicle. */
-            ship = nullptr;
+            simWorld().ship = nullptr;
             syncShipFocus();
             // A shipless game is still a game: the floor is the hub.
             enterSpaceCenter(*this);
@@ -2932,7 +2932,7 @@ bool Game::ui_remove_vehicle(Vehicle *v) {
            detaches the last one without a handoff, and the tracking list still
            lists the rest. Reading `ship` blind here segfaults. */
         printf("Removed '%s' (active unchanged: %s)\n",
-               removedName.c_str(), ship ? ship->displayName().c_str() : "(none)");
+               removedName.c_str(), simWorld().ship ? simWorld().ship->displayName().c_str() : "(none)");
     }
     return true;
 }
@@ -3036,7 +3036,7 @@ void Game::takeHubFloor() {
    allows the last vessel (the hub is a legal shipless floor) and absorbs the
    crew. Lands on the hub with the Flight Summary. */
 void Game::recoverActive() {
-    Vehicle *v = ship;
+    Vehicle *v = simWorld().ship;
     if(v == nullptr) {
         toast("Recover: no active ship");
         return;
@@ -3088,7 +3088,7 @@ void Game::loseVehicleToImpact(Vehicle *v, double speed) {
        impact can name it. recoverActive's rails arm is live there (a grounded railed hull
        is a legal recovery); copied here it is a branch nothing reaches. */
     assert(!v->onRails);
-    const bool wasActive = (v == ship);
+    const bool wasActive = (v == simWorld().ship);
     const std::string name = v->displayName();
     FlightSummary fs;
     fs.lost = true;

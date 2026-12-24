@@ -110,10 +110,10 @@ static bool pickShipChild(const PickRay &ray, Vehicle *ship, size_t child,
 
 bool pickShipPart(Game &g, int px, int py,
                   Vehicle *&ship, size_t &part, PickBodyHit &hit) {
-    if(g.camera == nullptr || g.ship == nullptr) { return false; }
+    if(g.camera == nullptr || simWorld().ship == nullptr) { return false; }
 
     // The render frame the view is built in (the active ship's frame).
-    Frame *renderFrame = g.ship->frame;
+    Frame *renderFrame = simWorld().ship->frame;
     PickRay ray = pickRay(*g.camera,
                           g.camera->viewport_w, g.camera->viewport_h,
                           px, py);
@@ -123,7 +123,7 @@ bool pickShipPart(Game &g, int px, int py,
     size_t bestPart = 0;
     PickBodyHit bestHit;
 
-    for(auto *s : g.vehicles) {
+    for(auto *s : simWorld().vehicles) {
         if(s->compoundShape() == nullptr) { continue; }
         // Ray must live in the ship's frame, where its bodies' transforms live.
         const glm::dmat4 invXf = glm::inverse(s->renderXform(renderFrame));
@@ -200,9 +200,9 @@ std::string aimAtPoint(Game &g, const glm::dvec3 &pS,
 std::string flightAimAtPart(Game &g, const std::string &shipName,
                             const std::string &partId, double &sx, double &sy,
                             UiCoverTest covered) {
-    if(g.ship == nullptr) { return "no active ship to pick against"; }
+    if(simWorld().ship == nullptr) { return "no active ship to pick against"; }
     Vehicle *want = nullptr;
-    for(Vehicle *s : g.vehicles) {
+    for(Vehicle *s : simWorld().vehicles) {
         if(s->displayName() == shipName) { want = s; break; }
     }
     if(want == nullptr) { return "no ship named '" + shipName + "' in the world"; }
@@ -232,7 +232,7 @@ std::string flightAimAtPart(Game &g, const std::string &shipName,
     const btTransform child = want->hull->btBody->getCenterOfMassTransform()
                             * cs->getChildTransform(wantChild);
     const btVector3 c = child.getOrigin();
-    const glm::dvec4 pS = want->renderXform(g.ship->frame)
+    const glm::dvec4 pS = want->renderXform(simWorld().ship->frame)
                         * glm::dvec4(c.getX(), c.getY(), c.getZ(), 1.0);
 
     return aimAtPoint(g, glm::dvec3(pS.x, pS.y, pS.z),

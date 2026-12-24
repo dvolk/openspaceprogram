@@ -199,7 +199,7 @@ void staffLoungeDrawUi(Game &g) {
    (#1510). refreshWorld's body branch calls it BEFORE its ComputeView and the
    LOD pass: anchoring afterwards fed the LOD a camera at the planet's centre. */
 void hubSurfaceFrameRf(Game &g, glm::dvec3 &focus, glm::dmat3 &ref) {
-    Frame *rf = g.ship ? g.ship->frame : g.home->frame;
+    Frame *rf = simWorld().ship ? simWorld().ship->frame : g.home->frame;
     Frame *rot = g.home->frame->getRotFrame();
     if(rot == nullptr || rf == nullptr) { return; }
     const glm::dmat3 o = rot->GetOrientRelTo(rf);
@@ -281,7 +281,7 @@ CameraSnapshot captureCamera(const Game &g) {
     s.focusBody =
         (g.focusBody >= 0 && g.focusBody < (int)g.focusTargets.size())
         ? g.focusTargets[g.focusBody].body
-        : (g.ship != nullptr ? nullptr : g.home);
+        : (simWorld().ship != nullptr ? nullptr : g.home);
     return s;
 }
 
@@ -434,7 +434,7 @@ void enterSpaceCenter(Game &g) {
 /* The one place that says where a game belongs: [Flight] with a vessel,
    [SpaceCenter] without one. */
 void enterGameFloor(Game &g) {
-    if(g.ship != nullptr) { enterFlight(g); } else { enterSpaceCenter(g); }
+    if(simWorld().ship != nullptr) { enterFlight(g); } else { enterSpaceCenter(g); }
 }
 
 void goScene(Game &g, SceneId id) {

@@ -915,7 +915,7 @@ void vabLaunch(Game &g) {
            other's grounded proximity radius, so the railed one wakes on the
            first tick and the pair torque each other. Ask rather than tell --
            the out is right there, and nothing silently relocates. */
-        if(Vehicle *blocker = findPadOccupant(site, g.vehicles)) {
+        if(Vehicle *blocker = findPadOccupant(site, simWorld().vehicles)) {
             printf("[vab] launch refused: '%s' occupies '%s'\n",
                    blocker->displayName().c_str(), site->id.c_str());
             fflush(stdout);
@@ -942,7 +942,7 @@ void vabLaunch(Game &g) {
                 StaticBuilding *padSite = find_launch_site(padBody, siteId);
                 assert(padSite != nullptr
                        && "a launch site vanished under a live Question");
-                Vehicle *occ = findPadOccupant(padSite, g.vehicles);
+                Vehicle *occ = findPadOccupant(padSite, simWorld().vehicles);
                 if(occ == nullptr) {
                     g.toast("The pad is clear now");
                     return;
