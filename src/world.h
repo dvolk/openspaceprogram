@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "guidance.h"   // AscentLaw (Band 3a ascent carry; light: orbit.h + glm, no SDL)
+#include "flightlog.h"  // FlightSummary (DiedEntry payload, Band 3c; light: science.h, no SDL)
 
 class PhysicsEngine;
 class Vehicle;    // vehicle.h -- the list + ship pointers below are non-owning
@@ -72,6 +73,15 @@ struct RecorderFile {
     std::string path;
     uint32_t started_ms = 0;   // the log clock when the trace opened
     long rows = 0;
+};
+
+/* One hull's death (#1685 Band 3c): World::retire pushes it, Game::drainDied
+   (in sweepRetired) runs the adapter half + tail + frees v. Transient carrier,
+   not world state (P2 skips); tail = also run the endFlight adapter tail. */
+struct DiedEntry {
+    Vehicle *v = nullptr;        // the hull; VALID until the sweep drains it
+    FlightSummary summary;       // the endFlight tail's payload (empty otherwise)
+    bool tail = false;
 };
 
 /* The sim's world, owned. UI/scene fields are deliberately NOT at home:
@@ -153,6 +163,11 @@ struct World {
     RecorderFile rec;
     const std::string *gameId = nullptr;
     const std::string *gameName = nullptr;
+
+    /* Band 3c: the died queue. World::retire pushes a DiedEntry per death; Game::
+       drainDied (in sweepRetired) drains it. DEFAULTS ARE LAW: empty. Transient
+       carrier, not world state (P2 skips it). */
+    std::vector<DiedEntry> died;
 
     /* Wall-clock log gates (--orbit-interval). DEFAULTS ARE LAW: boot assigns
        both from args (main.cpp, after create_physics); the defaults are the CLI
