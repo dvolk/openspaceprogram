@@ -728,8 +728,8 @@ struct Game {
        read SDL live (scripted-deterministic) -- P1 walls M2 turns explicit. */
     Uint32 frame_now_ms = 0;
     /* Control routing (#1685 P1): syncObservation derives these once per frame so
-       the tick branches on no scene/camera state. Constant within a frame -- the
-       scene and the camera mode change only between frames. */
+       the tick branches on no scene/camera state. Nothing touches the scene or
+       camera mode between that derivation and the tick, so the value holds. */
     bool ctl_pilot = false;
     bool ctl_free_cam = false;
     // The loop's wall clock; the scripted branch never advances it (tick.cpp:401).
