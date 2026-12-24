@@ -470,9 +470,9 @@ void Game::syncObservation() {
     }
 }
 
-/* The per-frame control input product (#1685 P1 S4.4): snapshot the held probe,
-   gamepad and settings inputs once at the fill site (top of LOGIC, before the
-   tick), so the tick reads one frozen product, constant across the frame. */
+/* The per-frame input product (#1685 P1 S4.4): snapshot the held probe, gamepad,
+   settings and log gates once at the fill site (top of LOGIC, before the tick),
+   so the tick reads one frozen product, constant across the frame. */
 void Game::fillInputs() {
     const Uint16 mods = SDL_GetModState();   // Uint32 -> Uint16, as tick's probe always did
     inputs.held = SlotProbe{SDL_GetKeyboardState(nullptr), mods, &binds, &args.sim_presses};
@@ -492,6 +492,37 @@ void Game::fillInputs() {
     inputs.tuning.drag_cd         = args.drag_cd;
     inputs.tuning.hull_lift_scale = args.hull_lift_scale;
     inputs.tuning.dv_log_enabled  = args.dv_log;
+    inputs.log.mass_log           = args.mass_log;
+    inputs.log.fleet_log          = args.fleet_log;
+    inputs.log.fuel_log           = args.fuel_log;
+    inputs.log.drain_log          = args.drain_log;
+    inputs.log.power_log          = args.power_log;
+    inputs.log.prop_log           = args.prop_log;
+    inputs.log.steer_log          = args.steer_log;
+    inputs.log.slew_log_enabled   = args.slew_log_enabled;
+    inputs.log.ascent_log         = args.ascent_log;
+    inputs.log.orbit_log          = args.orbit_log;
+    inputs.log.dv_log             = args.dv_log;
+    inputs.log.dbg_log            = args.dbg_log;
+    inputs.log.drag_log           = args.drag_log;
+    inputs.log.solar_log          = args.solar_log;
+    inputs.log.spin_log_enabled   = args.spin_log_enabled;
+    inputs.log.att_log            = args.att_log;
+    inputs.log.tq_log             = args.tq_log;
+    inputs.log.compound_check     = args.compound_check;
+    inputs.log.leg_log            = args.leg_log;
+    inputs.log.eva_log            = args.eva_log;
+    inputs.log.water_log          = args.water_log;
+    inputs.log.force_log          = args.force_log;
+    inputs.log.record             = args.record;
+    inputs.log.debug_accel        = args.debug_accel;
+    inputs.log.ground_log         = args.ground_log;
+    inputs.log.no_ground_hold     = args.no_ground_hold;
+    inputs.log.terrain_log        = args.terrain_log;
+    inputs.log.impact_damage      = args.impact_damage;
+    inputs.log.impact_destroy     = args.impact_destroy;
+    inputs.log.radial_test_active = !args.radial_test.empty();
+    inputs.log.max_sub_step       = args.max_sub_step;
 }
 
 static constexpr double kImpactFlashFade = 0.5;   // s: flash intensity 1 -> 0 (#1487)

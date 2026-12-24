@@ -51,9 +51,25 @@ struct SimTuning {
     bool dv_log_enabled = false;  // the ship's delta-v budget row (cli.h:255)
 };
 
-// The per-frame control input product: fillInputs snapshots it once at the fill
-// site; the tick reads CONTROL from here, never the live SDL key array (the log
-// gate lands in S4.4b). Trivially copyable, no heap; clock/ctl stay Game-side (S4.7).
+// The ~30 log/behavior gates tick reads (cli.h): snapshotted once at fill so the
+// tick reads no live GameArgs. radial_test_active is !args.radial_test.empty()
+// (a string never enters Inputs); max_sub_step is the substep cap (cli.h:328).
+struct LogFlags {
+    bool mass_log = false, fleet_log = false, fuel_log = false, drain_log = false,
+         power_log = false, prop_log = false, steer_log = false, slew_log_enabled = false,
+         ascent_log = false, orbit_log = false, dv_log = false, dbg_log = false,
+         drag_log = false, solar_log = false, spin_log_enabled = false, att_log = false,
+         tq_log = false, compound_check = false, leg_log = false, eva_log = false,
+         water_log = false, force_log = false, record = false, debug_accel = false,
+         ground_log = false, no_ground_hold = false, terrain_log = false,
+         impact_damage = false, impact_destroy = false;
+    bool radial_test_active = false;   // !args.radial_test.empty(), computed once
+    double max_sub_step = 0.0;         // substep cap (cli.h:328)
+};
+
+// The per-frame input product: fillInputs snapshots it once at the fill site; the
+// tick reads CONTROL and LOG gates from here, never the live SDL key array. The
+// exit report's sim_steps reads and clock/ctl flags leave in S4.7.
 struct Inputs {
     SlotProbe held{};             // M2a's one-per-frame read (keys.h; binds + presses ptrs)
     PadState pad;
@@ -61,4 +77,5 @@ struct Inputs {
     bool flip_pitch = false, flip_yaw = false, flip_roll = false;
     SasPolicy sas_policy = SasStickOwnsAxis;
     SimTuning tuning;
+    LogFlags log;
 };
