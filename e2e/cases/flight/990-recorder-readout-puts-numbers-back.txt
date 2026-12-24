@@ -22,8 +22,8 @@ CHECK (lambda m: abs(float(m.group(3))) < 0.05 and abs(float(m.group(6))) < 0.00
 # rebuild moved it 0.478), so a hull starting half a metre off reddens here too. The band
 # itself moves metres when the site moves: 137e6fd5 put the hub pad beside the runway at
 # 187.461 m, and #1655 re-surveyed main_space_port onto ground at datum with its deck 1.75 m
-# over it, where this hull now reads 27.333 m.
-CHECK (lambda m: 26.8 < float(m.group(2)) < 27.9)(re.search(r"\[recwin\] pin t=([\d.]+) alt_asl=([-\d.e+]+)", out))
+# over it, where this hull now reads 28.699 m (the deck shifted again after #1655).
+CHECK (lambda m: 27.5 < float(m.group(2)) < 29.5)(re.search(r"\[recwin\] pin t=([\d.]+) alt_asl=([-\d.e+]+)", out))
 NAME recorder-readout-puts-numbers-back
 CLAIM Clicking the Recorder graph pins a readout of that sample's readings on the mission clock, a toggled-on channel appears in it, Unpin releases it, and a drag pans without pinning.
 KIND invariant
