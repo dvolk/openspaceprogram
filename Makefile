@@ -516,6 +516,12 @@ $(TESTDIR)/test_buildingair: $(TESTDIR)/obj/test_buildingair.o
 $(TESTDIR)/test_worldstamp: $(TESTDIR)/obj/test_worldstamp.o
 	$(CXX) -o $@ $^
 
+# consumables.h: the fuel/consumables-slice canonical hash (#1685 P1 M2b, P2's
+# first slice). Pure over ResourceContent -- no Bullet, no GL; it does pull in
+# nlohmann (header-only) to round-trip the save's positional fuel array.
+$(TESTDIR)/test_statehash: $(TESTDIR)/obj/test_statehash.o
+	$(CXX) -o $@ $^
+
 # angmath.h: the one acos(clamp) spelling, and the NaN law that makes a shared
 # spelling worth having (#622). Pure math again -- no Bullet, no GL.
 $(TESTDIR)/test_angmath: $(TESTDIR)/obj/test_angmath.o
@@ -802,7 +808,7 @@ TESTS = test_frames test_spawn test_attitude test_slew3d test_gimbal test_actuat
         test_orbit test_orbitsample test_transfer test_porkchop test_surfmap test_eva \
         test_terrain test_drag test_solar test_groundtemp test_audio test_jet test_jobs test_orbitmap test_orbitcam \
         test_pick test_settings test_keys test_cli test_fmt test_resdir test_recorder test_retrograde test_skybox \
-        test_belts test_railangles test_scenarios test_buildings test_orient test_hooks test_glslname test_lookhist test_wavesource test_skylaw test_partslaw test_worldstamp test_physics_kernel
+        test_belts test_railangles test_scenarios test_buildings test_orient test_hooks test_glslname test_lookhist test_wavesource test_skylaw test_partslaw test_worldstamp test_physics_kernel test_statehash
 
 # Short-name aliases: `make test_fuel` builds + runs one test (from the repo
 # root -- some need res/). `make test` runs the whole set.
