@@ -1034,7 +1034,8 @@ int main(int argc, char **argv)
     }
 
     // The running game: borrows the subsystems above, owns the runtime state.
-    Game game(display, postfx, roster, sys, sun, home, args, sim_win_id);
+    StdoutSink sink;   // the one log outlet (#1685 P1): rows go to stdout
+    Game game(sink, display, postfx, roster, sys, sun, home, args, sim_win_id);
     /* Set before the first system install posts anything: --jobs-sync runs every job
        body on this thread, so a pinned run's bakes land on frames it counts (#1483). */
     if(args.jobs_sync) { game.jobs.setSync(true); }

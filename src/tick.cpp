@@ -171,7 +171,7 @@ static void printImpact(Game &g, double t, Vehicle *v, Part *part,
     char impulseCell[32];
     if(impulse >= 0.0) { snprintf(impulseCell, sizeof impulseCell, "%.0f", impulse); }
     else { snprintf(impulseCell, sizeof impulseCell, "-"); }
-    printf("[flash] t=%.3f ship=\"%s\" active=%d kind=%s part=%s uid=%llu "
+    g.sink.printf("[flash] t=%.3f ship=\"%s\" active=%d kind=%s part=%s uid=%llu "
            "speed=%.2f impulse=%s other=%s point=[%.2f %.2f %.2f] "
            "n=[%.3f %.3f %.3f]\n",
            t, v->displayName().c_str(), v == g.ship ? 1 : 0, kind,
@@ -191,7 +191,7 @@ static void applyImpactCost(Game &g, double t, Vehicle *v, Part *part, double sp
     if(g.args.impact_damage && part != nullptr && part->isBreakable() &&
        part->health > 0) {
         part->setHealth(0);
-        printf("[damage] t=%.3f ship=\"%s\" part=%s uid=%llu health=%d speed=%.2f "
+        g.sink.printf("[damage] t=%.3f ship=\"%s\" part=%s uid=%llu health=%d speed=%.2f "
                "kind=%s\n",
                t, v->displayName().c_str(), part->id.c_str(),
                (unsigned long long)part->uid, part->health, speed, kind);
@@ -305,7 +305,7 @@ static void seedGroundUnderHulls(Game &g) {
         budget -= seed.levels;
         if(seed.reached) { v->ground_seed_attach = b->attach_seq; }
         if(g.args.terrain_log && seed.levels > 0) {
-            printf("[groundseed] t=%.3fs hull=\"%s\" body=\"%s\" depth=%d levels=%d reached=%d\n",
+            g.sink.printf("[groundseed] t=%.3fs hull=\"%s\" body=\"%s\" depth=%d levels=%d reached=%d\n",
                    g.time, v->displayName().c_str(), b->name.c_str(),
                    b->collider_depth, seed.levels, seed.reached ? 1 : 0);
         }
@@ -335,7 +335,7 @@ static void reportGroundHold(Game &g, double t) {
                 coll = pr.collider ? 1 : 0;
             }
         }
-        printf("[groundhold] t=%.3f ship=\"%s\" active=%d for=%.2f s depth=%.1f m"
+        g.sink.printf("[groundhold] t=%.3f ship=\"%s\" active=%d for=%.2f s depth=%.1f m"
                " col=%d coll=%d -- eased onto the surface while its column has no collider\n",
                t, v->displayName().c_str(), held ? 1 : 0,
                v->ground_hold_s, v->ground_hold_dip, col, coll);
@@ -372,7 +372,7 @@ static void reportMissingGround(Game &g, double t) {
         if(v->underGroundReported || surf - r < kUnderGroundReport) { continue; }
         v->underGroundReported = true;
         const TerrainBody::ColumnProbe col = b->columnUnder(u);
-        printf("[ground] t=%.3f ship=\"%s\" active=%d r=%.0f surface=%.0f depth=%.0f"
+        g.sink.printf("[ground] t=%.3f ship=\"%s\" active=%d r=%.0f surface=%.0f depth=%.0f"
                " col=%d coll=%d -- the authored surface is here and Bullet found nothing\n",
                t, v->displayName().c_str(), v == g.ship ? 1 : 0, r, surf, surf - r,
                col.depth, col.collider ? 1 : 0);
@@ -547,7 +547,7 @@ void tick(Game &g) {
                         g.time_accel = 1;
                         g.toast("Control input: left the rails, warp 1x");
                     }
-                    printf("Control input: '%s' left the rails, warp -> %d\n",
+                    g.sink.printf("Control input: '%s' left the rails, warp -> %d\n",
                            g.ship->displayName().c_str(), g.time_accel);
                 }
             }
@@ -632,7 +632,7 @@ void tick(Game &g) {
                     const bool due = g.ship->stageIsDue();
                     const bool dry = !g.ship->canBurn();
                     const Game::StageOutcome oc = g.stageVehicle(g.ship);
-                    printf("[stage] t=%.1fs autopilot press: %s (%s%s)\n", g.time,
+                    g.sink.printf("[stage] t=%.1fs autopilot press: %s (%s%s)\n", g.time,
                            Game::stageOutcomeName(oc),
                            due ? "stage drained" : "",
                            dry ? (due ? " + dry" : "tanks dry") : "");
@@ -758,7 +758,7 @@ void tick(Game &g) {
                     g.time_accel = 1;
                     const char *why = (end == RailEndGround) ? "hit the ground"
                                                              : "entered the atmosphere";
-                    printf("Rails warp: '%s' %s, warp -> 1\n",
+                    g.sink.printf("Rails warp: '%s' %s, warp -> 1\n",
                            ended->displayName().c_str(), why);
                     g.toast("Rails: '%s' %s, warp 1x", ended->displayName().c_str(), why);
                 }
@@ -845,7 +845,7 @@ void tick(Game &g) {
                     for(auto *s : vehicles) {
                         if(s->onRails) { continue; }
                         const glm::dvec3 v = GetVelocity(s->hull);
-                        printf("[accel] %-28s |F|=%9.0fN  v=(%8.2f,%8.2f,%8.2f) |v|=%7.2f\n",
+                        g.sink.printf("[accel] %-28s |F|=%9.0fN  v=(%8.2f,%8.2f,%8.2f) |v|=%7.2f\n",
                                s->displayName().c_str(), glm::length(s->lastThrustForce),
                                v.x, v.y, v.z, glm::length(v));
                     }
@@ -864,7 +864,7 @@ void tick(Game &g) {
             // SOI handoff: drop warp to 1x so the encounter is playable.
             // A pause (0) is the player's call and stays put.
             if(g.ship && soiOwner != g.ship->m_parent && g.time_accel > 1) {
-                printf("SOI switch: '%s' now around %s (was %s), warp -> 1\n",
+                g.sink.printf("SOI switch: '%s' now around %s (was %s), warp -> 1\n",
                        g.ship->displayName().c_str(), g.ship->m_parent->name.c_str(),
                        soiOwner->name.c_str());
                 g.time_accel = 1;
@@ -881,7 +881,7 @@ void tick(Game &g) {
             for(TerrainBody *b : g.sys.bodies) {
                 for(StaticBuilding *p : b->pads) {
                     if(!p->driven()) { continue; }
-                    printf("[bldg] t=%.1fs id=%s pos=[%.1f %.1f %.1f] r=%.1f m "
+                    g.sink.printf("[bldg] t=%.1fs id=%s pos=[%.1f %.1f %.1f] r=%.1f m "
                            "live=%d\n",
                            g.time, p->id.c_str(), p->posePos.x, p->posePos.y,
                            p->posePos.z, glm::length(p->posePos), p->live ? 1 : 0);
@@ -934,7 +934,7 @@ void tick(Game &g) {
                     glm::dvec3 p, v;
                     s->comStateIn(node, p, v);
                     const glm::dvec3 rel = p - ap;
-                    printf("[fleet] t=%.6fs ship=\"%s\" active=%d rails=%d "
+                    g.sink.printf("[fleet] t=%.6fs ship=\"%s\" active=%d rails=%d "
                            "frame=\"%s\" node=\"%s\" pos=[%.3f %.3f %.3f] "
                            "vel=[%.3f %.3f %.3f] "
                            "rel=[%.3f %.3f %.3f] d=%.3f m\n",
@@ -1067,7 +1067,7 @@ void tick(Game &g) {
                    every all(...) CHECK vacuously true). v_orb is the conic's speed (the
                    law's, not the ground's); q is dynamic pressure against AIR. */
                 const AscentLosses &loss = g.ship->ascentLosses();
-                printf("[ascent] t=%.1fs phase=%s lever=%.2f pitch=%.1f deg "
+                g.sink.printf("[ascent] t=%.1fs phase=%s lever=%.2f pitch=%.1f deg "
                        "peri_asl=%s apo_asl=%s inc_eq=%s node_r=%s "
                        "accel=%.2f m/s2 g=%.2f m/s2 why=\"%s\""
                        " alt_asl=%.1f m v_orb=%.2f m/s q=%.1f Pa gamma=%s"
@@ -1121,7 +1121,7 @@ void tick(Game &g) {
                 } else {
                     apo_s[0] = '\0';
                 }
-                printf("[orbitlog] t=%.1fs frame=\"%s\" r=%.6g m v=%.6g m/s "
+                g.sink.printf("[orbitlog] t=%.1fs frame=\"%s\" r=%.6g m v=%.6g m/s "
                        "sma=%.6g m ecc=%.6g peri_r=%.6g m peri_asl=%.6g m %s "
                        "inc=%.4f deg T=%.6g s ttAp=%.6g s ttPe=%.6g s "
                        "|h|=%.6f m2/s E=%.6f J/kg plane=%s lan=%s lpe=%s\n",
@@ -1159,7 +1159,7 @@ void tick(Game &g) {
                 const glm::dvec3 p_rot = g.ship->posInBodyRot(p);
                 double r = glm::length(p_rot);
                 double alt = r - g.ship->m_parent->GetTerrainHeight(glm::normalize(p_rot));
-                printf("[dbg] t=%.1fs pos=[%.1f %.1f %.1f] alt=%.1f m "
+                g.sink.printf("[dbg] t=%.1fs pos=[%.1f %.1f %.1f] alt=%.1f m "
                        "vel=[%.2f %.2f %.2f] |v|=%.2f m/s\n",
                        g.time, p.x, p.y, p.z, alt, v.x, v.y, v.z,
                        glm::length(v));
@@ -1378,7 +1378,7 @@ void tick(Game &g) {
                 } else {
                     snprintf(follow_s, sizeof follow_s, "-");
                 }
-                printf("[solar] t=%.1fs star=\"%s\" dist=%s m flux=%s W/m2 "
+                g.sink.printf("[solar] t=%.1fs star=\"%s\" dist=%s m flux=%s W/m2 "
                        "elev=%s deg flat=%s W/m2 body=\"%s\" albedo=%s "
                        "ground_T=%s K bb_T=%s K underfoot_T=%s K underfoot_src=%s "
                        "swing=%s "
@@ -1416,7 +1416,7 @@ void tick(Game &g) {
                 /* Columns are APPENDED at the end of this chain, in the order DRAG_RE reads
                    them (e2e/run.py): that regex refuses a row carrying a column it has not
                    met, so a missed mirror names itself in every case that walks `drag`. */
-                printf("[drag] t=%.1fs alt_asl=%.1f m rho=%.5g kg/m3 "
+                g.sink.printf("[drag] t=%.1fs alt_asl=%.1f m rho=%.5g kg/m3 "
                        "|v|=%.2f m/s |F|=%.2f N |L|=%.2f N L_up=%.2f N Up=%.2f "
                        "|tau|=%.2f Nm "
                        "Cd=%.3f A=%.2f m2 %s Chute=%.2f m2 %s",
@@ -1435,17 +1435,17 @@ void tick(Game &g) {
                    printing only AoA cannot explain its own area (#463). Dashed on BETA's floor,
                    not AoA's: a flow off the up axis can still have no yaw to name (#787). */
                 if(g.ship->lastDragBetaValid) {
-                    printf(" Beta=%.1f deg", glm::degrees(g.ship->lastDragBeta));
+                    g.sink.printf(" Beta=%.1f deg", glm::degrees(g.ship->lastDragBeta));
                 } else {
-                    printf(" Beta=-");
+                    g.sink.printf(" Beta=-");
                 }
                 /* #486: the hull's weathervane lever, signed m (+ = cp ahead of the COM).
                    Hull drag at an AoA restores the nose only with cp behind, diverges it with
                    cp ahead (#454). Dashed on the AoA test: 0.00 is also what a cp over the COM prints. */
                 if(g.ship->lastDragAlphaValid) {
-                    printf(" CpL=%.2f m", g.ship->lastCpLever);
+                    g.sink.printf(" CpL=%.2f m", g.ship->lastCpLever);
                 } else {
-                    printf(" CpL=-");
+                    g.sink.printf(" CpL=-");
                 }
                 /* #454: the LIFT half -- CLa = lift an AoA change buys (CL*A m^2/rad), SM = where
                    it lands, m BEHIND the COM (positive = an overshoot makes lift behind the COM,
@@ -1454,14 +1454,14 @@ void tick(Game &g) {
                    claim a margin AT the COM). Since #1106 body_lift parts count at their centroid.
                    The ONLY signed field here -- its sign is the payload. Dashes on the AoA/CpL test. */
                 if(g.ship->lastDragAlphaValid) {
-                    printf(" CLa=%.2f m2/rad", g.ship->lastLiftSlope);
+                    g.sink.printf(" CLa=%.2f m2/rad", g.ship->lastLiftSlope);
                     if(g.ship->lastStaticValid) {
-                        printf(" SM=%+.2f m", g.ship->lastStaticMargin);
+                        g.sink.printf(" SM=%+.2f m", g.ship->lastStaticMargin);
                     } else {
-                        printf(" SM=-");
+                        g.sink.printf(" SM=-");
                     }
                 } else {
-                    printf(" CLa=- SM=-");
+                    g.sink.printf(" CLa=- SM=-");
                 }
                 /* #455: what lifting/steering parts pay for their SHAPE, in the CdA units of
                    Chute=/Induced= (A=/Cd= now describe the body alone). Total form drag =
@@ -1469,22 +1469,22 @@ void tick(Game &g) {
                    (each surface's chordwise cd carries a wave bill at its own Mach). 3 decimals:
                    the bill just inside the sound barrier is smaller than two. */
                 if(g.ship->lastDragAlphaValid) {
-                    printf(" Profile=%.3f m2", g.ship->lastSurfCdA);
+                    g.sink.printf(" Profile=%.3f m2", g.ship->lastSurfCdA);
                 } else {
                     /* No usable flow direction, so this would be a sum of bills
                        against a jitter direction (a parked glider read 12.16 m2 this
                        way with |F| = 0). Dash it like CpL/SM; the force is still
                        applied, because below the flow floor it is nothing. */
-                    printf(" Profile=-");
+                    g.sink.printf(" Profile=-");
                 }
                 /* #455: the lever of that combined form drag (hull union + each surface's bill,
                    weighted by the CdA each pays) -- whether a tail aft is holding the airframe
                    straight. Signed like CpL (+ = pushes AHEAD of the COM), the OPPOSITE reading
                    to SM. Dashed with no usable flow (the CpL test). */
                 if(g.ship->lastDragAlphaValid) {
-                    printf(" FormCp=%+.2f m", g.ship->lastFormCpLever);
+                    g.sink.printf(" FormCp=%+.2f m", g.ship->lastFormCpLever);
                 } else {
-                    printf(" FormCp=-");
+                    g.sink.printf(" FormCp=-");
                 }
                 /* THE AIR ITSELF (#552): what this body's air profile says at the altitude on
                    this line -- the same seam the atlas dossier reads (vehicle.h:dragAtm), so log
@@ -1500,11 +1500,11 @@ void tick(Game &g) {
                    the aero pass's) -- for the flow read per-surface mach= on [surface]. Dash when
                    the body has no air at all -- not the same as "the pass refused to bill". */
                 if(g.ship->lastDragRho > 0.0) {
-                    printf(" T=%.1f p=%.0f a=%.1f Mach=%.3f",
+                    g.sink.printf(" T=%.1f p=%.0f a=%.1f Mach=%.3f",
                            g.ship->lastAirT, g.ship->lastAirP, g.ship->lastAirA,
                            g.ship->lastAirV / g.ship->lastAirA);
                 } else {
-                    printf(" T=- p=- a=- Mach=-");
+                    g.sink.printf(" T=- p=- a=- Mach=-");
                 }
                 /* #694: L and D of the air's force about the air-relative FLOW -- the textbook
                    pair (vehicle.h:lastFlowLift/lastFlowDrag), the ratio a glide ratio equals.
@@ -1512,9 +1512,9 @@ void tick(Game &g) {
                    negative denominator) or the along-flow half is under a thousandth of the force. */
                 if(g.ship->lastDragAlphaValid && g.ship->lastFlowDrag > 1e-6
                    && g.ship->lastFlowDrag * 1000.0 > glm::length(g.ship->lastAeroForce)) {
-                    printf(" Ld=%.2f", g.ship->lastFlowLift / g.ship->lastFlowDrag);
+                    g.sink.printf(" Ld=%.2f", g.ship->lastFlowLift / g.ship->lastFlowDrag);
                 } else {
-                    printf(" Ld=-");
+                    g.sink.printf(" Ld=-");
                 }
                 /* #947: the CROSSFLOW NORMAL bill and its lever. CpL says where the AXIAL union
                    pushes; the partition credits hidden bodies nothing, so SideCdA= is what the
@@ -1530,12 +1530,12 @@ void tick(Game &g) {
                    along-flow offset is invisible to a projection, #512). Signed; 0.00 = winged or
                    unauthored body_lift. */
                 if(g.ship->lastDragAlphaValid) {
-                    printf(" SideCdA=%.2f m2 SideCp=%+.2f m",
+                    g.sink.printf(" SideCdA=%.2f m2 SideCp=%+.2f m",
                            g.ship->lastSideCdA, g.ship->lastSideCpLever);
-                    printf(" BodyCdA=%+.2f m2 BodyCp=%+.2f m",
+                    g.sink.printf(" BodyCdA=%+.2f m2 BodyCp=%+.2f m",
                            g.ship->lastBodyCdA, g.ship->lastBodyCpLever);
                 } else {
-                    printf(" SideCdA=- SideCp=- BodyCdA=- BodyCp=-");
+                    g.sink.printf(" SideCdA=- SideCp=- BodyCdA=- BodyCp=-");
                 }
                 /* #1207: m^2 of air-breathing INTAKE the air can actually reach -- each engine's
                    authored jet_intake_area x the shadow the silhouette union let through this pass.
@@ -1543,9 +1543,9 @@ void tick(Game &g) {
                    0.000 while the engine pushes as if it were on the nose: that gap is the inlet
                    bill this makes pinnable. Dashed with no usable flow. */
                 if(g.ship->lastDragAlphaValid) {
-                    printf(" JetA=%.3f m2", g.ship->lastJetCaptureArea);
+                    g.sink.printf(" JetA=%.3f m2", g.ship->lastJetCaptureArea);
                 } else {
-                    printf(" JetA=-");
+                    g.sink.printf(" JetA=-");
                 }
                 /* #1221: the speed the forces on this row came from -- tas= is [surfinfo]'s
                    name for |airRelativeVel| (lastAirV, the value Mach divides by, read before
@@ -1557,11 +1557,11 @@ void tick(Game &g) {
                    of their squares IS |F|); FlowL - |L| is the body's share. Dashed on the
                    AoA gate. */
                 if(g.ship->lastDragAlphaValid) {
-                    printf(" tas=%.2f m/s FlowL=%.2f N FlowD=%.2f N",
+                    g.sink.printf(" tas=%.2f m/s FlowL=%.2f N FlowD=%.2f N",
                            g.ship->lastAirV, g.ship->lastFlowLift,
                            g.ship->lastFlowDrag);
                 } else {
-                    printf(" tas=- FlowL=- FlowD=-");
+                    g.sink.printf(" tas=- FlowL=- FlowD=-");
                 }
                 /* The YAW part of the torque whose size |tau| prints (a runway roll's |tau|
                    is almost all pitch, and nothing said which axis it sat on). Resolved on
@@ -1570,12 +1570,12 @@ void tick(Game &g) {
                    CCW seen from above; read tauY against Beta, not hdg. */
                 if(g.ship->lastDragAlphaValid) {
                     const glm::dmat3 b = g.ship->attitudeBasis();   // [port, up, nose]
-                    printf(" tauR=%+.1f tauP=%+.1f tauY=%+.1f Nm",
+                    g.sink.printf(" tauR=%+.1f tauP=%+.1f tauY=%+.1f Nm",
                            glm::dot(g.ship->lastAeroTorque, b[2]),
                            glm::dot(g.ship->lastAeroTorque, b[0]),
                            glm::dot(g.ship->lastAeroTorque, b[1]));
                 } else {
-                    printf(" tauR=- tauP=- tauY=-");
+                    g.sink.printf(" tauR=- tauP=- tauY=-");
                 }
                 /* Which way ACROSS the hull the air pushes: the whole aero force resolved on
                    the hull's own axes. +right is the PILOT's right (b[0] is the port side,
@@ -1584,11 +1584,11 @@ void tick(Game &g) {
                    flow angle. The row closes: sqrt(right^2 + up^2 + nose^2) IS the |F|.
                    Same gate. */
                 if(g.ship->lastDragAlphaValid) {
-                    printf(" Fright=%+.1f Fup=%+.1f Fnose=%+.1f N",
+                    g.sink.printf(" Fright=%+.1f Fup=%+.1f Fnose=%+.1f N",
                            g.ship->lastAeroRight, g.ship->lastAeroUp,
                            g.ship->lastAeroNose);
                 } else {
-                    printf(" Fright=- Fup=- Fnose=-");
+                    g.sink.printf(" Fright=- Fup=- Fnose=-");
                 }
                 /* The dynamic pressure this row's forces were billed in, and the worst this
                    hull ever stood in (the peak is the number an airframe is designed
@@ -1600,11 +1600,11 @@ void tick(Game &g) {
                    once-a-second sample, so qpeak can exceed every q printed; and on rails
                    the aero pass does not run, so a hull that aerobraked under warp wakes
                    with a peak that starts at the wake. */
-                printf(" q=%.2f Pa", g.ship->lastDynPressure);
+                g.sink.printf(" q=%.2f Pa", g.ship->lastDynPressure);
                 if(g.ship->lastDynPressurePeakValid) {
-                    printf(" qpeak=%.2f Pa", g.ship->lastDynPressurePeak);
+                    g.sink.printf(" qpeak=%.2f Pa", g.ship->lastDynPressurePeak);
                 } else {
-                    printf(" qpeak=-");
+                    g.sink.printf(" qpeak=-");
                 }
                 /* #1373: SideArm=/BodyArm= -- how long each aero family's lever IS:
                    |the family's torque| / |the family's force|, both per unit q, so
@@ -1616,17 +1616,17 @@ void tick(Game &g) {
                    force (a couple, no line of action to arm about); 0.00 means the family's
                    torque is nil against its own force. Definition and figures: docs/aero.md. */
                 if(!g.ship->lastDragAlphaValid) {
-                    printf(" SideArm=- BodyArm=- CpLArm=- FormArm=-");
+                    g.sink.printf(" SideArm=- BodyArm=- CpLArm=- FormArm=-");
                 } else {
                     if(g.ship->lastSideArmValid) {
-                        printf(" SideArm=%.2f m", g.ship->lastSideArm);
+                        g.sink.printf(" SideArm=%.2f m", g.ship->lastSideArm);
                     } else {
-                        printf(" SideArm=-");
+                        g.sink.printf(" SideArm=-");
                     }
                     if(g.ship->lastBodyArmValid) {
-                        printf(" BodyArm=%.2f m", g.ship->lastBodyArm);
+                        g.sink.printf(" BodyArm=%.2f m", g.ship->lastBodyArm);
                     } else {
-                        printf(" BodyArm=-");
+                        g.sink.printf(" BodyArm=-");
                     }
                     /* #1387: CpLArm=/FormArm= -- the same lever for the two AXIAL columns.
                        CpL=/FormCp= are stations along the nose, but this family's force points
@@ -1637,20 +1637,20 @@ void tick(Game &g) {
                        outside that gate, so FormArm is the column that needs the alpha branch
                        this print supplies. Both dash again on their own floor. */
                     if(g.ship->lastCpLArmValid) {
-                        printf(" CpLArm=%.2f m", g.ship->lastCpLArm);
+                        g.sink.printf(" CpLArm=%.2f m", g.ship->lastCpLArm);
                     } else {
-                        printf(" CpLArm=-");
+                        g.sink.printf(" CpLArm=-");
                     }
                     if(g.ship->lastFormArmValid) {
-                        printf(" FormArm=%.2f m", g.ship->lastFormArm);
+                        g.sink.printf(" FormArm=%.2f m", g.ship->lastFormArm);
                     } else {
-                        printf(" FormArm=-");
+                        g.sink.printf(" FormArm=-");
                     }
                 }
-                printf("\n");
+                g.sink.printf("\n");
                 // Control surfaces' applied deflections.
                 if(!g.ship->lastControlDeflections.empty()) {
-                    printf("[ctrl]");
+                    g.sink.printf("[ctrl]");
                     for(const Vehicle::ControlDeflection &cd :
                         g.ship->lastControlDeflections) {
                         /* maxrate= (#1219): the fastest one-substep hinge movement since this
@@ -1659,11 +1659,11 @@ void tick(Game &g) {
                            takes 0.033 s -- so the aero pass accumulates the max and this
                            row consumes it. Printed inside the item, so an older parser
                            still reads the angle term. */
-                        printf(" %s[%d](%s)=%+.1fdeg maxrate=%.0f", cd.def->name.c_str(),
+                        g.sink.printf(" %s[%d](%s)=%+.1fdeg maxrate=%.0f", cd.def->name.c_str(),
                                cd.index, controlAxisName(cd.def->control_axis),
                                glm::degrees(cd.deflection), cd.hingeRateMax);
                     }
-                    printf("\n");
+                    g.sink.printf("\n");
                 }
                 /* Consume the window even when the row was empty (every surface home),
                    so a max left over from a return cannot leak into the next row. */
@@ -1700,13 +1700,13 @@ void tick(Game &g) {
                            for a refused lift frame sit. */
                         formatAlphaDeg(a, sizeof a, p->aeroAngleValid,
                                        (double)p->aeroAlphaDeg);
-                        if(!any) { printf("[surface]"); any = true; }
-                        printf(" %s a=%s q=%.0f mach=%.3f watts=%.0f",
+                        if(!any) { g.sink.printf("[surface]"); any = true; }
+                        g.sink.printf(" %s a=%s q=%.0f mach=%.3f watts=%.0f",
                                p->id.empty() ? p->def->name.c_str() : p->id.c_str(),
                                a, p->aeroQ, p->aeroMach,
                                p->aeroDragWatts);
                     }
-                    if(any) { printf("\n"); }
+                    if(any) { g.sink.printf("\n"); }
                 }
                 /* RCS nozzle allocation (#428): which BELLS fired for the commanded move --
                    [tag] names the bell (part-local), the thrust it produces acts opposite
@@ -1717,27 +1717,27 @@ void tick(Game &g) {
                 if(glm::length2(g.ship->lastRcsCmd) > 0.0) {
                     const glm::dvec3 cmd = g.ship->lastRcsCmd;
                     const glm::dvec3 ach = g.ship->lastRcsAch;
-                    printf("[rcs] cmd=(%.0f %.0f %.0f)N ach=(%.0f %.0f %.0f)N",
+                    g.sink.printf("[rcs] cmd=(%.0f %.0f %.0f)N ach=(%.0f %.0f %.0f)N",
                            cmd.x, cmd.y, cmd.z, ach.x, ach.y, ach.z);
                     /* #1067: say when a dial is in play. A dialed hull prints ach == cmd --
                        the hardware delivered every newton it was asked for -- so a player
                        diagnosing "this hull barely moves" finds nothing wrong on this line.
                        Only shown when the hull's figure is not the default. */
                     if(g.ship->rcs_thrust_frac != 1.0) {
-                        printf(" lim=%.0f%%", g.ship->rcs_thrust_frac * 100.0);
+                        g.sink.printf(" lim=%.0f%%", g.ship->rcs_thrust_frac * 100.0);
                     }
                     /* #1164: and when Alt is holding the ring down further. Shown apart from
                        lim= because the authors differ -- the dial is the hull's setting, this
                        is a key held right now -- and a cmd= that is a third of what lim=
                        promises is otherwise invisible here. */
                     if(g.ship->precisionDim() != 1.0) {
-                        printf(" prec=%.0f%%", g.ship->precisionDim() * 100.0);
+                        g.sink.printf(" prec=%.0f%%", g.ship->precisionDim() * 100.0);
                     }
                     for(const Vehicle::RcsNozzleLog &nl : g.ship->lastRcsNozzles) {
-                        printf(" %s[%s]=%.0fN", nl.part.c_str(), nl.tag.c_str(),
+                        g.sink.printf(" %s[%s]=%.0fN", nl.part.c_str(), nl.tag.c_str(),
                                nl.thrust);
                     }
-                    printf("\n");
+                    g.sink.printf("\n");
                 }
                 fflush(stdout);
             }
@@ -1752,14 +1752,14 @@ void tick(Game &g) {
             const Uint32 now_ms = g.logClockMs();
             if(g.logDue(kGateWater, now_ms, g.orbit_log_interval_ms)) {
                 const Vehicle *s = g.ship;
-                printf("[water] t=%.1fs depth=%.2f m vol=%.3f m3 frac=%.3f "
+                g.sink.printf("[water] t=%.1fs depth=%.2f m vol=%.3f m3 frac=%.3f "
                        "Fb=%.1f N Fd=%.1f N vrel=%.2f m/s wet=%d\n",
                        g.time, s->lastWaterDepth, s->lastWaterVolume,
                        s->lastWaterFrac, glm::length(s->lastWaterForce),
                        glm::length(s->lastWaterDrag), s->lastWaterVrel,
                        s->waterWet ? 1 : 0);
                 for(const Vehicle::WaterPartLog &pl : s->lastWaterParts) {
-                    printf("[waterpart] t=%.1fs part=%s uid=%llu vol=%.3f m3 frac=%.3f\n",
+                    g.sink.printf("[waterpart] t=%.1fs part=%s uid=%llu vol=%.3f m3 frac=%.3f\n",
                            g.time, pl.part.c_str(), pl.uid, pl.volume, pl.frac);
                 }
                 fflush(stdout);
@@ -1841,12 +1841,12 @@ void tick(Game &g) {
             const Uint32 now_ms = g.logClockMs();
             if(g.logDue(kGateForce, now_ms, g.orbit_log_interval_ms)) {
                 if(g.ship->onRails) {
-                    printf("[force] t=%.1fs hull=\"%s\" on-rails: no force pass this tick;"
+                    g.sink.printf("[force] t=%.1fs hull=\"%s\" on-rails: no force pass this tick;"
                            " the last stepped substep's list and the [drag] row's |F|="
                            " both predate this second\n",
                            g.time, g.ship->displayName().c_str());
                 } else if(!g.ship->recordForceVecs) {
-                    printf("[force] t=%.1fs hull=\"%s\" not-recorded: the list is kept only"
+                    g.sink.printf("[force] t=%.1fs hull=\"%s\" not-recorded: the list is kept only"
                            " for the active ship in a piloting scene (the gate F4's"
                            " overlay uses)\n",
                            g.time, g.ship->displayName().c_str());
@@ -1862,7 +1862,7 @@ void tick(Game &g) {
                         sumT += glm::cross(fv.pos, fv.vec);
                         aeroN++;
                     }
-                    printf("[force] t=%.1fs hull=\"%s\" vecs=%zu aero=%d other=%d"
+                    g.sink.printf("[force] t=%.1fs hull=\"%s\" vecs=%zu aero=%d other=%d"
                            " aeroSum F=[%+.1f %+.1f %+.1f] N"
                            " tau(R/P/Y)=[%+.1f %+.1f %+.1f] Nm"
                            " dF=%.3f N dTau=%.3f Nm silent=%zu\n",
@@ -1878,7 +1878,7 @@ void tick(Game &g) {
                         /* The second is repeated on every row so a reader -- or a checker --
                            can group a hull's rows under its header and do the sum from the
                            printed numbers, rather than trusting the dF= two lines above. */
-                        printf("[force] t=%.1fs   %-38s part=%-22s arm=[%+.2f %+.2f %+.2f] m"
+                        g.sink.printf("[force] t=%.1fs   %-38s part=%-22s arm=[%+.2f %+.2f %+.2f] m"
                                " F=[%+.1f %+.1f %+.1f] N |F|=%.1f"
                                " tauR=%+.1f tauP=%+.1f tauY=%+.1f Nm",
                                g.time, Vehicle::forceKindName(fv.kind),
@@ -1890,8 +1890,8 @@ void tick(Game &g) {
                                glm::dot(fv.vec, axR), glm::dot(fv.vec, axU),
                                glm::dot(fv.vec, axN), glm::length(fv.vec),
                                glm::dot(t, b[2]), glm::dot(t, b[0]), glm::dot(t, b[1]));
-                        if(fv.alphaValid) { printf(" alpha=%+.1f deg", fv.alphaDeg); }
-                        printf("\n");
+                        if(fv.alphaValid) { g.sink.printf(" alpha=%+.1f deg", fv.alphaDeg); }
+                        g.sink.printf("\n");
                     }
                     /* THE OTHER HALF OF THE LEDGER (#1353): the parts that got no row of
                        their own, each with the route that left it out -- which law said no.
@@ -1904,7 +1904,7 @@ void tick(Game &g) {
                        or this loop, so vecs= and silent= are both 0 and the [drag] row's
                        rho=/q= is where the reason lives. */
                     for(const Vehicle::SilentVec &sv : g.ship->lastSilentVecs) {
-                        printf("[force] t=%.1fs   %-38s part=%-22s arm=[%+.2f %+.2f %+.2f] m"
+                        g.sink.printf("[force] t=%.1fs   %-38s part=%-22s arm=[%+.2f %+.2f %+.2f] m"
                                " cdA=%.3f refused=%.2f why=%s\n",
                                g.time, "no bill of its own",
                                sv.part ? sv.part : "?",
@@ -1973,7 +1973,7 @@ void tick(Game &g) {
                 if(k->evaMode() == EVA_LADDER) {
                     snprintf(hangoff, sizeof(hangoff), " hangoff=%.3f m", k->hangOffLine());
                 }
-                printf("[evalog] t=%.1fs mode=%s grounded=%d "
+                g.sink.printf("[evalog] t=%.1fs mode=%s grounded=%d "
                        "pos=[%.1f %.1f %.1f] vel=[%.2f %.2f %.2f] "
                        "face=[%.3f %.3f %.3f] alt=%.2f m sink=%.3f m viewyaw=%.3f "
                        "rcs=%d mass=%.3fkg ladder=%llu%s\n",
@@ -2023,7 +2023,7 @@ void tick(Game &g) {
                load rewinding g.time (which brings its own t0) nor warp at 1e5 can mislead
                it. Print both clocks: the sim clock alone says nothing to a run that
                reloaded. */
-            printf("Sim steps reached (%lld frames); the sim advanced %.2f s "
+            g.sink.printf("Sim steps reached (%lld frames); the sim advanced %.2f s "
                    "(clock t = %.2f s); exiting main loop.\n",
                    g.args.sim_steps, g.sim_seconds_ran, g.time);
             /* A paused sim still spends frames and scripted presses, so every log row
@@ -2032,7 +2032,7 @@ void tick(Game &g) {
                of it. A case that means a paused sim (--time-accel 0 with logs to read)
                still sees this, so the message says which of the two it is. */
             if(!(g.sim_seconds_ran > 0.0)) {
-                printf("WARNING: --sim-steps ran %lld frames and the sim never advanced "
+                g.sink.printf("WARNING: --sim-steps ran %lld frames and the sim never advanced "
                        "once (--time-accel 0? paused?) -- scripted input fired into a "
                        "frozen world and every log row sampled the same state. Unless "
                        "this case means a paused sim, it measured nothing.\n",

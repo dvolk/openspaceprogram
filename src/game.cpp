@@ -40,11 +40,12 @@
 
 Game::~Game() = default;
 
-Game::Game(Renderer &display, PostFX *postfx, CrewRoster &roster,
+Game::Game(Sink &sink, Renderer &display, PostFX *postfx, CrewRoster &roster,
            System &sys,
            TerrainBody *sun, TerrainBody *home, GameArgs &args,
            Uint32 sim_win_id)
-    : display(display), postfx(postfx), roster(roster),
+    : sink(sink),
+      display(display), postfx(postfx), roster(roster),
       sys(sys),
       sun(sun), home(home), args(args), sim_win_id(sim_win_id),
       xferPlanner(*this)

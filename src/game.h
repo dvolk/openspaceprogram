@@ -33,6 +33,7 @@
 #include "recorder.h"  // RecSample / recRow (the flight recorder's row grammar)
 #include "science.h"  // Experiment
 #include "shipdef.h"  // PartsCatalog (the part types the world is built from)
+#include "sink.h"     // Sink (the one log outlet, #1685 P1)
 #include "siminput.h" // TimeSeries
 #include "staging.h"  // StageRow (the Staging window's cached table)
 #include "timestep.h"  // scriptedClockMs (--sim-steps)
@@ -589,6 +590,9 @@ enum HookPhase { kHookPreScene,    // before the live scene's update
 
 struct Game {
     // --- borrowed subsystems (main creates + deletes) ---------------------
+    /* The one log outlet (#1685 P1): supplied by main, and every row the tick
+       path writes goes through it -- tick.cpp touches no stdout directly. */
+    Sink &sink;
     Renderer &display;
     PostFX *postfx;
     /* The named crew pool (crew.h). Borrowed like the rest: main loads it from
@@ -1374,7 +1378,7 @@ struct Game {
 
     ~Game();
 
-    Game(Renderer &display, PostFX *postfx, CrewRoster &roster,
+    Game(Sink &sink, Renderer &display, PostFX *postfx, CrewRoster &roster,
          System &sys,
          TerrainBody *sun, TerrainBody *home, GameArgs &args,
          Uint32 sim_win_id);
