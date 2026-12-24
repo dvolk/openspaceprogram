@@ -48,7 +48,9 @@ Game::Game(Sink &sink, Renderer &display, PostFX *postfx, CrewRoster &roster,
       display(display), postfx(postfx), roster(roster),
       sys(sys),
       sun(sun), home(home), args(args), sim_win_id(sim_win_id),
-      xferPlanner(*this)
+      xferPlanner(*this),
+      view({camera, cam_speed, impactFlashRequested, hud, map, toasts,
+            rec.ring, rec.ring_armed, rec.ring_t0_ms, rec.paused})
 {
     // The live accumulator's wall base (#1685 P1 step 4): seeded at construction,
     // exactly as the Game member it replaces was. The scripted branch never reads
@@ -342,6 +344,23 @@ void Game::toast(const char *fmt, ...) {
     if(toasts.size() > (size_t)kToastVisible * 2) {
         toasts.erase(toasts.begin());
     }
+}
+
+/* The sim's toast (#1685 §6): one format, two destinations -- the [toast] log
+   line via Sink (the e2e anchor) and the on-screen queue via pushToast, which
+   carries Game::toast's expiry + cap. `now` is the caller's clock in seconds. */
+void simToast(Sink &sink, View &view, double now, const char *fmt, ...) {
+    char buf[256];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(buf, sizeof(buf), fmt, ap);
+    va_end(ap);
+
+    // Mirror to stdout: the on-screen toast is transient, the log is not.
+    sink.printf("[toast] %s\n", buf);
+    fflush(stdout);
+
+    view.pushToast(buf, now);
 }
 
 // toast() without the on-screen part: console line only, a log/e2e anchor.

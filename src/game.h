@@ -417,6 +417,39 @@ struct MapState {
     TerrainBody *station_marks_focus = nullptr;
 };
 
+/* Presentation collaborators (#1685 P1 step 4): step WRITES request flags,
+   the toast queue and the free-cam pose, and READS cam_speed/hud/map. All
+   references into Game -- the adapter acts on the writes (step 3's idiom). */
+struct View {
+    Camera *&cam;                 // alias of Game::camera: assigned once post-ctor
+    int &cam_speed;               // events.cpp changes it; step reads it per free-cam tick
+    bool &impactFlashRequested;   // step sets on a player-ship impact; adapter clears it
+    const HudState &hud;          // step reads hud.view: ref plane + recSample columns
+    const MapState &map;          // map.plane for the [orbitlog] ref plane
+    std::vector<ToastMsg> &toasts;   // on-screen queue; pushed via pushToast (cap included)
+    RecRing &rec_ring;            // the recorder window's history (#972), ring side
+    bool &ring_armed;             // the ring's clock starts at ITS first sample
+    Uint32 &ring_t0_ms;           // the ring's own baseline (the trace may never open)
+    bool &rec_paused;             // window transport: paused drops the ring copy only
+
+    /* Game::toast's queue rules verbatim: lazy expiry, then overflow off the
+       front. The [toast] log line is sim output and rides Sink instead. */
+    void pushToast(const char *text, double now) {
+        while(!toasts.empty() && now - toasts.front().born >= kToastLife) {
+            toasts.erase(toasts.begin());
+        }
+        toasts.push_back(ToastMsg{text, now});
+        if(toasts.size() > (size_t)kToastVisible * 2) {
+            toasts.erase(toasts.begin());
+        }
+    }
+};
+
+/* The sim's toast, one format, two destinations (#1685 §6): the [toast] log
+   line -- an e2e anchor -- via Sink, and the on-screen queue via pushToast.
+   `now` is clock seconds: live = SDL wall, scripted = the scripted clock. */
+void simToast(Sink &sink, View &view, double now, const char *fmt, ...);
+
 /* Surface Map SESSION state (Game::surfmap), not save state: pixels re-baked from
    the body on demand; teardown replaces the struct wholesale (resetForNewWorld).
    valid is also the clock-stamped cache's, cleared by invalidateClockStampedCaches
@@ -1096,6 +1129,11 @@ struct Game {
 
     // --- Orbital map state (gameui_map.cpp draws with them) ----------------
     MapState map;
+
+    /* Presentation collaborators the kernel touches (#1685 P1 step 4): every
+       reference into Game, built here -- the LAST target is map, so the
+       declaration order holds. Declared after all ten targets on purpose. */
+    View view;
 
     // --- world-stamped caches ------------------------------------------------
     // Bumped by invalidateClockStampedCaches(); a job drops its result on landing

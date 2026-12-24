@@ -165,7 +165,7 @@ static void printImpact(Game &g, double t, Vehicle *v, Part *part,
                         const char *kind) {
     /* Only the player's own vessel lights the screen; a distant ship's crash
        still prints telemetry. The adapter fades + applies the request. */
-    if(v == g.ship) { g.impactFlashRequested = true; }
+    if(v == g.ship) { g.view.impactFlashRequested = true; }
     char target[160];
     impactTarget(g, other, target, sizeof target);
     char impulseCell[32];
@@ -496,7 +496,7 @@ void tick(Game &g) {
         }
 
         if (g.ctl_free_cam) {
-            applyFreeCamMotion(*g.camera, g.cam_speed, g.dt, slotActive);
+            applyFreeCamMotion(*g.view.cam, g.view.cam_speed, g.dt, slotActive);
         }
 
         // Piloting (orbit / first person). Free cam is a flier: no sticks.
@@ -529,7 +529,8 @@ void tick(Game &g) {
                     g.ship->leaveRails(g.time);
                     if(g.time_accel >= kRailsWarp) {
                         g.time_accel = 1;
-                        g.toast("Control input: left the rails, warp 1x");
+                        simToast(g.sink, g.view, g.logClockMs() * 0.001,
+                                 "Control input: left the rails, warp 1x");
                     }
                     g.sink.printf("Control input: '%s' left the rails, warp -> %d\n",
                            g.ship->displayName().c_str(), g.time_accel);
@@ -541,8 +542,8 @@ void tick(Game &g) {
                 if(game_running) {
                     // Basis snapshot: constant across the frame -- free-cam (the only
                     // in-tick camera motion) does not run when !ctl_free_cam, which gates this.
-                    const glm::dvec3 eva_fwd = glm::normalize(g.camera->forward);
-                    const glm::dvec3 eva_up = glm::normalize(evaOntoPlane(g.camera->up, eva_fwd));
+                    const glm::dvec3 eva_fwd = glm::normalize(g.view.cam->forward);
+                    const glm::dvec3 eva_up = glm::normalize(evaOntoPlane(g.view.cam->up, eva_fwd));
                     const EvaArm arm{slotActive, eva_fwd, eva_up, vehicles,
                                      g.time, g.dt, g.tickSim()};
                     static_cast<Kerbal *>(g.ship)->armInput(arm);
@@ -555,7 +556,8 @@ void tick(Game &g) {
                     g.ship->leaveRails(g.time);
                     if(g.time_accel >= kRailsWarp) {
                         g.time_accel = 1;
-                        g.toast("Control input: left the rails, warp 1x");
+                        simToast(g.sink, g.view, g.logClockMs() * 0.001,
+                                 "Control input: left the rails, warp 1x");
                     }
                 }
             }
@@ -648,7 +650,8 @@ void tick(Game &g) {
                    warp as the other hand-backs do (#612). */
                 if(was_flying && !g.ascent->active() && g.time_accel > 1) {
                     g.time_accel = 1;
-                    g.toast("Ascent %s: warp 1x", g.ascent->phaseName());
+                    simToast(g.sink, g.view, g.logClockMs() * 0.001,
+                             "Ascent %s: warp 1x", g.ascent->phaseName());
                 }
             }
 
@@ -750,7 +753,8 @@ void tick(Game &g) {
                                                              : "entered the atmosphere";
                     g.sink.printf("Rails warp: '%s' %s, warp -> 1\n",
                            ended->displayName().c_str(), why);
-                    g.toast("Rails: '%s' %s, warp 1x", ended->displayName().c_str(), why);
+                    simToast(g.sink, g.view, g.logClockMs() * 0.001,
+                             "Rails: '%s' %s, warp 1x", ended->displayName().c_str(), why);
                 }
             } else {
 
@@ -858,8 +862,9 @@ void tick(Game &g) {
                        g.ship->displayName().c_str(), g.ship->m_parent->name.c_str(),
                        soiOwner->name.c_str());
                 g.time_accel = 1;
-                g.toast("SOI: now around %s, warp 1x",
-                        g.ship->m_parent->name.c_str());
+                simToast(g.sink, g.view, g.logClockMs() * 0.001,
+                         "SOI: now around %s, warp 1x",
+                         g.ship->m_parent->name.c_str());
             }
         }
 
@@ -1089,8 +1094,8 @@ void tick(Game &g) {
                    xferTargets, so the planner would pair the previous frame's target with
                    the current focus and dereference freed vessel pointers. */
                 const RefPlane ref = uiRefPlane(g.ship->m_parent->frame,
-                                                o.h_hat, g.hud.view.target_h_hat,
-                                                g.map.plane);
+                                                o.h_hat, g.view.hud.view.target_h_hat,
+                                                g.view.map.plane);
                 const PlaneAngles pa = orbitPlaneAngles(o, ref);
                 char lan_s[32], lpe_s[32];
                 // LAN needs a node AND a zero longitude to measure it from: the
@@ -1776,12 +1781,12 @@ void tick(Game &g) {
             if(g.logDue(kGateRec, now_ms, g.record_interval_ms)) {
                 // The ring's clock starts at ITS first sample: the trace's
                 // started_ms only exists if --record opened a file.
-                if(!g.rec.ring_armed) {
-                    g.rec.ring_armed = true;
-                    g.rec.ring_t0_ms = now_ms;
+                if(!g.view.ring_armed) {
+                    g.view.ring_armed = true;
+                    g.view.ring_t0_ms = now_ms;
                 }
-                RecSample s = recSample(*g.ship, g.hud.view,
-                                        (now_ms - g.rec.ring_t0_ms) / 1000.0);
+                RecSample s = recSample(*g.ship, g.view.hud.view,
+                                        (now_ms - g.view.ring_t0_ms) / 1000.0);
                 /* One mission clock, both sinks (#1337): the ring takes it as sim_t
                    below, and the row prints it as sim= -- the seconds the row's other
                    columns are already per-second OF, which t= is not above warp 1. */
@@ -1789,8 +1794,8 @@ void tick(Game &g) {
                 /* The window's Pause drops the ring copy only: the file goes on, and the
                    sampler runs either way, so resuming continues from the state the hull is
                    in NOW rather than leaving a hole. One sampler, two sinks (#972). */
-                if(!g.rec.paused) {
-                    g.rec.ring.push(RecPoint{.s = s, .sim_t = g.time});
+                if(!g.view.rec_paused) {
+                    g.view.rec_ring.push(RecPoint{.s = s, .sim_t = g.time});
                 }
                 if(g.args.record &&
                    (g.rec.f != nullptr ||
@@ -1992,8 +1997,9 @@ void tick(Game &g) {
            `Status:` row (#649) is the durable version. */
         for(auto *s : vehicles) {
             if(!s->takeEcDryNotice()) { continue; }
-            g.toast("EC dry on '%s': wheels cut, nothing aboard recharges them",
-                    s->displayName().c_str());
+            simToast(g.sink, g.view, g.logClockMs() * 0.001,
+                     "EC dry on '%s': wheels cut, nothing aboard recharges them",
+                     s->displayName().c_str());
         }
 
         g.accumulator -= g.dt;
