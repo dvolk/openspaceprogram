@@ -470,6 +470,30 @@ void Game::syncObservation() {
     }
 }
 
+/* The per-frame control input product (#1685 P1 S4.4): snapshot the held probe,
+   gamepad and settings inputs once at the fill site, so the tick reads one frozen
+   product. Every value is written before LOGIC and constant across the frame. */
+void Game::fillInputs() {
+    const Uint16 mods = SDL_GetModState();   // Uint32 -> Uint16, as tick's probe always did
+    inputs.held = SlotProbe{SDL_GetKeyboardState(nullptr), mods, &binds, &args.sim_presses};
+    inputs.pad.connected     = gamepad.connected();
+    inputs.pad.any_active    = gamepad.anyActive();
+    inputs.pad.pitch         = gamepad.pitch();
+    inputs.pad.yaw           = gamepad.yaw();
+    inputs.pad.roll          = gamepad.roll();
+    inputs.pad.throttle_up   = gamepad.throttleUp();
+    inputs.pad.throttle_down = gamepad.throttleDown();
+    inputs.thrust_latched = thrust_latched;
+    inputs.flip_pitch = flip_pitch;
+    inputs.flip_yaw   = flip_yaw;
+    inputs.flip_roll  = flip_roll;
+    inputs.sas_policy = sas_policy;
+    inputs.tuning.exhaust_scale   = args.exhaust_scale;
+    inputs.tuning.drag_cd         = args.drag_cd;
+    inputs.tuning.hull_lift_scale = args.hull_lift_scale;
+    inputs.tuning.dv_log_enabled  = args.dv_log;
+}
+
 static constexpr double kImpactFlashFade = 0.5;   // s: flash intensity 1 -> 0 (#1487)
 
 /* Adapter-side (#1685 P1): fade the flash, then apply the impact the sim reported

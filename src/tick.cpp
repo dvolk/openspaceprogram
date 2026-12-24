@@ -452,19 +452,17 @@ void tick(Game &g) {
     // called by the adapter before the tick (#1685 P1) -- tick reads no UI.
     for(auto *s : vehicles) {
         s->m_thrust = 0.0;
-        s->exhaust_scale = g.args.exhaust_scale;
-        s->drag_cd = g.args.drag_cd;
-        s->hull_lift_scale = g.args.hull_lift_scale;   // the hull's own lift, off or on
-        s->dv_log_enabled = g.args.dv_log;
-        s->sas_policy = g.sas_policy;   // the pilot-vs-SAS rule, per tick (#421)
+        s->exhaust_scale = g.inputs.tuning.exhaust_scale;
+        s->drag_cd = g.inputs.tuning.drag_cd;
+        s->hull_lift_scale = g.inputs.tuning.hull_lift_scale;   // the hull's own lift, off or on
+        s->dv_log_enabled = g.inputs.tuning.dv_log_enabled;
+        s->sas_policy = g.inputs.sas_policy;   // the pilot-vs-SAS rule, per tick (#421)
     }
 
-    /* The input product (#1685 P1 M2): held control state, read ONCE per frame. The
-       main loop pumps SDL before LOGIC, so the key array is frozen for the whole
-       tick and every substep sees the same probe (--sim-press windows OR in). */
-    const bool *key = SDL_GetKeyboardState(nullptr);
-    const Uint16 modState = SDL_GetModState();
-    const SlotProbe slotActive{key, modState, &g.binds, &g.args.sim_presses};
+    /* The input product (#1685 P1 S4.4): the adapter snapshots it once per frame at
+       the fill site (main.cpp), so the tick reads the frozen probe and never the
+       live SDL key array. Frozen for the whole tick, as M2a's in-tick read was. */
+    const SlotProbe &slotActive = g.inputs.held;
 
     while (g.accumulator >= g.dt) {
         // Clear per-tick commands so a tick without the keys does not keep
@@ -523,7 +521,7 @@ void tick(Game &g) {
                             slotActive.held(Slot::RcsForward) || slotActive.held(Slot::RcsBack) ||
                             slotActive.held(Slot::RcsUp) || slotActive.held(Slot::RcsDown) ||
                             slotActive.held(Slot::RcsLeft) || slotActive.held(Slot::RcsRight) ||
-                            g.gamepad.anyActive();
+                            g.inputs.pad.any_active;
                 if(g.ship->isEva()) { wake = wake || slotActive.held(Slot::Space); }
                 if(wake) {
                     g.ship->leaveRails(g.time);
@@ -563,9 +561,9 @@ void tick(Game &g) {
             }
             // Baseline sticks are pre-flipped for screen-direction yaw/roll;
             // flip_* settings invert away from that default.
-            const float f_pitch = g.flip_pitch ? -1.0f : 1.0f;
-            const float f_yaw   = g.flip_yaw   ? -1.0f : 1.0f;
-            const float f_roll  = g.flip_roll  ? -1.0f : 1.0f;
+            const float f_pitch = g.inputs.flip_pitch ? -1.0f : 1.0f;
+            const float f_yaw   = g.inputs.flip_yaw   ? -1.0f : 1.0f;
+            const float f_roll  = g.inputs.flip_roll  ? -1.0f : 1.0f;
             // pitch: about the ship's right axis (PitchUp/Down, default W/S)
             if (slotActive.held(Slot::PitchUp)) { g.ship->Command(ShipCmd(Pitch,  f_pitch * +1.0f), game_running); }
             if (slotActive.held(Slot::PitchDown)) { g.ship->Command(ShipCmd(Pitch,  f_pitch * -1.0f), game_running); }
@@ -577,7 +575,7 @@ void tick(Game &g) {
             if (slotActive.held(Slot::RollRight)) { g.ship->Command(ShipCmd(Roll,   f_roll  * +1.0f), game_running); }
 
             // Thrust latch keeps engines lit with the key released.
-            if (slotActive.held(Slot::Thrust) || g.thrust_latched) { g.ship->Command(ShipCmd(Thrust), game_running, g.tickSim()); }
+            if (slotActive.held(Slot::Thrust) || g.inputs.thrust_latched) { g.ship->Command(ShipCmd(Thrust), game_running, g.tickSim()); }
             if (slotActive.held(Slot::KillRot)) { g.ship->Command(ShipCmd(KillRot), game_running); }
 
             // Throttle is a control input, so it ramps on WALL time (g.dt),
@@ -588,17 +586,17 @@ void tick(Game &g) {
             /* The gamepad, after the keyboard: an actively-used pad wins a stick,
                an idle one issues nothing and leaves the keys in charge. The pad
                keeps its own stick direction -- flip_* is a keyboard preference. */
-            if (g.gamepad.connected()) {
-                const float gp_pitch = g.gamepad.pitch();
-                const float gp_yaw   = g.gamepad.yaw();
-                const float gp_roll  = g.gamepad.roll();
+            if (g.inputs.pad.connected) {
+                const float gp_pitch = g.inputs.pad.pitch;
+                const float gp_yaw   = g.inputs.pad.yaw;
+                const float gp_roll  = g.inputs.pad.roll;
                 if (gp_pitch != 0.0f) { g.ship->Command(ShipCmd(Pitch, gp_pitch), game_running); }
                 if (gp_yaw != 0.0f)   { g.ship->Command(ShipCmd(Yaw,   gp_yaw),   game_running); }
                 if (gp_roll != 0.0f)  { g.ship->Command(ShipCmd(Roll,  gp_roll),  game_running); }
                 /* Throttle is a rate on the shoulder buttons, ramping on wall
                    time exactly like the R/F keys -- not a trigger setpoint. */
-                if (g.gamepad.throttleUp())   { g.ship->Command(ShipCmd(ThrottleUp),   game_running, g.dt); }
-                if (g.gamepad.throttleDown()) { g.ship->Command(ShipCmd(ThrottleDown), game_running, g.dt); }
+                if (g.inputs.pad.throttle_up)   { g.ship->Command(ShipCmd(ThrottleUp),   game_running, g.dt); }
+                if (g.inputs.pad.throttle_down) { g.ship->Command(ShipCmd(ThrottleDown), game_running, g.dt); }
             }
 
             /* The ascent autopilot, after the keys and before the substeps: after, so

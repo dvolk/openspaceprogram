@@ -1136,6 +1136,10 @@ struct Game {
        declaration order holds. Declared after all ten targets on purpose. */
     View view;
 
+    /* The per-frame control input product (#1685 P1 S4.4): fillInputs() snapshots
+       it at the loop's fill site; the tick reads it, never the live SDL/args. */
+    Inputs inputs;
+
     // --- world-stamped caches ------------------------------------------------
     // Bumped by invalidateClockStampedCaches(); a job drops its result on landing
     // if it has moved since.
@@ -1382,6 +1386,10 @@ struct Game {
        routing (ctl_pilot/ctl_free_cam) the tick branches on (#1685 P1): the
        adapter calls it before the tick, so tick() reads no UI/scene/camera state. */
     void syncObservation();
+    /* The per-frame control input product (#1685 P1 S4.4): snapshot the held probe,
+       gamepad and settings inputs once at the fill site so the tick reads one frozen
+       product. Adapter-side, like syncObservation. */
+    void fillInputs();
     /* Adapter-side impact-flash advance (#1685 P1): fade, THEN apply this frame's
        sim request (order matters, or the impact frame paints a faded flash). Not
        the world step -- a headless replay has no screen to flash. */

@@ -1,12 +1,16 @@
 // inputs.h -- the per-frame input product the sim kernel is handed (#1685 P1,
-// step 4). S4.1 lands ClockSource only; SlotProbe / PadState / SimTuning /
-// LogFlags and the full Inputs struct land in S4.4. Deliberately SDL-free: the
-// clock methods are DECLARED here and DEFINED out-of-line in clock.cpp (the
-// adapter TU that owns the SDL reads), so the kernel's parameter surface never
-// pulls SDL in -- a headless harness adopts the scripted path without it.
+// step 4). S4.1 lands ClockSource; S4.4 lands the control input product
+// (PadState / SimTuning / Inputs: held probe, pad snapshot, latch, flips, SAS
+// policy, tuning); the log-flag gates land in S4.4b. SlotProbe pulls keys.h --
+// SDL header typedefs/enums only, no SDL runtime, so a headless harness still
+// constructs Inputs without SDL_Init. Clock methods stay DECLARED here, DEFINED
+// out-of-line in clock.cpp (the SDL side).
 #pragma once
 
 #include <cstdint>
+
+#include "keys.h"          // SlotProbe (the held-control probe)
+#include "sas_policy.h"    // SasPolicy (pilot vs. law)
 
 struct ClockSource {
     bool scripted = false;      // --sim-steps budget active. == (sim_steps_left >= 0):
@@ -27,4 +31,34 @@ struct ClockSource {
     uint32_t nowMs() const;     // schedClockMs: scripted ? scriptedClockMs : SDL - loop_start
     uint32_t logNowMs() const;  // logClockMs:   scripted ? scriptedClockMs : SDL
     double smoothingDt(uint32_t &last_ms) const;  // scripted ? dt : SDL delta (#475)
+};
+
+// One gamepad poll per frame (main.cpp), snapshotted at the fill: the tick reads
+// the frozen state, never the live pad (the sticks are set only by poll()).
+struct PadState {
+    bool connected = false, any_active = false;
+    float pitch = 0, yaw = 0, roll = 0;
+    bool throttle_up = false, throttle_down = false;
+};
+
+// The args subset the sim reads per tick (cli.h). drag_cd is DOUBLE, not float:
+// 1.2 is not binary-exact, and a float copy shifts every drag/aero number and
+// the beds that parse [drag] rows.
+struct SimTuning {
+    float exhaust_scale = 1.0f;   // difficulty: scales ve (cli.h:117)
+    double drag_cd = 1.2;         // drag BILL multiplier (cli.h:129)
+    float hull_lift_scale = 1.0f; // hull-family lift (cli.h:122)
+    bool dv_log_enabled = false;  // the ship's delta-v budget row (cli.h:255)
+};
+
+// The per-frame control input product: fillInputs snapshots it once at the fill
+// site; the tick reads it, never the live SDL key array or GameArgs. Trivially
+// copyable, no heap. Clock/ctl flags stay Game-side until the flip (S4.7).
+struct Inputs {
+    SlotProbe held{};             // M2a's one-per-frame read (keys.h; binds + presses ptrs)
+    PadState pad;
+    bool thrust_latched = false;  // the events.cpp latch
+    bool flip_pitch = false, flip_yaw = false, flip_roll = false;
+    SasPolicy sas_policy = SasStickOwnsAxis;
+    SimTuning tuning;
 };
