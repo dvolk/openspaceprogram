@@ -101,7 +101,7 @@ standing.
 
 ## 5 · Arming: one tick, two passes (#578, #215)
 
-`tick.cpp` arms the ACTIVE suit once per tick — `armInput(g, SlotProbe)` by
+`tick.cpp` arms the ACTIVE suit once per tick — `armInput(EvaArm)` by
 reference so arming allocates nothing (#581) — and disarms every other live
 off-rails kerbal (`disarm(vehicles)`). The laws the disarmed suits must not
 keep:
@@ -210,8 +210,9 @@ remembered.
   recovery is refused, e2e crew/271); this doc stops at the doors.
 - **The VAB** can launch a kerbal as a multi-def ship (e2e crew/225,
   226); the editor side is docs/vab.md.
-- **The camera**: armInput reads the live view basis; the EVA view is the
-  free-cam handoff, docs/camera.md owns the camera side.
+- **The camera**: armInput takes the camera-basis snapshot through EvaArm
+  (computed at the tick.cpp call site); the EVA view is the free-cam handoff,
+  docs/camera.md owns the camera side.
 
 ## 10 · Asserts — the invariants the code trusts
 

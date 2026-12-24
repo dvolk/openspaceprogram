@@ -9,13 +9,11 @@
 #include "part.h"                // Part::kerbal (profile() reads the suit)
 #include "vehicle.h"             // Vehicle
 
-struct Game;
-
 enum EvaMode { EVA_GROUND, EVA_SPACE, EVA_LADDER };
 
 /* armInput's explicit deps, built at the tick call site (stack, no allocation):
-   the kernel reads no Game. The camera basis is a per-frame snapshot -- armInput
-   runs only when !ctl_free_cam, and free-cam is the only in-tick camera motion. */
+   the kernel reads no Game. The camera basis is a snapshot, constant across the
+   frame: free-cam (the only in-tick camera motion) does not run when !ctl_free_cam. */
 struct EvaArm {
     const SlotProbe &held;              // the tick's held-control probe
     glm::dvec3 view_fwd, view_up;       // camera-basis snapshot (normalized + projected)

@@ -10,9 +10,7 @@
 #define GLM_ENABLE_EXPERIMENTAL
 #include <glm/gtx/norm.hpp>      // length2
 
-#include "camera.h"    // Camera (the arm reads the view basis)
 #include "evamath.h"
-#include "game.h"      // Game (the active kerbal, the clock)
 #include "inventory.h" // inventoryDrain (the pocket draw, phase 4.5)
 #include "part.h"
 #include "physics.h"   // BodyInContact, ApplyCentralForce, ApplyTorque, ...
