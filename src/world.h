@@ -205,6 +205,11 @@ struct World {
     const char *railRefusalReason(const Vehicle *v) const;
     void dropPartWindowsFor(Vehicle *ship);
 
+    /* Band 3c: the one door a live hull dies by (#297). The SIM half runs now --
+       out of the fleet, out of the focus pointers, out of the Bullet world -- and
+       pushes a DiedEntry; Game::drainDied runs the adapter half + frees. */
+    void retire(Vehicle *v);
+
     /* S4.8: open the trace file at the first due sample (#662). The path is composed
        from the borrowed gameId/gameName + the ship's display name; now_ms is the
        tick's log-clock reading. False = could not open, printed once then left. */

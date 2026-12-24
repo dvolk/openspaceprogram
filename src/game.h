@@ -1222,12 +1222,15 @@ struct Game {
        sim request (order matters, or the impact frame paints a faded flash). Not
        the world step -- a headless replay has no screen to flash. */
     void updateImpactFlash();
-    /* The one way a live Vehicle dies: out of World::vehicles, out of every reference
-       the Game and planner hold, and out of the physics world -- then parked in
-       `retired` until the next sweep frees it. After this only the caller's own
-       surgery may touch `v`; the object stays VALID so captured pointers can't dangle. */
+    /* The one way a live Vehicle dies (#297): World::retire runs the sim half now,
+       this drains the adapter half inline (synchronous, as before) and parks the
+       hull in `retired` for the sweep. The object stays VALID after this. */
     void retire(Vehicle *v);
-    /* Free everything retire() parked since the last sweep. Called once per
+    /* Run the adapter half of every queued death (World::died) and move the hulls
+       to `retired`. Public so an adapter-side caller drains inline right after
+       retire(); the frame-top sweep also calls it before the delete loop. */
+    void drainDied();
+    /* Drain, then free everything parked since the last sweep. Called once per
        frame at the top of the loop (main.cpp) and before any bulk teardown
        (resetWorld) -- never from a game action, which is what makes the
        deferral worth having. */
@@ -1238,12 +1241,6 @@ struct Game {
     /* The same deferral, one level up: world changes the UI asked for while it
        drew, run at the top of the next frame (requestWorldOp). */
     std::vector<std::function<void()>> worldOps;
-    /* retire()'s two halves, public only so the bulk teardowns (resetWorld,
-       load_game) can read what they are clearing. A game action calls retire(). */
-    void removeVehicle(Vehicle *v);
-    // Clears every reference the Game and the transfer planner hold to a
-    // vehicle that is about to die.
-    void dropVehicleRefs(Vehicle *v);
     // Every game teardown calls this (scene transitions close nothing).
     void clearFlightSummary();
     /* The crew pool becomes the world: one suit Part per roster profile,

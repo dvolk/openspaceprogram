@@ -556,75 +556,77 @@ void Game::updateImpactFlash() {
     if(impactFlashRequested) { impactFlashRequested = false; impactFlash = 1.0f; }
 }
 
-void Game::removeVehicle(Vehicle *v) {
-    if(std::erase(simWorld().vehicles, v) == 0) {
-        /* retire() only ever gets a vehicle the list holds, and the bulk
-           teardowns clear the list wholesale rather than calling this. A miss
-           means the list and the world already disagree -- which is the bug,
-           not the erase. */
-        assert(!"removeVehicle: the vehicle is not in World::vehicles");
+/* Band 3c: the SIM half of a death (#297). The hull leaves the fleet, the focus
+   pointers and the Bullet world NOW -- a registered retired ship still collides
+   on the next substep. The adapter half rides the died queue for Game::drainDied. */
+void World::retire(Vehicle *v) {
+    /* retire() only ever gets a vehicle the list holds, and the bulk teardowns
+       clear the list wholesale. A miss means list and world already disagree --
+       which is the bug, not the erase. */
+    if(std::erase(vehicles, v) == 0) {
+        assert(!"retire: the vehicle is not in World::vehicles");
     }
-}
-
-/* retire()'s second half: every reference the Game and the transfer planner
-   hold to a vehicle that is about to die. A missed one is a use-after-free in a
-   later frame -- the planner holds its target list across frames. List
-   membership is removeVehicle's -- only ui_remove_vehicle needs it intact. */
-void Game::dropVehicleRefs(Vehicle *v) {
-    simWorld().dropPartWindowsFor(v);
     // Ships that had v targeted for docking now dangle -- drop their intent.
-    for(auto *s : simWorld().vehicles) {
+    for(auto *s : vehicles) {
         if(s->dockTargetShip == v) { s->dockTargetShip = nullptr; s->dockTargetPort = nullptr; }
     }
-    /* The list holds v's name pointer in its own row, and that row's `ship` IS v:
-       erase the rows FIRST, then drop the selection if it no longer resolves --
-       with the selection an identity and its row looked up on demand, "the row is
-       gone" is exactly what "v was the target" means (#392). */
-    eraseShipTargetRows(xferPlanner.xferTargets, v);
-    /* v may also have been the hull a plan was solved FROM. The solve's subject
-       stamp is an identity only, so leaving it behind lets a Vehicle allocated
-       later land on v's block and read back as "same hull, still fresh" -- the
-       same reason ascent_ship and map.fit_ship are nulled below. */
-    if(xferPlanner.xfer.subject == v) {
-        xferPlanner.dropSolve();
+    if(kerbal == v) { kerbal = nullptr; }
+    if(lastShip == v) { lastShip = nullptr; }
+    /* The active pointer needs the same treatment: a caller handing control to
+       another vessel reads its own saved `wasActive` flag, not this, so nulling
+       it here keeps select_vehicle from releasing control back to a corpse. */
+    if(ship == v) { ship = nullptr; }
+    /* An armed ascent law flies exactly one hull. With it gone the mission is
+       over, and leaving the law armed would let a Vehicle allocated later at the
+       same address inherit a flight it was never asked for. */
+    if(ascent_ship == v) { ascent = std::nullopt; ascent_ship = nullptr; }
+    // A railed ship is already out of the world; RemoveBody on an unregistered
+    // body is UB.
+    if(v->hullInWorld()) { RemoveBody(v->hull); }
+    /* One line per death, at the moment it stops being a world object: the count
+       makes "did every ship actually die?" assertable. Flushed because a death
+       near a crash is the line worth having. */
+    printf("[vehicle] retired: '%s' (%zu vehicle(s) left in the world)\n",
+           v->displayName().c_str(), vehicles.size());
+    fflush(stdout);
+    died.push_back(DiedEntry{v, FlightSummary{}, false});
+}
+
+/* Band 3c: the ADAPTER half of a death, drained by Game (it touches the planner
+   and the map/hud/camera latches). `v` is valid until the sweep frees it -- one
+   frame of stale UI draw for a deferred death is the deliberate cost (§5.6). */
+void Game::drainDied() {
+    for(DiedEntry &e : simWorld().died) {
+        Vehicle *v = e.v;
+        simWorld().dropPartWindowsFor(v);
+        /* The list holds v's name pointer in its own row, and that row's `ship`
+           IS v: erase the rows FIRST, then drop the selection if it no longer
+           resolves -- "the row is gone" is "v was the target" (#392). */
+        eraseShipTargetRows(xferPlanner.xferTargets, v);
+        /* v may also have been the hull a plan was solved FROM. The solve's
+           subject stamp is an identity only; leaving it behind lets a Vehicle
+           allocated later land on v's block and read back as "same hull". */
+        if(xferPlanner.xfer.subject == v) {
+            xferPlanner.dropSolve();
+        }
+        /* The empty check gates the toast: an empty identity resolves to null
+           too, and with no target there is nothing lost to report. displayName()
+           is still alive; the hull is only freed after the drain. */
+        if(!xferPlanner.xfer_sel.empty() && xferPlanner.target() == nullptr) {
+            toast("Transfer target %s is gone", v->displayName().c_str());
+            xferPlanner.xfer_sel = TargetRef();
+            xferPlanner.dropSolve();
+        }
+        /* Latches stamp themselves with the hull; only ever compared, never
+           read, but a Vehicle allocated later on v's block reads back as "same
+           ship" and skips the refit a focus change owes (#810). */
+        if(map.fit_ship == v) { map.fit_ship = nullptr; }
+        if(hud.view.ship == v) { hud.view.ship = nullptr; }
+        if(cam_ground_ship == v) { cam_ground_ship = nullptr; }
+        if(pose_jitter_prev_ship == v) { pose_jitter_prev_ship = nullptr; }
+        retired.push_back(v);
     }
-    /* The empty check gates the toast: an empty identity resolves to null too,
-       and with no target there is nothing lost to report (xfer.valid is only
-       ever set where a row resolved, so there is no solve to invalidate). */
-    if(!xferPlanner.xfer_sel.empty() && xferPlanner.target() == nullptr) {
-        /* Say it: the combo flipping to "none", the map arc vanishing and the
-           swept grid going stale all happen with no player action. displayName()
-           is still alive here; the hull is only freed at the sweep. */
-        toast("Transfer target %s is gone", v->displayName().c_str());
-        xferPlanner.xfer_sel = TargetRef();
-        xferPlanner.dropSolve();
-    }
-    if(simWorld().kerbal == v) { simWorld().kerbal = nullptr; }
-    if(simWorld().lastShip == v) { simWorld().lastShip = nullptr; }
-    /* The active pointer needs the same treatment: a caller that is about to
-       hand control to another vessel reads its own saved `wasActive` flag, not
-       this, so nulling it here is what keeps select_vehicle from releasing control
-       back to a corpse. */
-    if(simWorld().ship == v) { simWorld().ship = nullptr; }
-    /* An armed ascent law flies exactly one hull. With that hull gone the mission
-       is over, and leaving the law armed would let a Vehicle allocated later at
-       the same address inherit a flight it was never asked for. */
-    if(simWorld().ascent_ship == v) { simWorld().ascent = std::nullopt; simWorld().ascent_ship = nullptr; }
-    /* The map's fit latch holds v too. It is only ever compared, never read,
-       but a Vehicle allocated later can land on v's block and read back as
-       "same ship", which silently skips the refit a focus change owes us. */
-    if(map.fit_ship == v) { map.fit_ship = nullptr; }
-    /* The ship-view snapshot stamps itself with the hull it describes, and that
-       stamp is the ONLY test syncShipView makes -- so a stale one skips the re-take
-       and the map fits a dead hull's conic. Same aliasing hazard as map.fit_ship
-       above, one line to close (#810). */
-    if(hud.view.ship == v) { hud.view.ship = nullptr; }
-    /* The camera's ground latch and the pose-jitter latch stamp themselves the
-       same way (render.cpp): they are only ever compared, never read, but a
-       Vehicle allocated later on v's block reads back as "still the same ship"
-       and keeps a dead hull's ground frame and jitter. */
-    if(cam_ground_ship == v) { cam_ground_ship = nullptr; }
-    if(pose_jitter_prev_ship == v) { pose_jitter_prev_ship = nullptr; }
+    simWorld().died.clear();
 }
 
 /* The one door from the Guidance window's fields to a flying mission: a Go click
@@ -658,26 +660,19 @@ void Game::cancelAscent() {
     if(simWorld().time_accel > 1) { simWorld().time_accel = 1; }
 }
 
-/* The one way a live Vehicle dies (#297): everything in one order, once. The
-   free moves to one sweep point because deleting mid-imgui-handler frees memory
-   a row of the SAME frame still points at. The hull leaves the Bullet world NOW:
-   a registered retired ship would still collide on the next substep. */
+/* The one way a live Vehicle dies (#297): the sim half runs now (World::retire),
+   the adapter half is queued and drained here -- inline for an adapter-side
+   caller (synchronous, as before), or at the frame-top sweep for a mid-tick one. */
 void Game::retire(Vehicle *v) {
-    removeVehicle(v);
-    dropVehicleRefs(v);
-    // A railed ship is already out of the world; RemoveBody on an unregistered
-    // body is UB.
-    if(v->hullInWorld()) { RemoveBody(v->hull); }
-    /* One line per death, at the moment it stops being a world object: the count
-       makes "did every ship actually die?" assertable (recover-esc-multi, dock
-       cases). Flushed because a death near a crash is the line worth having. */
-    printf("[vehicle] retired: '%s' (%zu vehicle(s) left in the world)\n",
-           v->displayName().c_str(), simWorld().vehicles.size());
-    fflush(stdout);
-    retired.push_back(v);
+    simWorld().retire(v);
+    drainDied();
 }
 
+/* Drain first, then free: a hull retired THIS frame sits in World::died for one
+   frame, moves to `retired` at the drain, and is freed by the loop below. One
+   free path, no hull freed twice, and `v` is valid for the whole drain. */
 void Game::sweepRetired() {
+    drainDied();
     for(Vehicle *v : retired) { delete v; }
     retired.clear();
 }
