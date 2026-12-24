@@ -399,7 +399,7 @@ void drawNewGame(Game &g) {
    Space-Center-only. */
 void drawFlightSummary(Game &g) {
     drawWin(g, W_FlightSummary, [&] {
-        const Game::FlightSummary &fs = g.flightSummary;
+        const FlightSummary &fs = g.flightSummary;
         ImGui::PushFont(g.bigger);
         ImGui::TextUnformatted(fs.lost ? "Ship lost!" : "Flight complete!");
         ImGui::PopFont();

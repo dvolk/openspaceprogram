@@ -2969,7 +2969,7 @@ bool Game::ui_remove_vehicle(Vehicle *v) {
 
 /* One finished flight's SoI journal, printed the same way by both endings (#1558): a hull
    that came home and a hull that came apart crossed the same boundaries. */
-static void printFlightJournal(const Game &g, const Game::FlightSummary &fs) {
+static void printFlightJournal(const Game &g, const FlightSummary &fs) {
     const Calendar &cal = g.sys.home ? g.sys.home->cal : Calendar{};
     char dur[32];
     fmt_cal_duration(cal, fs.end_t - fs.log.start_t, dur, sizeof dur);
@@ -2995,7 +2995,7 @@ static void reobserveEndOfFlight(Vehicle *v, double time) {
 
 /* The steps both endings ran as copies (#1558). One place: the copies had to move together on
    every change, and nothing but a bed was watching whether they did. */
-Game::EndingTally Game::endFlight(Vehicle *v, FlightSummary &fs, bool bankScience) {
+EndingTally Game::endFlight(Vehicle *v, FlightSummary &fs, bool bankScience) {
     fs.shipName = v->displayName();
     fs.log = v->flog;
     fs.end_t = simWorld().time;

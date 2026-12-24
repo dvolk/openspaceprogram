@@ -966,33 +966,9 @@ struct Game {
        empty, so a Cancel mid-burn would leave the hull steering at a dead law (#610). */
     void cancelAscent();
 
-    // The Flight Summary window payload, written by either ending of a flight.
-    struct FlightSummary {
-        std::string shipName;
-        FlightLog log;
-        double end_t = 0.0;
-        int scienceGained = 0;
-        int repeatScience = 0;
-        std::vector<Experiment> newExperiments;
-        /* #1553: this flight ended in an impact, not at the Runway. `lost_speed` is the
-           closing speed that ended it; `lostExperiments` counts the findings that went
-           down with the hull instead of into the Lab, `lostCrew` the seats that walked
-           home from it. */
-        bool lost = false;
-        double lost_speed = 0.0;
-        int lostExperiments = 0;
-        int lostCrew = 0;
-    };
+    // The Flight Summary window payload, written by either ending of a flight
+    // (FlightSummary is file-scope in flightlog.h, #1685 S4.8/3c).
     FlightSummary flightSummary;
-
-    /* What an ending leaves behind (#1558): the seats that walked home, what their pockets
-       held at the moment the hull died, and everything that was aboard -- which a recovery
-       banks and a wreck prints. A wreck's crew come home empty-handed. */
-    struct EndingTally {
-        int crewHome = 0;
-        int carried = 0;
-        std::vector<Experiment> findings;
-    };
 
     // --- science (career score + the unique experiments recovered) --------
     Career science;
