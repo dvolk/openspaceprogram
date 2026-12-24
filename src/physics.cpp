@@ -13,13 +13,17 @@
 #include <algorithm>
 
 #include "physics.h"
+#include "world.h"
 #include "body.h"
 #include "mesh.h"
 #include "camera.h"
 #include "shader.h"
 #include "gldebug.h"
 
-PhysicsEngine *physics;
+/* The one world (#1685 P1): owns the engine the free wrappers forward to.
+   The wrappers are the transition seam -- kernel code and tests take an
+   engine or World reference directly (tests/test_physics_kernel.cpp). */
+static World world;
 
 /* Collision margins (m). A hull and its floor each carry one and the two SUM
    to the visible gap -- floor placement must read these, not bake a constant.
@@ -130,11 +134,11 @@ void GLDebugDrawer::drawLine(const btVector3& from, const btVector3& to, const b
 }
 
 void debug_draw(const Camera * camera) {
-    physics->Draw(camera);
+    world.physics->Draw(camera);
 }
 
 void create_physics(void) {
-    physics = new PhysicsEngine;
+    world.physics = std::make_unique<PhysicsEngine>();
 }
 
 void PhysicsEngine::Draw(const Camera * camera) {
@@ -255,23 +259,23 @@ void PhysicsEngine::take_contact_impacts(std::vector<ContactImpact> &out) {
 }
 
 void physics_tick(float timeStep) {
-    physics->tick(timeStep);
+    world.physics->tick(timeStep);
 }
 
 void take_contact_impacts(std::vector<ContactImpact> &out) {
-    physics->take_contact_impacts(out);
+    world.physics->take_contact_impacts(out);
 }
 
 btRigidBody *addTerrainCollision(Mesh *m, const glm::dvec3 &anchor) {
-    return physics->AddTerrainCollision(m, anchor);
+    return world.physics->AddTerrainCollision(m, anchor);
 }
 
 void removeTerrainCollision(btRigidBody *b) {
-    physics->RemoveTerrainCollision(b);
+    world.physics->RemoveTerrainCollision(b);
 }
 
 int terrain_collision_count() {
-    return physics != nullptr ? physics->terrainColliderCount() : 0;
+    return world.physics != nullptr ? world.physics->terrainColliderCount() : 0;
 }
 
 void PhysicsEngine::RemoveTerrainCollision(btRigidBody *b) {
@@ -385,7 +389,7 @@ void PhysicsEngine::BuildHull(Body *body, Mesh *collisionMesh) {
 }
 
 void BuildPartHull(Body *body) {
-    physics->BuildHull(body);
+    world.physics->BuildHull(body);
 }
 
 /* Body's Bullet-side lifecycle, out of body.h so that header stays Bullet-free. */
@@ -542,7 +546,7 @@ void PhysicsEngine::RemoveBody(Body *body) {
 }
 
 void RemoveBody(Body *body) {
-    physics->RemoveBody(body);
+    world.physics->RemoveBody(body);
 }
 
 void PhysicsEngine::AddBody(Body *body) {
@@ -550,12 +554,12 @@ void PhysicsEngine::AddBody(Body *body) {
 }
 
 void AddPhysicsBody(Body *body) {
-    physics->AddBody(body);
+    world.physics->AddBody(body);
 }
 
 void RegisterPhysicsBody(Body *body, glm::vec3 pos, glm::vec3 rot, Mesh *collisionMesh)
 {
-    physics->RegisterObject(body, pos, rot, collisionMesh);
+    world.physics->RegisterObject(body, pos, rot, collisionMesh);
 }
 
 void SetFriction(Body *b, double mu) {
@@ -663,7 +667,7 @@ void setPosRot(Body *b, glm::dvec3 pos, glm::dmat3 rot)
 }
 
 double hullExtentAlong(const Body *hull, const glm::dvec3 &dir) {
-    return physics != nullptr ? physics->hullExtentAlong(hull, dir) : 0.0;
+    return world.physics != nullptr ? world.physics->hullExtentAlong(hull, dir) : 0.0;
 }
 
 /* UNUSED: a teleported kinematic body did NOT block the ship in this Bullet
@@ -677,13 +681,13 @@ void MakeKinematic(Body *body) {
 }
 
 bool BodyInContact(Body *body) {
-    return physics->BodyInContact(body);
+    return world.physics->BodyInContact(body);
 }
 
 bool groundRay(const glm::dvec3 &from, const glm::dvec3 &to,
                glm::dvec3 &hit, glm::dvec3 &normal, const Body *skip,
                Body **hitBody) {
-    return physics->groundRay(from, to, hit, normal, skip, hitBody);
+    return world.physics->groundRay(from, to, hit, normal, skip, hitBody);
 }
 
 

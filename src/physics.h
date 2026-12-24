@@ -164,6 +164,6 @@ void physics_tick(float timeStep);
 /* The contact points found by the LAST physics_tick; see ContactImpact. */
 void take_contact_impacts(std::vector<ContactImpact> &out);
 
-/* Create the global physics world. Must run before any Body is built with
-   collision. */
+/* Construct the world's physics engine (the World owns it). Must run before
+   any Body is built with collision. */
 void create_physics(void);

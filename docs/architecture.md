@@ -232,7 +232,9 @@ also a precondition for P1/P2: a headless test over an unstamped world reproduce
   adapter that collects input, calls `step`, renders, drains output through a `Sink&`.
   The `sim_steps_left >= 0` branches in `Game` disappear.
 - **Two walls the code already shows** (measured, not speculation): there is **no
-  `World` type today** (`tick(Game&)` at `tick.cpp:383`), and the tick body branches on
+  `World` type the tick runs over** -- M1's owning `World` (`src/world.h`) holds the
+  engine, but `tick(Game&)` at `tick.cpp:383` still reads `Game` -- and the tick body
+  branches on
   **presentation state** — `curScene(g).pilot`, `show_force_overlay`/`--force-log`, an
   open part window (lines 440-461, #1328/#485/#492) — and writes `impactFlash` (386).
   So P1 also defines `World` (the risk is it becomes `Game` renamed — keep UI/scene
