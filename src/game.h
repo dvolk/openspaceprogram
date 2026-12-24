@@ -1421,11 +1421,6 @@ std::string seatName(const Part *suit);
 void freeKerbalsInto(const std::vector<Vehicle *> &vehicles,
                      std::vector<Kerbal *> &out);
 
-/* The fleet's consumables hash (#1685 M2b): ships in vehicles order -- which IS
-   slug order (slug(i)="v"+i) -- parts in build order, mixed by mixContent. Two
-   scripted runs of one segment land on the same uint64_t. */
-uint64_t fleetConsumablesHash(const std::vector<Vehicle *> &vehicles);
-
 // One constant so the boarding / take-store reach the UI shows and the gate it
 // enforces can't drift.
 constexpr double kBoardingRange = 10.0;

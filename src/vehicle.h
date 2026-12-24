@@ -3030,6 +3030,11 @@ std::string dedupVehicleName(const std::vector<Vehicle *> &vehicles,
                              const std::string &base,
                              const CrewRoster *roster = nullptr);
 
+/* The fleet's consumables hash (#1685 M2b): ships in vehicles order -- which IS
+   slug order (slug(i)="v"+i) -- parts in build order, mixed by mixContent. Two
+   scripted runs of one segment land on the same uint64_t. */
+uint64_t fleetConsumablesHash(const std::vector<Vehicle *> &vehicles);
+
 /* --- bringing a vehicle into the world -------------------------------------
    place_vehicle_def builds the vehicle and Game::vehicles adopts it. The
    journal is stamped with Game::time. `site`: the pad to stand on (on_pad

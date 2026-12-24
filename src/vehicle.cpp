@@ -15,6 +15,7 @@
 
 #include "buildings.h" // find_launch_site, buildingOrient (a pad's own axes)
 #include "buildingair.h"
+#include "consumables.h" // fleetConsumablesHash: the fuel-slice mixer (#1685 M2b)
 #include "angmath.h"   // acosUnit: the one acos(clamp) spelling (#622)
 #include "crew.h"      // CrewRoster (the names a vehicle may not take)
 #include "eva.h"       // Kerbal (a kerbal-rooted def builds this subclass)
@@ -1102,6 +1103,16 @@ std::string dedupVehicleName(const std::vector<Vehicle *> &vehicles,
         nm = base + " #" + std::to_string(n);
         n++;
     }
+}
+
+uint64_t fleetConsumablesHash(const std::vector<Vehicle *> &vehicles) {
+    uint64_t h = consumables::beginHash();
+    for(Vehicle *v : vehicles) {
+        for(Part *p : v->parts) {
+            consumables::mixContent(h, p->resources);
+        }
+    }
+    return h;
 }
 
 /* The def-path form: only build_start_vehicles uses it, so it stays here rather

@@ -937,6 +937,7 @@ void tick(Game &g) {
                 g.ship->fuel_log(g.time);
                 g.sink.printf("[fuelhash] t=%.3fs fleet=%016llx\n", g.time,
                               (unsigned long long)fleetConsumablesHash(g.vehicles));
+                fflush(stdout);
             }
         }
 
