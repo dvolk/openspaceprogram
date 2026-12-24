@@ -361,9 +361,9 @@ void drawUIReadouts(Game &g) {
     std::vector<Vehicle *> &vehicles = g.vehicles;
     GameArgs &args = g.args;
     Camera *camera = g.camera;
-    int &time_accel = g.time_accel;
+    int &time_accel = simWorld().time_accel;
     int &cam_speed = g.cam_speed;
-    double &time = g.time;
+    double &time = simWorld().time;
     int &ui_style = g.ui_style;
     float &window_rounding = g.window_rounding;
     float &ui_alpha = g.ui_alpha;
@@ -1557,7 +1557,7 @@ void drawUIReadouts(Game &g) {
                              && g.logDue(kGateSurfMark, g.logClockMs(), 1000);
         if(sm_pub_due && site_marks.empty()) {
             printf("[surfmark] t=%.1fs body=\"%s\" marks=0\n",
-                   g.time, sm_body->name.c_str());
+                   simWorld().time, sm_body->name.c_str());
             fflush(stdout);
         }
         if(!site_marks.empty()) {
@@ -1642,7 +1642,7 @@ void drawUIReadouts(Game &g) {
                     printf("[surfmark] t=%.1fs body=\"%s\" marks=%d id=\"%s\" "
                            "kind=\"%s\" label=\"%s\" side=\"%s\" twin=%d "
                            "lon=%.4f deg lat=%.4f deg\n",
-                           g.time, sm_body->name.c_str(), (int)site_marks.size(),
+                           simWorld().time, sm_body->name.c_str(), (int)site_marks.size(),
                            m.id->c_str(), m.runway ? "runway" : "pad", label_s, side_s,
                            m.twin ? 1 : 0,
                            m.lon * 180.0 / std::numbers::pi,
@@ -1742,7 +1742,7 @@ void drawUIReadouts(Game &g) {
                     // (#1321) -- the same figure the Surface window's Hdg row carries.
                     printf("[surfv] t=%.1fs body=\"%s\" east=%.2f m/s north=%.2f m/s "
                            "hs=%.2f m/s hdg=%s deg arrow=%.1f px nose=%.2f deg\n",
-                           g.time, sm_body->name.c_str(), vE, vN,
+                           simWorld().time, sm_body->name.c_str(), vE, vN,
                            std::hypot(vE, vN), hdg_s, ar.len,
                            view.heading * 180.0 / std::numbers::pi);
                     fflush(stdout);

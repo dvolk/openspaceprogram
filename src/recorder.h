@@ -34,7 +34,7 @@ inline const char *recChannels() {
 // of THIS hull for the frame group (#235). A 0 elsewhere is a reading.
 struct RecSample {
     double t = 0.0;        // run seconds: the log clock since THIS trace began
-    double sim = 0.0;      // mission seconds (g.time): the other columns are per mission
+    double sim = 0.0;      // mission seconds (simWorld().time): the other columns are per mission
                            // second, so differencing t= gets the warp factor wrong (#1337)
     double alt_asl = 0.0;  // metres above the datum (lastDragAlt)
     double alt_agl = 0.0;  // metres above the ground under the hull (ShipView)
@@ -251,7 +251,7 @@ static const int kRecNumCh = (int)(sizeof(kRecChans) / sizeof(kRecChans[0]));
 /* --- the Recorder window's history (#972) --------------------------------
    The same samples the rows are made of: ONE sampler feeds both sinks, so a
    recorded number and a logged number cannot disagree.
-   sim_t is the mission clock (g.time); the window plots against it, so a warp
+   sim_t is the mission clock (simWorld().time); the window plots against it, so a warp
    coast stays proportional, while the SAMPLING GATE stays run time. PLOT sim_t,
    NEVER s.t: s.t is the file's run clock, counted from the trace's opening, and
    a graph reading it is silently back on the wrong clock. */

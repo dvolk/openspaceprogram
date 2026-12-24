@@ -36,7 +36,7 @@ inline int substepCount(double step, double maxSubStep = kMaxSubStep) {
 }
 
 /* --sim-steps (cli.cpp) keys a scripted run's input schedules and log gates to FRAMES RUN,
-   not g.time and not the tick count: a mid-run load or New Game rewrites g.time, and off
+   not simWorld().time and not the tick count: a mid-run load or New Game rewrites simWorld().time, and off
    rails a frame runs --time-accel ticks (#1269). Frames run is monotone by construction and
    tracks RUN time, which is what the option promises. */
 inline uint32_t scriptedClockMs(long long framesRun, double dt) {

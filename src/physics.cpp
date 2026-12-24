@@ -25,6 +25,8 @@
    engine or World reference directly (tests/test_physics_kernel.cpp). */
 static World world;
 
+World &simWorld() { return world; }
+
 /* Collision margins (m). A hull and its floor each carry one and the two SUM
    to the visible gap -- floor placement must read these, not bake a constant.
    Margin reaches mass properties too: hull inertia is a BOX over the inflated

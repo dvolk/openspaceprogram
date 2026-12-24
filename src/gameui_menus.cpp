@@ -219,10 +219,10 @@ void drawSpaceCenterTopBar(Game &g) {
     drawWin(g, W_SpaceCenterTopBar, [&] {
         const Calendar &cal = g.sys.home ? g.sys.home->cal : Calendar{};
         char stamp[64];
-        if(fmt_cal_time(cal, g.time, stamp, sizeof stamp)) {
+        if(fmt_cal_time(cal, simWorld().time, stamp, sizeof stamp)) {
             ImGui::TextUnformatted(stamp);
         } else {
-            ImGui::Text("t=%.0f s", g.time);
+            ImGui::Text("t=%.0f s", simWorld().time);
         }
         ImGui::SameLine();
         ImGui::TextDisabled("|");

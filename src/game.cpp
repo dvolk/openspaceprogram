@@ -421,7 +421,7 @@ void Game::openPartWindow(Vehicle *ship, size_t part, int mx, int my) {
     PartSel sel;
     sel.ship = ship;
     sel.part = part;
-    sel.t = time;
+    sel.t = simWorld().time;
     sel.mx = mx;
     sel.my = my;
     part_sels.push_back(sel);
@@ -633,8 +633,8 @@ void Game::cancelAscent() {
     ascent_ship = nullptr;
     /* The clock goes back with the hull: a player who was at 10x while the law
        flew did not ask for 10x while flying it themselves. Never UPWARD:
-       time_accel 0 is the pause, and a Cancel must not unpause its own game. */
-    if(time_accel > 1) { time_accel = 1; }
+       simWorld().time_accel 0 is the pause, and a Cancel must not unpause its own game. */
+    if(simWorld().time_accel > 1) { simWorld().time_accel = 1; }
 }
 
 /* The one way a live Vehicle dies (#297): everything in one order, once. The
@@ -743,7 +743,7 @@ bool Game::situationExperiment(TerrainBody *body, Vehicle *poseVehicle,
         return false;
     }
     // Provenance (the identity key above is what dedups).
-    out.ran_at = time;                                    // when the runner ran it
+    out.ran_at = simWorld().time;                                    // when the runner ran it
     out.kerbal = runnerName;
     out.ship = shipName;                                  // "" = free EVA
     /* The reading (#665). Only a family the table says MEASURES carries a number:
@@ -776,7 +776,7 @@ void Game::runSuitExperiment(Part *suit, Vehicle *poseVehicle, Part *localPart,
         // The cap is per-type, not per-biome: say the type.
         toast("Already holding one %s (the suit holds one of each) -- store it first",
               e.type.c_str());
-        printf("[science] t=%.1f '%s' already held '%s'\n", time,
+        printf("[science] t=%.1f '%s' already held '%s'\n", simWorld().time,
                runner.c_str(), experimentName(e).c_str());
         fflush(stdout);
         return;
@@ -786,7 +786,7 @@ void Game::runSuitExperiment(Part *suit, Vehicle *poseVehicle, Part *localPart,
     toast(repeat ? "Experiment (repeat): %s -- scores less"
                  : "Experiment: %s",
           experimentName(e).c_str());
-    printf("[science] t=%.1f '%s' recorded%s '%s'%s\n", time, runner.c_str(),
+    printf("[science] t=%.1f '%s' recorded%s '%s'%s\n", simWorld().time, runner.c_str(),
            repeat ? " REPEAT" : "", experimentName(e).c_str(),
            measured(e).c_str());
     fflush(stdout);
@@ -833,7 +833,7 @@ void Game::runPodExperiment(Part *pod, const std::string &runner) {
         // Same per-type cap (the pod holds one of its own family).
         toast("Already holding one %s (the pod holds one) -- take it out first",
               e.type.c_str());
-        printf("[science] t=%.1f '%s' already held '%s' (pod)\n", time,
+        printf("[science] t=%.1f '%s' already held '%s' (pod)\n", simWorld().time,
                runner.c_str(), experimentName(e).c_str());
         fflush(stdout);
         return;
@@ -842,7 +842,7 @@ void Game::runPodExperiment(Part *pod, const std::string &runner) {
     toast(repeat ? "Experiment (repeat): %s -- scores less"
                  : "Experiment: %s",
           experimentName(e).c_str());
-    printf("[science] t=%.1f '%s' recorded%s '%s'%s (pod)\n", time,
+    printf("[science] t=%.1f '%s' recorded%s '%s'%s (pod)\n", simWorld().time,
            runner.c_str(), repeat ? " REPEAT" : "", experimentName(e).c_str(),
            measured(e).c_str());
     fflush(stdout);
@@ -875,7 +875,7 @@ void Game::moveExperiment(Part *from, Part *to, size_t which) {
     from->experiments.erase(from->experiments.begin() + (std::ptrdiff_t)which);
     to->experiments.push_back(e);
     toast("Moved: %s  (%s -> %s)", name.c_str(), fromName.c_str(), toName.c_str());
-    printf("[science] t=%.1f moved '%s' %s -> %s\n", time,
+    printf("[science] t=%.1f moved '%s' %s -> %s\n", simWorld().time,
            name.c_str(), fromName.c_str(), toName.c_str());
     fflush(stdout);
 }
@@ -888,11 +888,11 @@ void pickAt(Game &g, int px, int py) {
     if(pickShipPart(g, px, py, ship, part, hit)) {
         g.openPartWindow(ship, part, px, py);
         printf("[pick] t=%.1f ship=%s part=%zu (%s)\n",
-               g.time, ship->displayName().c_str(), part,
+               simWorld().time, ship->displayName().c_str(), part,
                ship->parts[part]->def->name.c_str());
         fflush(stdout);
     } else {
-        printf("[pick] t=%.1f miss px=%d py=%d\n", g.time, px, py);
+        printf("[pick] t=%.1f miss px=%d py=%d\n", simWorld().time, px, py);
         fflush(stdout);
     }
 }
@@ -1038,7 +1038,7 @@ void Game::newGame() {
        (#299). An explicit --start-time is a deliberate epoch, so it wins. */
     if(!args.cli_given.start_time) { setTime(0.0); }
     // A new game starts in the Space Center with NO ship, paused.
-    time_accel = 0;
+    simWorld().time_accel = 0;
     /* The world is already empty (the guard above), so this runs only the
        ephemera half -- but it is THE list, which is the point (#304). */
     clearEphemeralState();
@@ -1053,7 +1053,7 @@ void Game::newGame() {
     }
     mintCrewPool();
     enterSpaceCenter(*this);
-    printf("[game] new game: Space Center, no ship, paused (t=%.1f)\n", time);
+    printf("[game] new game: Space Center, no ship, paused (t=%.1f)\n", simWorld().time);
     fflush(stdout);
     toastLog("New game -- Space Center");
 }
@@ -1160,7 +1160,7 @@ std::string Game::ensureGameDir() {
 /* The flight recorder's file (#662). Opened from the tick, at the first sample
    that is due: a run that claimed a game NAME writes its trace beside its saves,
    one without (--startship) writes under the data dir's flights/. The gate is
-   gameId, not "has a slot" (#1102). A row's t= counts the LOG clock, not g.time (#304). */
+   gameId, not "has a slot" (#1102). A row's t= counts the LOG clock, not simWorld().time (#304). */
 bool Game::openRecorder(Uint32 now_ms) {
     assert(rec.f == nullptr && !rec.failed);
     const std::string dir = gameId.empty() ? datadir::flights()
@@ -1211,7 +1211,7 @@ bool Game::openRecorder(Uint32 now_ms) {
     rec.rows = 0;
     fprintf(rec.f, "#rec v%d channels=%s\n", kRecVersion, recChannels());
     fprintf(rec.f, "#ship=\"%s\" interval_ms=%u t0=%.3f\n",
-            who.c_str(), record_interval_ms, time);
+            who.c_str(), record_interval_ms, simWorld().time);
     fflush(rec.f);
     printf("record: %s (one row per %u ms)\n", rec.path.c_str(), record_interval_ms);
     fflush(stdout);
@@ -1328,7 +1328,7 @@ bool Game::loadFrom(const std::string &dir) {
                 printf("[load] refused %s: %s\n", dir.c_str(), why.c_str());
                 printf("[load] running game unchanged (t=%.1f, warp %d, "
                        "science score=%d recovered=%zu)\n",
-                       time, time_accel, science.score, science.recovered.size());
+                       time, simWorld().time_accel, science.score, science.recovered.size());
                 fflush(stdout);
                 toast("Load failed: %s", why.c_str());
                 return false;
@@ -1341,7 +1341,7 @@ bool Game::loadFrom(const std::string &dir) {
                restore -- say what is still standing instead (#301). */
             printf("[load] running game unchanged (t=%.1f, warp %d, "
                    "science score=%d recovered=%zu)\n",
-                   time, time_accel, science.score, science.recovered.size());
+                   time, simWorld().time_accel, science.score, science.recovered.size());
             fflush(stdout);
             toast("Load failed: %s", e.what());
             return false;
@@ -1534,7 +1534,7 @@ void Game::clearEphemeralState() {
        deliberately left alone. */
     hud.view.energy_series.clear();
     hud.view.angmom_series.clear();
-    /* Same reason for the recorder ring (#972): its x is g.time, so the world
+    /* Same reason for the recorder ring (#972): its x is simWorld().time, so the world
        that is about to die cannot share a plot with the one arriving. The FILE
        does not close here -- its identity is the run's, not the world's. A NEW
        mission must not append onto a dead one; select_vehicle covers that. */
@@ -1602,8 +1602,8 @@ void Game::resetWorld() {
     /* Warp belongs to the flight that ended: the Title runs tick as its update,
        so a surviving warp kept the menu simulating. The clock itself deliberately
        stays -- the world and its season are the ones on screen. */
-    const int dropped_warp = time_accel;
-    time_accel = 0;
+    const int dropped_warp = simWorld().time_accel;
+    simWorld().time_accel = 0;
     // The title screen is an orbit view: a quitting free-cam pilot keeps no pose.
     if(camera != nullptr) { camera->mode = CAM_ORBIT; }
     /* The ground-frame latch belongs to the hull that just died. groundFrameWeight
@@ -1763,7 +1763,7 @@ void Game::select_vehicle(Vehicle *v) {
            (#1162). */
         if(!anySuitHangsOn(ship)) { ship->goOnRails(); }
     }
-    v->leaveRails(time);
+    v->leaveRails(simWorld().time);
     ship = v;
     /* A hand-off starts a new story for the Recorder window (#972): one line across
        the seam would draw a cliff the player never flew. Staging does NOT come
@@ -1798,8 +1798,8 @@ void Game::select_vehicle(Vehicle *v) {
     xferPlanner.dropSolve();
     // The thrust latch is per-active-ship: a new ship starts with thrust released.
     thrust_latched = false;
-    if(time_accel >= kRailsWarp) {
-        time_accel = 10;
+    if(simWorld().time_accel >= kRailsWarp) {
+        simWorld().time_accel = 10;
         toast("Active ship: %s, warp 10x", ship->displayName().c_str());
     }
     // First person is a cockpit view: drop it on an EVA handoff BEFORE the sync.
@@ -1989,7 +1989,7 @@ void Game::kerbalEVA(Part *suit) {
         k->setVelocity(capVel);   // co-moving beside the ship
     }
     // Re-home and join the list: starts the flight journal.
-    k->setSoi(ship->frame, time);
+    k->setSoi(ship->frame, simWorld().time);
     vehicles.push_back(k);
     k->enterWorld();
 
@@ -2001,7 +2001,7 @@ void Game::kerbalEVA(Part *suit) {
        it just spawned holding (#1073). Wake it back up. This is the one wake that
        does NOT bound the warp: select_vehicle already dropped it to 10x. */
     if(onLadder) {
-        ship->leaveRails(time);
+        ship->leaveRails(simWorld().time);
     }
     toast("EVA: %s", who.c_str());
     /* Log the capsule's slot in the ship's part list (e2e pins "part 0"). */
@@ -2010,7 +2010,7 @@ void Game::kerbalEVA(Part *suit) {
         if(ship->parts[i] == capPart) { capIdx = (int)i; break; }
     }
     printf("[crew] t=%.1f EVA: '%s' out of '%s' part %d\n",
-           time, who.c_str(), ship->displayName().c_str(), capIdx);
+           simWorld().time, who.c_str(), ship->displayName().c_str(), capIdx);
 }
 
 /* Put a free kerbal `k` into the capsule (ship, part): the Kerbal vehicle is
@@ -2065,7 +2065,7 @@ void Game::kerbalBoard(Kerbal *k, Vehicle *ship, size_t part) {
     ship->rebuildCompound();
     toast("Board: %s -> %s", who.c_str(), ship->displayName().c_str());
     printf("[crew] t=%.1f Board: '%s' into '%s' part %zu\n",
-           time, who.c_str(), ship->displayName().c_str(), part);
+           simWorld().time, who.c_str(), ship->displayName().c_str(), part);
 
     // The kerbal is no longer controllable: hand control to the ship it entered.
     if(wasActive) {
@@ -2104,7 +2104,7 @@ Vehicle *Game::dropItem(Part *item) {
     // part type would land in the ship list under one indistinguishable name.
     nv->name = dedupVehicleName(vehicles, item->def->label(), &roster);
     nv->defPath = "";
-    nv->setSoi(carrier->frame, time);   // journal starts at the drop
+    nv->setSoi(carrier->frame, simWorld().time);   // journal starts at the drop
     vehicles.push_back(nv);
     nv->home = carrier->home;
     nv->sun = carrier->sun;
@@ -2191,7 +2191,7 @@ bool Game::enter_rails_warp() {
     for(auto *s : vehicles) {
         if(!s->canRail()) {
             printf("Rails warp refused: '%s' %s (warp stays %d)\n",
-                   s->displayName().c_str(), railRefusalReason(s), time_accel);
+                   s->displayName().c_str(), railRefusalReason(s), simWorld().time_accel);
             toast("Rails warp refused: '%s' %s",
                   s->displayName().c_str(), railRefusalReason(s));
             return false;
@@ -2219,7 +2219,7 @@ void Game::syncWorldFrame() {
 void Game::driveBuildingPoses() {
     for(TerrainBody *b : sys.bodies) {
         for(StaticBuilding *p : b->pads) {
-            if(p->driven()) { p->tickPose(time); }
+            if(p->driven()) { p->tickPose(simWorld().time); }
         }
     }
 }
@@ -2245,7 +2245,7 @@ void Game::gateBuildingColliders() {
                    at add time -- a teleport after the add stays invisible to
                    rays until the first sim step (#850). */
                 p->live = true;
-                p->tickPose(time);
+                p->tickPose(simWorld().time);
                 AddPhysicsBody(p->body);
             } else if(p->live && d > args.prox_fly_off) {
                 RemoveBody(p->body);
@@ -2307,14 +2307,14 @@ void Game::updateProximity() {
                tick's epoch (this runs before UpdateOrbitRails); deferring the hop would
                rotate a stale rail_pos (#1250). The hop drops into the SOI's rotating
                frame only INSIDE the atmosphere shell; above it the ship stays inertial. */
-            s->leaveRails(time);
+            s->leaveRails(simWorld().time);
             /* A woken suit also loses its last armed law (#215): releaseControl is a
                Vehicle method and knows nothing about walkDir/mode/grounded, and
                tick.cpp's per-tick disarm pass already walked past this hull while it was
                on rails, so without this the substeps later in THIS tick would run it. */
             if(s->isEva()) { static_cast<Kerbal *>(s)->disarm(vehicles); }
             if(args.prox_log) { printf("[prox] t=%.3f %s ENGAGED at %.1f m (< %.1f m, %s)\n",
-                                       time, s->displayName().c_str(), d, r_on,
+                                       simWorld().time, s->displayName().c_str(), d, r_on,
                                        grounded ? "ground" : "fly"); }
         } else if(!s->onRails && d > r_off && !anySuitHangsOn(s)) {
             /* The distance is centre-to-centre (gapTo), so a hull longer than the
@@ -2327,7 +2327,7 @@ void Game::updateProximity() {
                neighbour, and #939's cull ends the argument at --cull-radius. */
             if(s->goOnRails() && args.prox_log) {
                 printf("[prox] t=%.3f %s RELEASED at %.1f m (> %.1f m, %s)\n",
-                       time, s->displayName().c_str(), d, r_off,
+                       simWorld().time, s->displayName().c_str(), d, r_off,
                        grounded ? "ground" : "fly");
             }
         }
@@ -2345,16 +2345,16 @@ void Game::updateProximity() {
            left the neighbour in (it may have just woken or parked). */
         prox_.push_back({s, d, rate, s->onRails});
     }
-    prox_stamp_ = time;
+    prox_stamp_ = simWorld().time;
 
     if(any_engaged && a->onRails) {
-        a->leaveRails(time);   // the hop rides with it: same epoch as the neighbour wake
+        a->leaveRails(simWorld().time);   // the hop rides with it: same epoch as the neighbour wake
         /* As at the neighbour wake above: this happens AFTER tick.cpp's disarm pass and
            AFTER this tick's arm, so the substeps that follow would run whatever law the
            suit wore on the rails (#215). Next tick arms it properly from the live pose. */
         if(a->isEva()) { static_cast<Kerbal *>(a)->disarm(vehicles); }
         if(args.prox_log) { printf("[prox] t=%.3f active %s WOKEN from rails\n",
-                                   time, a->displayName().c_str()); }
+                                   simWorld().time, a->displayName().c_str()); }
     }
     /* The cap must land BELOW kRailsWarp: this pass has just taken the engaged hulls
        OFF the rails, and tick.cpp's rails-warp branch steps conics only, so an
@@ -2369,15 +2369,15 @@ void Game::updateProximity() {
        an airborne stage can never be parked, so liveness holds it engaged forever. */
     const double rails_floor = (double)(kRailsWarp - 1);
     if(!bearing_down && cap < rails_floor) { cap = rails_floor; }
-    if(any_engaged && time_accel > cap) {
-        time_accel = cap;
+    if(any_engaged && simWorld().time_accel > cap) {
+        simWorld().time_accel = cap;
         if(bearing_down) {
             toast("Close approach: time accel limited to %dx", (int)cap);
         } else {
             toast("A hull is live nearby: off the rails (%dx)", (int)cap);
         }
         if(args.prox_log) { printf("[prox] t=%.3f warp CAPPED to %g (%s)\n",
-                                   time, cap,
+                                   simWorld().time, cap,
                                    bearing_down ? "bearing down" : "rails floor"); }
     }
 
@@ -2387,7 +2387,7 @@ void Game::updateProximity() {
            only runs while unpaused -- lifting the print would mean lifting the pass. */
         if(logDue(kGateProxSnap, logClockMs(), orbit_log_interval_ms)) {
             printf("[prox] t=%.3f regime=%s r_on=%.0f r_off=%.0f close_v=%.1f\n",
-                   time, grounded ? "ground" : "fly", r_on, r_off,
+                   simWorld().time, grounded ? "ground" : "fly", r_on, r_off,
                    args.prox_close_v);
             for(const ProxNeighbour &n : prox_) {
                 /* rate > 0 = pulling away, so a report can say WHY the clock moved
@@ -2416,7 +2416,7 @@ void Game::cullFarDebris() {
        passes back to back; asserted, because a stale record would cull on last tick's
        distance in silence. prox_ never holds the active ship, so that guard is gone
        with the walk. */
-    assert(prox_stamp_ == time);
+    assert(prox_stamp_ == simWorld().time);
     std::vector<std::pair<Vehicle *, double>> loose;
     for(const ProxNeighbour &n : prox_) {
         Vehicle *v = n.v;
@@ -2454,7 +2454,7 @@ void Game::cullFarDebris() {
             ? glm::length(v->posInBodyRot(v->comPos())) - v->m_parent->seaLevelRadius()
             : 0.0;
         printf("[cull] t=%.1f '%s' cut loose (d=%.0f m, alt=%.0f m, %zu parts)\n",
-               time, v->displayName().c_str(), d, alt, v->parts.size());
+               simWorld().time, v->displayName().c_str(), d, alt, v->parts.size());
         retire(v);
     }
 }
@@ -2493,7 +2493,7 @@ void Game::updateDocking() {
             a->dockArmPort = nullptr;
             toast("%s", s.massWhy.c_str());
             printf("[dock] t=%.3f a=\"%s\" b=\"%s\" REFUSED: %s\n",
-                   time, a->displayName().c_str(), bName.c_str(), s.massWhy.c_str());
+                   simWorld().time, a->displayName().c_str(), bName.c_str(), s.massWhy.c_str());
             return;
         }
         /* Everything else is "not yet, and nothing to clean up". Listed one enumerator
@@ -2538,7 +2538,7 @@ void Game::updateDocking() {
     const Vehicle::DockRead post = a->dockRead(s.arm, a, s.target);
     printf("[dock] t=%.3f a=\"%s\" b=\"%s\" d=%.3f m cap=%.3f m v=%.3f m/s "
            "snap=%.3f m turn=%.2f deg postgap=%.3f m postkink=%.2f deg\n",
-           time, a->displayName().c_str(), bName.c_str(),
+           simWorld().time, a->displayName().c_str(), bName.c_str(),
            s.read.faceGap, s.read.captureRange, s.read.relSpeed,
            snap.shift, snap.turn,
            post.measurable ? post.faceGap : -1.0,
@@ -2593,9 +2593,9 @@ bool Game::undockAt(Part *at) {
 Vehicle *Game::splitSeam(Vehicle *a, Vehicle::DockSeam seam) {
     // Undock needs the parts in the physics world: wake a railed ship first.
     if(a->onRails) {
-        a->leaveRails(time);
-        if(time_accel >= kRailsWarp) {
-            time_accel = 1;
+        a->leaveRails(simWorld().time);
+        if(simWorld().time_accel >= kRailsWarp) {
+            simWorld().time_accel = 1;
             toast("Undock: left the rails, warp 1x");
         }
     }
@@ -2603,7 +2603,7 @@ Vehicle *Game::splitSeam(Vehicle *a, Vehicle::DockSeam seam) {
        hold: undocking would mint a second vehicle under one name, and every
        name-only readout can't tell them apart. */
     const std::string nm = dedupVehicleName(vehicles, seam.name, &roster);
-    Vehicle *out = a->extractSubtreeAsShip(seam.root, nm, time);
+    Vehicle *out = a->extractSubtreeAsShip(seam.root, nm, simWorld().time);
     if(out == nullptr) {
         toast("Cannot undock");
         return nullptr;
@@ -2619,7 +2619,7 @@ Vehicle *Game::splitSeam(Vehicle *a, Vehicle::DockSeam seam) {
     dock_go_at = -1.0;
     toast("Undocked %s", out->displayName().c_str());
 
-    printf("[undock] t=%.3f a=\"%s\" b=\"%s\"\n", time, a->displayName().c_str(),
+    printf("[undock] t=%.3f a=\"%s\" b=\"%s\"\n", simWorld().time, a->displayName().c_str(),
            out->displayName().c_str());
     return out;
 }
@@ -2639,9 +2639,9 @@ bool Game::refuelAtPad(Vehicle *v) {
        while writeRailPose() is not reached for a railFrozen hull, so it wakes with
        the two disagreeing. */
     if(v->onRails) {
-        v->leaveRails(time);
-        if(time_accel >= kRailsWarp) {
-            time_accel = 1;
+        v->leaveRails(simWorld().time);
+        if(simWorld().time_accel >= kRailsWarp) {
+            simWorld().time_accel = 1;
             toast("Refuel: left the rails, warp 1x");
         }
     }
@@ -2655,7 +2655,7 @@ bool Game::refuelAtPad(Vehicle *v) {
         /* pads holds every authored building on the body, so the flags say
            which of them are service decks rather than scenery. */
         if(!p->hasFlag("VAB_LAUNCH_PAD") && !p->isRunway()) { continue; }
-        const hsi::Read r = hsi::situation(v, p, time);
+        const hsi::Read r = hsi::situation(v, p, simWorld().time);
         if(r.why != hsi::Read::Measured && r.why != hsi::Read::AtDeck) { continue; }
         if(r.dist < bestD) { bestD = r.dist; best = p; }
     }
@@ -2702,7 +2702,7 @@ bool Game::refuelAtPad(Vehicle *v) {
         what += buf;
     }
     toast("Refuelled at %s", best->display_name.c_str());
-    printf("[refuel] t=%.3f ship=\"%s\" site=\"%s\" dist=%.0f m %s\n", time,
+    printf("[refuel] t=%.3f ship=\"%s\" site=\"%s\" dist=%.0f m %s\n", simWorld().time,
            v->displayName().c_str(), best->display_name.c_str(), bestD,
            what.c_str());
     return true;
@@ -2718,9 +2718,9 @@ Game::StageOutcome Game::stageVehicle(Vehicle *a) {
 
     // Staging needs the parts in the physics world: wake a railed ship first.
     if(a->onRails) {
-        a->leaveRails(time);
-        if(time_accel >= kRailsWarp) {
-            time_accel = 1;
+        a->leaveRails(simWorld().time);
+        if(simWorld().time_accel >= kRailsWarp) {
+            simWorld().time_accel = 1;
             toast("Staging: left the rails, warp 1x");
         }
     }
@@ -2735,7 +2735,7 @@ Game::StageOutcome Game::stageVehicle(Vehicle *a) {
     }
     if(crewOnStage) {
         printf("[stage] t=%.1fs refused -- crew aboard the capsule (EVA them first)\n",
-               time);
+               simWorld().time);
         toast("Cannot stage -- EVA the capsule's crew out first");
         return Out::CrewRefused;
     }
@@ -2746,7 +2746,7 @@ Game::StageOutcome Game::stageVehicle(Vehicle *a) {
     const int chutes = a->deployChutes(st);
     if(chutes > 0) {
         printf("[chute] t=%.1fs deployed %d chute(s) on stage %d\n",
-               time, chutes, st);
+               simWorld().time, chutes, st);
         toast("Chute deployed (%d)", chutes);
     }
 
@@ -2772,7 +2772,7 @@ Game::StageOutcome Game::stageVehicle(Vehicle *a) {
             // A one-shot "slam" as the part separates; 0.4 sits it with the
             // engine hum (a transient reads louder than a steady loop).
             const std::string nm = dedupVehicleName(vehicles, base, &roster);
-            Vehicle *out = a->extractSubtreeAsShip(d, nm, time);
+            Vehicle *out = a->extractSubtreeAsShip(d, nm, simWorld().time);
             if(out != nullptr) {
                 vehicles.push_back(out);       // the split subtree is its own vessel
                 audio.playOnce("res/audio/qubodup-crash.wav", 0.4f);
@@ -2802,7 +2802,7 @@ Game::StageOutcome Game::stageVehicle(Vehicle *a) {
                                                     : refusedPart;
         printf("[stage] t=%.1fs %s on stage %d cannot separate -- it is this ship's "
                "root part, so its side is the whole ship; now on stage %d of %d\n",
-               time, what.c_str(), st, a->activeStage(), a->numStages());
+               simWorld().time, what.c_str(), st, a->activeStage(), a->numStages());
         toast("Stage %d cannot separate -- %s is this ship's root part", st,
               what.c_str());
     };
@@ -2810,13 +2810,13 @@ Game::StageOutcome Game::stageVehicle(Vehicle *a) {
         // Part windows index parts, which just shifted: drop them.
         dropPartWindowsFor(a);
         printf("[stage] t=%.1fs dropped %d ship(s) / %d part(s); now on stage %d of %d\n",
-               time, ships, parts, a->activeStage(), a->numStages());
+               simWorld().time, ships, parts, a->activeStage(), a->numStages());
         toast("Staged -- dropped %d ship(s)", ships);
         if(refused) { refuseNote(); }   // a partial press still says which
         return Out::Staged;
     }
     if(refused) { refuseNote(); return Out::RootRefused; }
-    printf("[stage] t=%.1fs nothing left to separate\n", time);
+    printf("[stage] t=%.1fs nothing left to separate\n", simWorld().time);
     /* Not a hang and not a failure: the counter stepped, so the lower stages are
        no further away than they were (#545 is the case where a fired decoupler is
        still listed and this keeps happening). A law that asked has its answer. */
@@ -2886,7 +2886,7 @@ bool Game::ui_remove_vehicle(Vehicle *v) {
 
     if(wasActive) {
         if(next != nullptr) {
-            next->leaveRails(time);
+            next->leaveRails(simWorld().time);
             ship = next;
             /* The latch is per-active-ship and this handoff does not go through
                select_vehicle, so it clears its own: a successor inheriting it ignites
@@ -2898,8 +2898,8 @@ bool Game::ui_remove_vehicle(Vehicle *v) {
             rec.paused = true;
             hud.rec_fit = true;
             hud.rec_pinned = false;   // and a pin into the removed hull's ring (#990)
-            if(time_accel >= kRailsWarp) {
-                time_accel = 10;
+            if(simWorld().time_accel >= kRailsWarp) {
+                simWorld().time_accel = 10;
                 toast("Active ship: %s, warp 10x", ship->displayName().c_str());
             }
             focusBody = 0;
@@ -2968,7 +2968,7 @@ static void reobserveEndOfFlight(Vehicle *v, double time) {
 Game::EndingTally Game::endFlight(Vehicle *v, FlightSummary &fs, bool bankScience) {
     fs.shipName = v->displayName();
     fs.log = v->flog;
-    fs.end_t = time;
+    fs.end_t = simWorld().time;
 
     /* Harvest every experiment aboard -- the hull's parts and each seat's suit -- BEFORE the
        retire below frees them; recoverMany de-dups by key. A wreck empties the pockets here,
@@ -2991,7 +2991,7 @@ Game::EndingTally Game::endFlight(Vehicle *v, FlightSummary &fs, bool bankScienc
         fs.lostCrew = 0;
         std::map<std::string, double> bodyMult;
         for(TerrainBody *b : sys.bodies) { bodyMult[b->name] = b->science_mult; }
-        const RecoverSummary rec = recoverMany(science, findings, bodyMult, time);
+        const RecoverSummary rec = recoverMany(science, findings, bodyMult, simWorld().time);
         fs.scienceGained = rec.gained;
         fs.repeatScience = rec.repeat;
         fs.newExperiments = rec.fresh;
@@ -3048,7 +3048,7 @@ void Game::recoverActive() {
               name.c_str());
         return;
     }
-    reobserveEndOfFlight(v, time);
+    reobserveEndOfFlight(v, simWorld().time);
     // A flight ends only when the ship is HOME: grounded in the home body's
     // SoI. --recover-anywhere skips the check.
     if(!args.recover_anywhere && (v->m_parent != home || !v->isGrounded())) {
@@ -3059,7 +3059,7 @@ void Game::recoverActive() {
     endFlight(v, flightSummary, true);
     takeHubFloor();
 
-    printf("[recover] t=%.1f '%s' recovered\n", time, name.c_str());
+    printf("[recover] t=%.1f '%s' recovered\n", simWorld().time, name.c_str());
     if(flightSummary.scienceGained > 0) {
         printf("[science] recovered +%d (total %d): %zu new, +%d repeat\n",
                flightSummary.scienceGained, science.score,
@@ -3095,7 +3095,7 @@ void Game::loseVehicleToImpact(Vehicle *v, double speed) {
     fs.lost_speed = speed;
     // The summary's SoI journal ends on the frame the hull died, not the last one
     // switchFrames happened to run.
-    reobserveEndOfFlight(v, time);
+    reobserveEndOfFlight(v, simWorld().time);
     const EndingTally t = endFlight(v, fs, false);
     fs.lostCrew = t.crewHome;
 
@@ -3107,7 +3107,7 @@ void Game::loseVehicleToImpact(Vehicle *v, double speed) {
     }
     printf("[lost] t=%.1f vessel='%s' speed=%.2f experiments_lost=%d crew_home=%d "
            "active=%d\n",
-           time, name.c_str(), speed, fs.lostExperiments, t.crewHome,
+           simWorld().time, name.c_str(), speed, fs.lostExperiments, t.crewHome,
            wasActive ? 1 : 0);
     if(!t.findings.empty()) {
         printf("[science] %zu finding(s) lost with '%s' -- not banked\n",
@@ -3123,7 +3123,7 @@ void Game::loseVehicleToImpact(Vehicle *v, double speed) {
            window for a ship nobody is looking at -- #1557 asks what it should cost. */
         flightSummary = fs;
         // cancelAscent's rule: the clock comes back with the hull, never upward.
-        if(time_accel > 1) { time_accel = 1; }
+        if(simWorld().time_accel > 1) { simWorld().time_accel = 1; }
         takeHubFloor();
         printFlightJournal(*this, flightSummary);
     }

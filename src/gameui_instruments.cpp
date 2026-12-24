@@ -944,7 +944,7 @@ static HsiDrawn drawHsiCard(Game &g, const hsi::Read &h, double needleLat,
     const Calendar &cal = g.sys.home ? g.sys.home->cal : Calendar{};
     char etaTxt[16] = "";
     const bool etaOk = eta >= 0.0
-                    && fmt_cal_eta(cal, g.time, eta, kEtaMaxClockDays, etaTxt,
+                    && fmt_cal_eta(cal, simWorld().time, eta, kEtaMaxClockDays, etaTxt,
                                    sizeof etaTxt);
     if(!etaOk) { snprintf(etaTxt, sizeof etaTxt, "--"); }
     if(eta >= 0.0) { drawn.etaSec = eta; }
@@ -969,7 +969,7 @@ static HsiDrawn drawHsiCard(Game &g, const hsi::Read &h, double needleLat,
    sees cannot disagree with what a case asserts. Even the needle scales are applied
    there (hsi::needleLat/needleGlide): a draw call is out of a unit test's reach. */
 static void drawHsiBlock(Game &g, Vehicle *a, StaticBuilding *nav) {
-    const hsi::Read h = hsi::situation(a, nav, g.time);
+    const hsi::Read h = hsi::situation(a, nav, simWorld().time);
     /* Named pair: the active hull changes under this window, and bare figures would
        describe whichever hull is drawn rather than the one the player picked. */
     uiText("%s -> %s", a->displayName().c_str(),
@@ -1089,7 +1089,7 @@ static void drawHsiBlock(Game &g, Vehicle *a, StaticBuilding *nav) {
                h.closing, h.groundClosing, h.sink, trk, hdgs, rolls, ptrs, cdils, cdigs,
                ctors, rads, latxs, glidys, rollxs, crabs, wp.x, wp.y, wsz.x, wsz.y,
                oslaxs, osglys, oslns, osgns, bears, places, funnels, ends, dists, etas, etats,
-               g.time);
+               simWorld().time);
     }
 }
 

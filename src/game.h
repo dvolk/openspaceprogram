@@ -40,6 +40,7 @@
 #include "timestep.h"  // scriptedClockMs (--sim-steps)
 #include "terrain.h"  // TerrainBody
 #include "worldstamp.h"  // the world-generation stamp (#1685 P0)
+#include "world.h"     // World + simWorld(): the sim clock scalars live there (#1685 P1 S4.5)
 #include "transferplanner.h"
 #include "seatplan.h"   // SeatAssign, pruneSeatPlan, seatPlanProblem
 #include "ui.h"       // ImVec2, ImFont (ui.h pulls in imgui.h)
@@ -409,7 +410,7 @@ struct MapState {
     /* What the last map draw marked (#872): how many marks, in which imgui frame.
        The FRAME, not sim time: --map-dump runs after the state pass and before the
        next NewFrame, so "count == stamp" means "a window drew these just now".
-       Session state, cleared with the world: a load moves g.time BACKWARDS. */
+       Session state, cleared with the world: a load moves simWorld().time BACKWARDS. */
     int station_marks = 0;
     int station_marks_frame = -1;
     /* Which body that count belongs to, compared only (never dereferenced) like
@@ -722,13 +723,11 @@ struct Game {
        stock and player. Read-only -- the editor still saves to the data dir's ships/. */
     bool dev_vehicles = false;
 
-    // --- the clock ----------------------------------------------------------
-    int time_accel = 1;
-    double time = 0;   // the analytic sim clock (s), advanced by the tick
+    // --- the clock (scalars live on World, #1685 P1 S4.5) --------------------
 
     /* Bodies' orbits/spin are a pure function of `time`. Anything moving the clock
        OUTSIDE a tick must call these, or a paused game renders a stale epoch. */
-    void syncRails() { sun->frame->UpdateOrbitRails(time); }
+    void syncRails() { sun->frame->UpdateOrbitRails(simWorld().time); }
     /* A job captures cache_epoch at post time and skips its publish if it changed. */
     void invalidateClockStampedCaches() {
         xferPlanner.invalidateClockState();
@@ -742,7 +741,7 @@ struct Game {
     /* A clock move OUTSIDE a tick (a load, --start-time); a system swap invalidates
        directly. */
     void setTime(double t) {
-        time = t;
+        simWorld().time = t;
         syncRails();
         invalidateClockStampedCaches();
     }
@@ -767,18 +766,15 @@ struct Game {
        camera mode between that derivation and the tick, so the value holds. */
     bool ctl_pilot = false;
     bool ctl_free_cam = false;
-    double accumulator = 0.0;
     const double dt = 1.0 / args.physics_hz;   // --physics-hz (60 default)
     /* How far one logic tick advances AT THE RUNG the game is on right now: dt at
        every off-rails warp (warp buys ticks, not coarser ones -- #1269), the whole
        dt*time_accel hop on rails, 0 while paused. A function, not a frame-armed
        field: the tick loop changes time_accel mid-tick (tick.cpp:308/:328). */
     double tickSim() const {
-        return (time_accel > 0 && time_accel < kRailsWarp) ? dt
-                                                           : dt * (double)time_accel;
+        const int ta = simWorld().time_accel;
+        return (ta > 0 && ta < kRailsWarp) ? dt : dt * (double)ta;
     }
-    // Counts TICKS, not the Bullet substeps inside each one.
-    long long logic_ticks = 0;
 
     // jobs.poll() runs the finished jobs' main-thread continuations (job.h).
     JobRunner jobs;
@@ -826,14 +822,8 @@ struct Game {
     /* --sim-steps (cli.cpp) makes a scripted run reproducible (#472): one tick's
        worth of accumulator per frame, and a fixed number of FRAMES. Off rails a frame
        runs --time-accel of those ticks (#1269), so a press of N ms still covers
-       N*time_accel ms of SIM. Counts FRAMES, not g.time: g.time can rewind or stop. */
+       N*time_accel ms of SIM. Counts FRAMES, not simWorld().time: simWorld().time can rewind or stop. */
     long long sim_steps_left = -1;     // < 0: off. Else FRAMES still owed.
-    double sim_seconds_ran = 0.0;      // sum of tickSim(): what the run simulated
-    /* #402: the sim time tick.cpp's 10-frame catch-up cap threw away. Off rails the
-       accumulator is already sim seconds; on rails it is wall seconds, converted at
-       tickSim(). Non-zero means this run is shorter than --timeout x --time-accel
-       asks for -- a "sim seconds" assertion then lies on one box, holds on another. */
-    double sim_seconds_dropped = 0.0;
 
     /* A PNG encode runs on a worker, so its toast lands a frame or two after the
        key; if the frame budget runs out first the run never reports its own shot.

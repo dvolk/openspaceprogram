@@ -306,7 +306,7 @@ static void seedGroundUnderHulls(Game &g) {
         if(seed.reached) { v->ground_seed_attach = b->attach_seq; }
         if(g.inputs.log.terrain_log && seed.levels > 0) {
             g.sink.printf("[groundseed] t=%.3fs hull=\"%s\" body=\"%s\" depth=%d levels=%d reached=%d\n",
-                   g.time, v->displayName().c_str(), b->name.c_str(),
+                   simWorld().time, v->displayName().c_str(), b->name.c_str(),
                    b->collider_depth, seed.levels, seed.reached ? 1 : 0);
         }
     }
@@ -412,8 +412,8 @@ void tick(Game &g) {
        --physics-hz rate it is tuned against (#1269). Rails warp keeps the old shape
        on purpose: one conic eval is cheap, and dt*time_accel at 10^7 is what makes
        the rails ladder reach the outer system. */
-    const double feed = (g.time_accel > 0 && g.time_accel < kRailsWarp)
-                          ? (double)g.time_accel : 1.0;
+    const double feed = (simWorld().time_accel > 0 && simWorld().time_accel < kRailsWarp)
+                          ? (double)simWorld().time_accel : 1.0;
     /* The dt product (#1685 P1 M2): this frame's owed sim time, in tick units --
        a fixed tick's worth under --sim-steps, the elapsed wall time otherwise. The
        substep loop below is the same for both; only what feeds it differs. */
@@ -421,12 +421,12 @@ void tick(Game &g) {
     if(scripted) {
         g.clock.frames_run++;   // the press/log clock's base: one per frame
         frameOwe = g.dt * feed;
-        g.accumulator = frameOwe;   // a scripted frame is self-contained (#472)
+        simWorld().accumulator = frameOwe;   // a scripted frame is self-contained (#472)
     } else {
         const double newTime = (double)g.clock.frame_now_ms * 0.001;
         frameOwe = (newTime - g.clock.currentTime) * feed;
         g.clock.currentTime = newTime;
-        g.accumulator += frameOwe;
+        simWorld().accumulator += frameOwe;
 
         /* Spiral-of-death clamp: at most 10 FRAMES of catch-up (10/physics_hz of
            wall-clock hitch tolerance, however many ticks those frames owe). A slower
@@ -436,9 +436,9 @@ void tick(Game &g) {
            the leftover must be converted or the accounting under-reports by the warp
            factor (10^7 at max). main.cpp reports the total when --timeout drove the run. */
         const double cap = kMaxCatchUpFrames * g.dt * feed;
-        if(g.accumulator > cap) {
-            g.sim_seconds_dropped += (g.accumulator - cap) / g.dt * g.tickSim();
-            g.accumulator = cap;
+        if(simWorld().accumulator > cap) {
+            simWorld().sim_seconds_dropped += (simWorld().accumulator - cap) / g.dt * g.tickSim();
+            simWorld().accumulator = cap;
         }
     }
     /* The live list, not a snapshot: an SoI crossing re-homes a Vehicle without
@@ -467,7 +467,7 @@ void tick(Game &g) {
        binds/presses would segfault deep in keys.cpp, so make a wiring miss legible. */
     assert(slotActive.binds && slotActive.presses);
 
-    while (g.accumulator >= g.dt) {
+    while (simWorld().accumulator >= g.dt) {
         // Clear per-tick commands so a tick without the keys does not keep
         // pushing from the last one. No ship -> nothing to clear.
         if(g.ship) {
@@ -482,7 +482,7 @@ void tick(Game &g) {
            walking on its last demand and free cam leaves the active suit on the
            constructor's "standing" default (whose brake pulls it out of an orbit).
            Skipped paused/railed; updateProximity() disarms suits it wakes off the rails. */
-        if(g.time_accel != 0) {
+        if(simWorld().time_accel != 0) {
             for(Vehicle *s : vehicles) {
                 /* Skip the active suit ONLY when the arm below will run (same doors:
                    not free cam, piloting scene, running): armInput re-derives what
@@ -490,7 +490,7 @@ void tick(Game &g) {
                    (disarm spends them, #1073). Free cam arms nothing, so its suit
                    still owes a neutral tick here. */
                 const bool willArm = s == g.ship && !g.ctl_free_cam
-                                     && g.ctl_pilot && g.time_accel > 0;
+                                     && g.ctl_pilot && simWorld().time_accel > 0;
                 if(s->onRails || !s->isEva() || willArm) { continue; }
                 static_cast<Kerbal *>(s)->disarm(vehicles);
             }
@@ -502,7 +502,7 @@ void tick(Game &g) {
 
         // Piloting (orbit / first person). Free cam is a flier: no sticks.
         if (!g.ctl_free_cam) {
-            bool game_running = (g.time_accel > 0);
+            bool game_running = (simWorld().time_accel > 0);
             if(g.ship && g.ctl_pilot) {
             /* #1164: the precision dim. Alt cuts this hull's RCS AUTHORITY for this tick
                only (released by clearRcs() at the top of the tick), and cuts authority
@@ -515,7 +515,7 @@ void tick(Game &g) {
             }
             // Touching the controls wakes a railed active ship (you cannot
             // maneuver on rails). A rails warp drops to 1x on the way out.
-            if(g.ship->onRails && g.time_accel > 0) {
+            if(g.ship->onRails && simWorld().time_accel > 0) {
                 bool wake = slotActive.held(Slot::PitchUp) || slotActive.held(Slot::PitchDown) ||
                             slotActive.held(Slot::YawLeft) || slotActive.held(Slot::YawRight) ||
                             slotActive.held(Slot::RollLeft) || slotActive.held(Slot::RollRight) ||
@@ -527,14 +527,14 @@ void tick(Game &g) {
                             g.inputs.pad.any_active;
                 if(g.ship->isEva()) { wake = wake || slotActive.held(Slot::Space); }
                 if(wake) {
-                    g.ship->leaveRails(g.time);
-                    if(g.time_accel >= kRailsWarp) {
-                        g.time_accel = 1;
+                    g.ship->leaveRails(simWorld().time);
+                    if(simWorld().time_accel >= kRailsWarp) {
+                        simWorld().time_accel = 1;
                         simToast(g.sink, g.view, g.logClockMs() * 0.001,
                                  "Control input: left the rails, warp 1x");
                     }
                     g.sink.printf("Control input: '%s' left the rails, warp -> %d\n",
-                           g.ship->displayName().c_str(), g.time_accel);
+                           g.ship->displayName().c_str(), simWorld().time_accel);
                 }
             }
             if(g.ship->isEva()) {
@@ -546,7 +546,7 @@ void tick(Game &g) {
                     const glm::dvec3 eva_fwd = glm::normalize(g.view.cam->forward);
                     const glm::dvec3 eva_up = glm::normalize(evaOntoPlane(g.view.cam->up, eva_fwd));
                     const EvaArm arm{slotActive, eva_fwd, eva_up, vehicles,
-                                     g.time, g.dt, g.tickSim()};
+                                     simWorld().time, g.dt, g.tickSim()};
                     static_cast<Kerbal *>(g.ship)->armInput(arm);
                 }
             } else {
@@ -554,9 +554,9 @@ void tick(Game &g) {
             // holding. X kill-rot below overrides while held.
             if(g.ship->applySlewRequest(game_running)) {
                 if(g.ship->onRails) {
-                    g.ship->leaveRails(g.time);
-                    if(g.time_accel >= kRailsWarp) {
-                        g.time_accel = 1;
+                    g.ship->leaveRails(simWorld().time);
+                    if(simWorld().time_accel >= kRailsWarp) {
+                        simWorld().time_accel = 1;
                         simToast(g.sink, g.view, g.logClockMs() * 0.001,
                                  "Control input: left the rails, warp 1x");
                     }
@@ -625,7 +625,7 @@ void tick(Game &g) {
                     const bool due = g.ship->stageIsDue();
                     const bool dry = !g.ship->canBurn();
                     const Game::StageOutcome oc = g.stageVehicle(g.ship);
-                    g.sink.printf("[stage] t=%.1fs autopilot press: %s (%s%s)\n", g.time,
+                    g.sink.printf("[stage] t=%.1fs autopilot press: %s (%s%s)\n", simWorld().time,
                            Game::stageOutcomeName(oc),
                            due ? "stage drained" : "",
                            dry ? (due ? " + dry" : "tanks dry") : "");
@@ -649,8 +649,8 @@ void tick(Game &g) {
                    to fly the burn, and leaving warp where it left the player coasting
                    through an orbit they no longer fly. Always 1x, not just out of rails
                    warp as the other hand-backs do (#612). */
-                if(was_flying && !g.ascent->active() && g.time_accel > 1) {
-                    g.time_accel = 1;
+                if(was_flying && !g.ascent->active() && simWorld().time_accel > 1) {
+                    simWorld().time_accel = 1;
                     simToast(g.sink, g.view, g.logClockMs() * 0.001,
                              "Ascent %s: warp 1x", g.ascent->phaseName());
                 }
@@ -670,16 +670,16 @@ void tick(Game &g) {
 
         // Advance the analytic clock by exactly what this tick integrates --
         // the frame tree and the ship integration must share the clock.
-        g.time += g.tickSim();
-        g.logic_ticks++;   // one logic tick ran (its substeps are not counted)
+        simWorld().time += g.tickSim();
+        simWorld().logic_ticks++;   // one logic tick ran (its substeps are not counted)
         /* How much sim this run actually simulated, summed per tick so a load
-           that rewinds g.time cannot corrupt it (--sim-steps exit report). */
-        g.sim_seconds_ran += g.tickSim();
+           that rewinds simWorld().time cannot corrupt it (--sim-steps exit report). */
+        simWorld().sim_seconds_ran += g.tickSim();
 
         // Driven buildings ride the clock even PAUSED (pose is pure f(time)). Rails
         // warp skips the substep loop too. While PHYSICS runs the substep loop owns
         // the pose -- driving here too would jump the deck a step and snap it back.
-        if(g.time_accel == 0 || g.time_accel >= kRailsWarp) {
+        if(simWorld().time_accel == 0 || simWorld().time_accel >= kRailsWarp) {
             g.driveBuildingPoses();
         }
         // Runs paused too, so a ship spawned beside a driven building has its
@@ -692,7 +692,7 @@ void tick(Game &g) {
            print a record of a tick that never happened next to live term rows. The EC
            gate and brown-out latch this refreshes are DURATIONS, not the caller's step,
            so a paused call reaches the first unpaused substep's verdict a frame early. */
-        if(g.time_accel == 0 && g.ship) {
+        if(simWorld().time_accel == 0 && g.ship) {
             /* Sync every hull's star, but bill only the active one. Vehicle::Draw()
                reads sunlit() for every hull on screen, and a load opens paused, so a
                hull that never synced would paint full sun on the night side (#1050).
@@ -701,7 +701,7 @@ void tick(Game &g) {
             for(auto *s : vehicles) { s->syncInsolation(g.sun); }
             g.ship->powerTick(0.0);
         }
-        if(g.time_accel != 0) {
+        if(simWorld().time_accel != 0) {
             /* No re-snapshot here: updateDocking() retires the absorbed ship at the end
                of a step, but retiring takes it out of the live list first, so the next
                step's walk simply stops seeing it. The free waits for the frame's sweep. */
@@ -718,9 +718,9 @@ void tick(Game &g) {
             g.updateProximity();
             g.cullFarDebris();
 
-            g.sun->frame->UpdateOrbitRails(g.time);
+            g.sun->frame->UpdateOrbitRails(simWorld().time);
 
-            if(g.time_accel >= kRailsWarp) {
+            if(simWorld().time_accel >= kRailsWarp) {
                 /* Rails warp: analytic coast (or frozen on the ground);
                    Bullet is not stepped. */
                 const double step = g.tickSim();   // dt*time_accel here: rails keeps the hop
@@ -729,7 +729,7 @@ void tick(Game &g) {
                 for(auto *s : vehicles) {
                     /* This branch steps CONICS only: railAdvance() answers RailEndNone
                        for an off-rails hull, so it gets no gravity/forces/integration
-                       here -- it stands still while g.time runs on (hence the assert).
+                       here -- it stands still while simWorld().time runs on (hence the assert).
                        Every leaveRails() caller bounds the warp as it leaves; updateProximity()
                        clamps its cap below kRailsWarp, the one caller that takes hulls off
                        the rails without the player asking. */
@@ -741,7 +741,7 @@ void tick(Game &g) {
                        crosses the terminator is billed at one rate for its whole length
                        -- the coarseness the EC hop bill already carries (#1050). */
                     s->syncInsolation(g.sun);
-                    const RailEnd e = s->railsTick(g.time, step);
+                    const RailEnd e = s->railsTick(simWorld().time, step);
                     if(e != RailEndNone && ended == nullptr) { end = e; ended = s; }
                 }
                 // A rail SoI hop can move the active ship's frame too.
@@ -749,7 +749,7 @@ void tick(Game &g) {
                 if(ended != nullptr) {
                     /* Air and ground are not a conic: hand the ship back to
                        physics and stop the clock so the player flies the rest. */
-                    g.time_accel = 1;
+                    simWorld().time_accel = 1;
                     const char *why = (end == RailEndGround) ? "hit the ground"
                                                              : "entered the atmosphere";
                     g.sink.printf("Rails warp: '%s' %s, warp -> 1\n",
@@ -765,8 +765,8 @@ void tick(Game &g) {
                    (#1050). Before railsTick() for the same hop-start reason as the warp
                    branch above. */
                 s->syncInsolation(g.sun);
-                if(s->onRails) { s->railsTick(g.time, g.tickSim()); }
-                else { s->switchFrames(g.time); }
+                if(s->onRails) { s->railsTick(simWorld().time, g.tickSim()); }
+                else { s->switchFrames(simWorld().time); }
                 // Keep the compound COM tracking the mass distribution.
                 // Not on the rails-warp path: nothing burns there.
                 s->refreshCompound();
@@ -789,8 +789,8 @@ void tick(Game &g) {
             for (int i = 0; i < n; i++) {
                 // Driven buildings advance POSE on the substep clock; a LIVE deck's
                 // collider does not move (static at its bubble origin, #850). The
-                // last substep lands exactly on g.time -- no boundary jump.
-                const double tSub = g.time - step + (i + 1) * h;
+                // last substep lands exactly on simWorld().time -- no boundary jump.
+                const double tSub = simWorld().time - step + (i + 1) * h;
                 for(TerrainBody *b : g.sys.bodies) {
                     for(StaticBuilding *p : b->pads) {
                         if(p->driven()) { p->tickPose(tSub); }
@@ -820,7 +820,7 @@ void tick(Game &g) {
                     s->applyAeroForce(h, g.sun);
                     // Gear ground reaction (a no-op without wheels). Same fresh
                     // pose/velocity as aero; physics_tick below integrates it.
-                    /* tSub, not g.time: the four substeps of a frame are different
+                    /* tSub, not simWorld().time: the four substeps of a frame are different
                        instants of the ground law (#1260), and stamping them all with
                        the frame's clock would print four identical rows a millisecond
                        apart, which is the one thing the flag exists to separate. */
@@ -851,18 +851,18 @@ void tick(Game &g) {
             g.updateDocking();
             // #1559 too: an excursion lasts seconds, so the substep rate buys nothing
             // here and costs a frame conversion per hull per substep (docs/terrain.md).
-            reportMissingGround(g, g.time);
-            reportGroundHold(g, g.time);
+            reportMissingGround(g, simWorld().time);
+            reportGroundHold(g, simWorld().time);
 
-            } // end physics-warp branch (g.time_accel < kRailsWarp)
+            } // end physics-warp branch (simWorld().time_accel < kRailsWarp)
 
             // SOI handoff: drop warp to 1x so the encounter is playable.
             // A pause (0) is the player's call and stays put.
-            if(g.ship && soiOwner != g.ship->m_parent && g.time_accel > 1) {
+            if(g.ship && soiOwner != g.ship->m_parent && simWorld().time_accel > 1) {
                 g.sink.printf("SOI switch: '%s' now around %s (was %s), warp -> 1\n",
                        g.ship->displayName().c_str(), g.ship->m_parent->name.c_str(),
                        soiOwner->name.c_str());
-                g.time_accel = 1;
+                simWorld().time_accel = 1;
                 simToast(g.sink, g.view, g.logClockMs() * 0.001,
                          "SOI: now around %s, warp 1x",
                          g.ship->m_parent->name.c_str());
@@ -871,7 +871,7 @@ void tick(Game &g) {
 
         // --dbg-log: each driven building's pose (in its poseFrame: inertial for
         // orbital, rotating for air). AFTER the substeps (the pose is exactly at
-        // g.time); outside the pause gate so a paused spawn is observable too.
+        // simWorld().time); outside the pause gate so a paused spawn is observable too.
         if(g.inputs.log.dbg_log
            && g.logDue(kGateBldg, g.logClockMs(), g.orbit_log_interval_ms)) {
             for(TerrainBody *b : g.sys.bodies) {
@@ -879,7 +879,7 @@ void tick(Game &g) {
                     if(!p->driven()) { continue; }
                     g.sink.printf("[bldg] t=%.1fs id=%s pos=[%.1f %.1f %.1f] r=%.1f m "
                            "live=%d\n",
-                           g.time, p->id.c_str(), p->posePos.x, p->posePos.y,
+                           simWorld().time, p->id.c_str(), p->posePos.x, p->posePos.y,
                            p->posePos.z, glm::length(p->posePos), p->live ? 1 : 0);
                 }
             }
@@ -888,14 +888,14 @@ void tick(Game &g) {
 
         /* Periodic state logs. Wall-clock gated like --orbit-log below, and
            deliberately OUTSIDE the time_accel gate: a SIM-clock gate prints nothing
-           while paused, goes quiet once New Game rewinds g.time under a process-wide
+           while paused, goes quiet once New Game rewinds simWorld().time under a process-wide
            stamp, and fires every tick at high warp (#374). --sim-steps flips that for
            a scripted run, where a wall-gated row would sample different substeps. */
 
         /* --spin-log (or --radial-test): spin diagnostics. */
         if(g.ship && (g.inputs.log.spin_log_enabled || g.inputs.log.radial_test_active)) {
             if(g.logDue(kGateSpin, g.logClockMs(), kStateLogMs)) {
-                spin_log(g.ship, g.time);
+                spin_log(g.ship, simWorld().time);
             }
         }
 
@@ -905,7 +905,7 @@ void tick(Game &g) {
            one snapshot of the fleet (#367). */
         if(g.inputs.log.mass_log) {
             if(g.logDue(kGateMass, g.logClockMs(), kStateLogMs)) {
-                for(auto *s : vehicles) { mass_log(s, g.time); }
+                for(auto *s : vehicles) { mass_log(s, simWorld().time); }
             }
         }
 
@@ -934,7 +934,7 @@ void tick(Game &g) {
                            "frame=\"%s\" node=\"%s\" pos=[%.3f %.3f %.3f] "
                            "vel=[%.3f %.3f %.3f] "
                            "rel=[%.3f %.3f %.3f] d=%.3f m\n",
-                           g.time, s->displayName().c_str(),
+                           simWorld().time, s->displayName().c_str(),
                            (s == g.ship) ? 1 : 0, s->onRails ? 1 : 0,
                            s->frame->name.c_str(), node->name.c_str(),
                            p.x, p.y, p.z, v.x, v.y, v.z,
@@ -948,8 +948,8 @@ void tick(Game &g) {
            two scripted runs of one segment land on the same uint64_t). */
         if(g.ship && g.inputs.log.fuel_log) {
             if(g.logDue(kGateFuel, g.logClockMs(), kStateLogMs)) {
-                g.ship->fuel_log(g.time);
-                g.sink.printf("[fuelhash] t=%.3fs fleet=%016llx\n", g.time,
+                g.ship->fuel_log(simWorld().time);
+                g.sink.printf("[fuelhash] t=%.3fs fleet=%016llx\n", simWorld().time,
                               (unsigned long long)fleetConsumablesHash(g.vehicles));
                 fflush(stdout);
             }
@@ -960,23 +960,23 @@ void tick(Game &g) {
            once (#376); dt= in the row says how much sim it covers. A paused ship
            prints nothing. */
         if(g.ship && g.inputs.log.drain_log) {
-            if(g.time_accel != 0) { g.ship->drainSample(g.tickSim()); }
+            if(simWorld().time_accel != 0) { g.ship->drainSample(g.tickSim()); }
             if(g.logDue(kGateDrain, g.logClockMs(), kStateLogMs)) {
-                g.ship->drain_log(g.time);
+                g.ship->drain_log(simWorld().time);
             }
         }
 
         /* --power-log: power balance. */
         if(g.ship && g.inputs.log.power_log) {
             if(g.logDue(kGatePower, g.logClockMs(), kStateLogMs)) {
-                g.ship->power_log(g.time);
+                g.ship->power_log(simWorld().time);
             }
         }
 
         /* --prop-log: one row per disc -- the shaft's bill and the painter's angle. */
         if(g.ship && g.inputs.log.prop_log) {
             if(g.logDue(kGateProp, g.logClockMs(), kStateLogMs)) {
-                g.ship->prop_log(g.time);
+                g.ship->prop_log(simWorld().time);
             }
         }
 
@@ -986,7 +986,7 @@ void tick(Game &g) {
            row set rather than riding on the sim's -- so it must not run per substep. */
         if(g.ship && g.inputs.log.steer_log) {
             if(g.logDue(kGateSteer, g.logClockMs(), kStateLogMs)) {
-                g.ship->steering_log(g.time);
+                g.ship->steering_log(simWorld().time);
             }
         }
 
@@ -994,7 +994,7 @@ void tick(Game &g) {
            steered, and at 2Hz the error curve is undersampled. */
         if(g.ship && g.inputs.log.slew_log_enabled) {
             if(g.logDue(kGateSlew, g.logClockMs(), kSlewLogMs)) {
-                g.ship->slew_log(g.time);
+                g.ship->slew_log(simWorld().time);
             }
         }
 
@@ -1073,7 +1073,7 @@ void tick(Game &g) {
                        " alt_asl=%.1f m v_orb=%.2f m/s q=%.1f Pa gamma=%s"
                        " dv=%.1f m/s grav=%.1f m/s drag=%.1f m/s steer=%.1f m/s"
                        " burns=%d\n",
-                       g.time, law.phaseName(), g.ship->throttle(), law.pitch_deg(),
+                       simWorld().time, law.phaseName(), g.ship->throttle(), law.pitch_deg(),
                        peri_txt, apo_txt, inc_txt, node_txt, amax, g_pull, law.why(),
                        r_hull - sea_r, o.speed, g.ship->lastDynPressure, gamma_txt,
                        loss.dv, loss.grav, loss.drag, loss.steer, loss.burns);
@@ -1125,7 +1125,7 @@ void tick(Game &g) {
                        "sma=%.6g m ecc=%.6g peri_r=%.6g m peri_asl=%.6g m %s "
                        "inc=%.4f deg T=%.6g s ttAp=%.6g s ttPe=%.6g s "
                        "|h|=%.6f m2/s E=%.6f J/kg plane=%s lan=%s lpe=%s\n",
-                       g.time, g.ship->frame->name.c_str(), o.distance, o.speed,
+                       simWorld().time, g.ship->frame->name.c_str(), o.distance, o.speed,
                        o.semi_major, o.ecc, o.periapsis_r, periapsisAsl(o, sea_r),
                        apo_s,
                        glm::degrees(pa.inc), o.period,
@@ -1142,7 +1142,7 @@ void tick(Game &g) {
         if(g.ship && g.inputs.log.dv_log) {
             const Uint32 now_ms = g.logClockMs();
             if(g.logDue(kGateDv, now_ms, g.orbit_log_interval_ms)) {
-                g.ship->dv_log(g.time);
+                g.ship->dv_log(simWorld().time);
             }
         }
 
@@ -1161,7 +1161,7 @@ void tick(Game &g) {
                 double alt = r - g.ship->m_parent->GetTerrainHeight(glm::normalize(p_rot));
                 g.sink.printf("[dbg] t=%.1fs pos=[%.1f %.1f %.1f] alt=%.1f m "
                        "vel=[%.2f %.2f %.2f] |v|=%.2f m/s\n",
-                       g.time, p.x, p.y, p.z, alt, v.x, v.y, v.z,
+                       simWorld().time, p.x, p.y, p.z, alt, v.x, v.y, v.z,
                        glm::length(v));
                 fflush(stdout);
             }
@@ -1383,7 +1383,7 @@ void tick(Game &g) {
                        "ground_T=%s K bb_T=%s K underfoot_T=%s K underfoot_src=%s "
                        "swing=%s "
                        "lag=%s air_T=%s K prof_T=%s K w=%s follow=%s\n",
-                       g.time,
+                       simWorld().time,
                        g.sun ? g.sun->name.c_str() : "(none)",
                        dist_s, flux_s, elev_s, flat_s,
                        g.ship->m_parent ? g.ship->m_parent->name.c_str()
@@ -1420,7 +1420,7 @@ void tick(Game &g) {
                        "|v|=%.2f m/s |F|=%.2f N |L|=%.2f N L_up=%.2f N Up=%.2f "
                        "|tau|=%.2f Nm "
                        "Cd=%.3f A=%.2f m2 %s Chute=%.2f m2 %s",
-                       g.time, g.ship->lastDragAlt, g.ship->lastDragRho,
+                       simWorld().time, g.ship->lastDragAlt, g.ship->lastDragRho,
                        glm::length(v),
                        glm::length(g.ship->lastAeroForce),
                        glm::length(g.ship->lastLiftForce),
@@ -1754,13 +1754,13 @@ void tick(Game &g) {
                 const Vehicle *s = g.ship;
                 g.sink.printf("[water] t=%.1fs depth=%.2f m vol=%.3f m3 frac=%.3f "
                        "Fb=%.1f N Fd=%.1f N vrel=%.2f m/s wet=%d\n",
-                       g.time, s->lastWaterDepth, s->lastWaterVolume,
+                       simWorld().time, s->lastWaterDepth, s->lastWaterVolume,
                        s->lastWaterFrac, glm::length(s->lastWaterForce),
                        glm::length(s->lastWaterDrag), s->lastWaterVrel,
                        s->waterWet ? 1 : 0);
                 for(const Vehicle::WaterPartLog &pl : s->lastWaterParts) {
                     g.sink.printf("[waterpart] t=%.1fs part=%s uid=%llu vol=%.3f m3 frac=%.3f\n",
-                           g.time, pl.part.c_str(), pl.uid, pl.volume, pl.frac);
+                           simWorld().time, pl.part.c_str(), pl.uid, pl.volume, pl.frac);
                 }
                 fflush(stdout);
             }
@@ -1772,9 +1772,9 @@ void tick(Game &g) {
            passed -- the window a player opens has no flag to pass -- while the FILE keeps
            its open-on-first-due-sample rule (a run that never flies leaves no empty trace;
            a failed open says so once and the recorder stays off).
-           t= counts the LOG clock (run time), not g.time: a load moves the mission clock
+           t= counts the LOG clock (run time), not simWorld().time: a load moves the mission clock
            backwards (#304) and would otherwise drop rows out of order mid-file. The ring
-           carries g.time alongside (#972) because the window plots MISSION time, so a warp
+           carries simWorld().time alongside (#972) because the window plots MISSION time, so a warp
            coast stays proportional; a load clears the ring, so the backwards clock is not
            the plot's problem either. */
         if(g.ship != nullptr) {
@@ -1791,12 +1791,12 @@ void tick(Game &g) {
                 /* One mission clock, both sinks (#1337): the ring takes it as sim_t
                    below, and the row prints it as sim= -- the seconds the row's other
                    columns are already per-second OF, which t= is not above warp 1. */
-                s.sim = g.time;
+                s.sim = simWorld().time;
                 /* The window's Pause drops the ring copy only: the file goes on, and the
                    sampler runs either way, so resuming continues from the state the hull is
                    in NOW rather than leaving a hole. One sampler, two sinks (#972). */
                 if(!g.view.rec_paused) {
-                    g.view.rec_ring.push(RecPoint{.s = s, .sim_t = g.time});
+                    g.view.rec_ring.push(RecPoint{.s = s, .sim_t = simWorld().time});
                 }
                 if(g.inputs.log.record &&
                    (g.rec.f != nullptr ||
@@ -1844,12 +1844,12 @@ void tick(Game &g) {
                     g.sink.printf("[force] t=%.1fs hull=\"%s\" on-rails: no force pass this tick;"
                            " the last stepped substep's list and the [drag] row's |F|="
                            " both predate this second\n",
-                           g.time, g.ship->displayName().c_str());
+                           simWorld().time, g.ship->displayName().c_str());
                 } else if(!g.ship->recordForceVecs) {
                     g.sink.printf("[force] t=%.1fs hull=\"%s\" not-recorded: the list is kept only"
                            " for the active ship in a piloting scene (the gate F4's"
                            " overlay uses)\n",
-                           g.time, g.ship->displayName().c_str());
+                           simWorld().time, g.ship->displayName().c_str());
                 } else {
                     const std::vector<Vehicle::ForceVec> &fvs = g.ship->lastForceVecs;
                     const glm::dmat3 b = g.ship->attitudeBasis();   // [port, up, nose]
@@ -1866,7 +1866,7 @@ void tick(Game &g) {
                            " aeroSum F=[%+.1f %+.1f %+.1f] N"
                            " tau(R/P/Y)=[%+.1f %+.1f %+.1f] Nm"
                            " dF=%.3f N dTau=%.3f Nm silent=%zu\n",
-                           g.time, g.ship->displayName().c_str(), fvs.size(),
+                           simWorld().time, g.ship->displayName().c_str(), fvs.size(),
                            aeroN, otherN,
                            glm::dot(sumF, axR), glm::dot(sumF, axU), glm::dot(sumF, axN),
                            glm::dot(sumT, b[2]), glm::dot(sumT, b[0]), glm::dot(sumT, b[1]),
@@ -1881,7 +1881,7 @@ void tick(Game &g) {
                         g.sink.printf("[force] t=%.1fs   %-38s part=%-22s arm=[%+.2f %+.2f %+.2f] m"
                                " F=[%+.1f %+.1f %+.1f] N |F|=%.1f"
                                " tauR=%+.1f tauP=%+.1f tauY=%+.1f Nm",
-                               g.time, Vehicle::forceKindName(fv.kind),
+                               simWorld().time, Vehicle::forceKindName(fv.kind),
                                fv.part ? fv.part : "-",
                                // arm on (port, up, nose) == [grndlog]'s arm=, NOT the
                                // (right, up, nose) the F= columns two fields later use.
@@ -1906,7 +1906,7 @@ void tick(Game &g) {
                     for(const Vehicle::SilentVec &sv : g.ship->lastSilentVecs) {
                         g.sink.printf("[force] t=%.1fs   %-38s part=%-22s arm=[%+.2f %+.2f %+.2f] m"
                                " cdA=%.3f refused=%.2f why=%s\n",
-                               g.time, "no bill of its own",
+                               simWorld().time, "no bill of its own",
                                sv.part ? sv.part : "?",
                                glm::dot(sv.pos, b[0]), glm::dot(sv.pos, axU),
                                glm::dot(sv.pos, axN), sv.cdA, sv.refused, sv.why);
@@ -1919,14 +1919,14 @@ void tick(Game &g) {
         if(g.ship && g.inputs.log.att_log) {
             const Uint32 now_ms = g.logClockMs();
             if(g.logDue(kGateAtt, now_ms, g.orbit_log_interval_ms)) {
-                g.ship->att_log(g.time);
+                g.ship->att_log(simWorld().time);
             }
         }
 
         // --tq-log: the spurious-torque probe, once per TICK (the per-tick
         // quantity is the point; a per-second log would average it out).
         if(g.ship && g.inputs.log.tq_log && !g.ship->onRails) {
-            g.ship->tq_log(g.time);
+            g.ship->tq_log(simWorld().time);
         }
 
         /* --compound-check: compound-vs-parts agreement. Not gated on
@@ -1934,7 +1934,7 @@ void tick(Game &g) {
            idle/railed ones). */
         if(g.inputs.log.compound_check) {
             if(g.logDue(kGateCompound, g.logClockMs(), g.orbit_log_interval_ms)) {
-                for(auto *s : vehicles) { s->compoundCheck(g.time); }
+                for(auto *s : vehicles) { s->compoundCheck(simWorld().time); }
             }
         }
 
@@ -1943,7 +1943,7 @@ void tick(Game &g) {
            is the common case, and the rows are once per interval like compound-check. */
         if(g.inputs.log.leg_log) {
             if(g.logDue(kGateLeg, g.logClockMs(), g.orbit_log_interval_ms)) {
-                for(auto *s : vehicles) { s->logLegContacts(g.time); }
+                for(auto *s : vehicles) { s->logLegContacts(simWorld().time); }
             }
         }
 
@@ -1977,7 +1977,7 @@ void tick(Game &g) {
                        "pos=[%.1f %.1f %.1f] vel=[%.2f %.2f %.2f] "
                        "face=[%.3f %.3f %.3f] alt=%.2f m sink=%.3f m viewyaw=%.3f "
                        "rcs=%d mass=%.3fkg ladder=%llu%s\n",
-                       g.time, modeName,
+                       simWorld().time, modeName,
                        (int)k->evaGrounded(), p.x, p.y, p.z, v.x, v.y, v.z,
                        face.x, face.y, face.z,
                        glm::length(p_rot) - (double)k->m_parent->GetTerrainHeight(
@@ -2003,7 +2003,7 @@ void tick(Game &g) {
                      s->displayName().c_str());
         }
 
-        g.accumulator -= g.dt;
+        simWorld().accumulator -= g.dt;
     }
 
     /* --sim-steps (#472): spend the budget on FRAMES, then stop the main loop. A frame is
@@ -2025,18 +2025,18 @@ void tick(Game &g) {
         g.clock.scripted = (g.sim_steps_left >= 0);
         if(g.sim_steps_left <= 0 && !hold) {
             /* sim_seconds_ran is what this run simulated, summed tick by tick: neither a
-               load rewinding g.time (which brings its own t0) nor warp at 1e5 can mislead
+               load rewinding simWorld().time (which brings its own t0) nor warp at 1e5 can mislead
                it. Print both clocks: the sim clock alone says nothing to a run that
                reloaded. */
             g.sink.printf("Sim steps reached (%lld frames); the sim advanced %.2f s "
                    "(clock t = %.2f s); exiting main loop.\n",
-                   g.args.sim_steps, g.sim_seconds_ran, g.time);
+                   g.args.sim_steps, simWorld().sim_seconds_ran, simWorld().time);
             /* A paused sim still spends frames and scripted presses, so every log row
                samples the same state. Warn over the WHOLE run -- a per-frame check would
                cry wolf for a run that paused on its last tick and miss one frozen for all
                of it. A case that means a paused sim (--time-accel 0 with logs to read)
                still sees this, so the message says which of the two it is. */
-            if(!(g.sim_seconds_ran > 0.0)) {
+            if(!(simWorld().sim_seconds_ran > 0.0)) {
                 g.sink.printf("WARNING: --sim-steps ran %lld frames and the sim never advanced "
                        "once (--time-accel 0? paused?) -- scripted input fired into a "
                        "frozen world and every log row sampled the same state. Unless "

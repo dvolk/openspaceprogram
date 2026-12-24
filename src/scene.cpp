@@ -344,7 +344,7 @@ void pushScene(Game &g, SceneId id) {
     if(curSceneId(g) == id) {
         // A programming-error guard (not reachable from the UI).
         printf("[scene] already in %s -- push refused t=%.1fs\n", sceneName(id),
-               g.time);
+               simWorld().time);
         fflush(stdout);
         return;
     }
@@ -373,14 +373,14 @@ void pushScene(Game &g, SceneId id) {
     kScenes[(size_t)id].enter(g);
     g.ensure_ui_visible();
     printf("[scene] %s -> %s (push) t=%.1fs\n", sceneName(from), sceneName(id),
-           g.time);
+           simWorld().time);
     fflush(stdout);
 }
 
 void popScene(Game &g) {
     if(g.sceneStack.size() <= 1) {
         printf("[scene] %s is the floor -- pop refused t=%.1fs\n",
-               sceneName(curSceneId(g)), g.time);
+               sceneName(curSceneId(g)), simWorld().time);
         fflush(stdout);
         return;
     }
@@ -390,7 +390,7 @@ void popScene(Game &g) {
     if(f.camValid) { restoreCamera(g, f.cam); }
     g.ensure_ui_visible();
     printf("[scene] %s -> %s (pop) t=%.1fs\n", sceneName(f.id),
-           sceneName(curSceneId(g)), g.time);
+           sceneName(curSceneId(g)), simWorld().time);
     fflush(stdout);
 }
 
@@ -418,7 +418,7 @@ static void setBaseScene(Game &g, SceneId id, const char *verb) {
     if(depth > 1 || from != id) {
         g.ensure_ui_visible();
         printf("[scene] %s -> %s (%s) t=%.1fs\n", sceneName(from), sceneName(id),
-               verb, g.time);
+               verb, simWorld().time);
         fflush(stdout);
     }
 }

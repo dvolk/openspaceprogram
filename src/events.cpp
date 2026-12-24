@@ -285,12 +285,12 @@ static void toggleSlew(Game &g, SlewMode m, const char *name) {
 static void warpUp(Game &g) {
     // Crossing into rails warp (>= kRailsWarp) requires every ship
     // to be rail-eligible; otherwise the step is refused.
-    const int next = (g.time_accel == 0) ? 1 : g.time_accel * 10;
+    const int next = (simWorld().time_accel == 0) ? 1 : simWorld().time_accel * 10;
     if(next > kMaxWarp) {
         g.toast("Max warp reached (%dx)", kMaxWarp);
     } else if(next < kRailsWarp || g.enter_rails_warp()) {
         // enter_rails_warp toasted the refusal reason itself.
-        g.time_accel = next;
+        simWorld().time_accel = next;
         if(next >= kRailsWarp) {
             g.toast("Time accel: %dx (rails)", next);
         } else {
@@ -300,18 +300,18 @@ static void warpUp(Game &g) {
 }
 
 static void warpDown(Game &g) {
-    if(g.time_accel > 1) {
+    if(simWorld().time_accel > 1) {
         const bool leaving_rails_warp =
-            (g.time_accel >= kRailsWarp) && (g.time_accel / 10 < kRailsWarp);
-        g.time_accel /= 10;
+            (simWorld().time_accel >= kRailsWarp) && (simWorld().time_accel / 10 < kRailsWarp);
+        simWorld().time_accel /= 10;
         if(leaving_rails_warp && g.ship != nullptr) {
             // Only the active ship re-enters physics; idle ones stay parked.
-            g.ship->leaveRails(g.time);
+            g.ship->leaveRails(simWorld().time);
         }
-        g.toast("Time accel: %dx", g.time_accel);
+        g.toast("Time accel: %dx", simWorld().time_accel);
     }
-    else if(g.time_accel == 1) {
-        g.time_accel = 0;
+    else if(simWorld().time_accel == 1) {
+        simWorld().time_accel = 0;
         g.toast("Time accel: paused");
     }
 }
@@ -412,7 +412,7 @@ void flightKeyActions(Game &g, SDL_Scancode ksc, Uint16 kmod, bool repeat) {
             static_cast<Kerbal *>(g.ship)->pressJump();
         }
         // No staging from free cam or with time stopped.
-        if(!repeat && g.ship && g.camera->mode != CAM_FREE && g.time_accel > 0
+        if(!repeat && g.ship && g.camera->mode != CAM_FREE && simWorld().time_accel > 0
            && !g.ship->isEva()) {
             g.stage();
         }
@@ -425,7 +425,7 @@ void flightKeyActions(Game &g, SDL_Scancode ksc, Uint16 kmod, bool repeat) {
         }
     }
     if(slotFired(Slot::Undock, ksc, kmod, g.binds)) {
-        if(!repeat && g.ship && g.camera->mode != CAM_FREE && g.time_accel > 0
+        if(!repeat && g.ship && g.camera->mode != CAM_FREE && simWorld().time_accel > 0
            && !g.ship->isEva()) {
             g.undock();
         }
@@ -510,7 +510,7 @@ void flightKeyActions(Game &g, SDL_Scancode ksc, Uint16 kmod, bool repeat) {
             g.toast("Gear %s", v->gearStowed ? "stowed" : "down");
         }
         printf("[gear] t=%.1fs ship=\"%s\" stowed=%d wheels=%zu legs=%zu bearing=%d%s%s\n",
-               g.time, v->displayName().c_str(), v->gearStowed ? 1 : 0,
+               simWorld().time, v->displayName().c_str(), v->gearStowed ? 1 : 0,
                v->gearParts.size(), v->legParts.size(),
                v->gearBearing() ? 1 : 0,
                refused ? " refused=" : "", refused ? refused : "");

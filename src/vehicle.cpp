@@ -1155,7 +1155,7 @@ Vehicle *place_vehicle_def(Game &g, const ShipDef &def, const std::string &defPa
     /* Pad scenarios stand on a world building (system JSON world_buildings). */
     glm::dvec3 pad_dir = glm::normalize(glm::dvec3(0.005, 0.005, 1.0));
     glm::dmat3 pad_orient = faceAlong(pad_dir);
-    glm::dvec3 air_base(0.0);   // air site: deck point from the pure law at g.time
+    glm::dvec3 air_base(0.0);   // air site: deck point from the pure law at simWorld().time
     if(sc->on_pad) {
         if(site == nullptr) {
             site = find_launch_site(hb, "");
@@ -1171,13 +1171,13 @@ Vehicle *place_vehicle_def(Game &g, const ShipDef &def, const std::string &defPa
                                                             : asked_heading_deg;
         pad_orient = buildingOrient(pad_dir, deckHdg * std::numbers::pi / 180.0);
         if(site->air) {
-            /* An air platform's pose comes from the pure law at g.time, not the
+            /* An air platform's pose comes from the pure law at simWorld().time, not the
                stored pose: a load spawns before the first tick. The basis is the
                continuous ENU one; buildingOrient's discrete faceAlong pick would
                snap as the platform drifts (buildingair.h). Deck top is the pose origin. */
             const buildingair::Pose ap = buildingair::poseAt(
                 site->airR, site->airLat, site->airLon0, site->airDriftRate,
-                site->airHeading, g.time);
+                site->airHeading, simWorld().time);
             pad_dir = ap.up;
             pad_orient = ap.orient;
             air_base = ap.pos;
@@ -1309,7 +1309,7 @@ Vehicle *place_vehicle_def(Game &g, const ShipDef &def, const std::string &defPa
        before would transform a rot-rest velocity, which is the wind, not rest). */
     if(site != nullptr && site->air) {
         assert(site->frame != nullptr);
-        v->moveToFrame(site->frame, g.time);
+        v->moveToFrame(site->frame, simWorld().time);
         v->setVelocity(glm::dvec3(0.0));
         vehicles.push_back(v);
         return v;
@@ -1326,13 +1326,13 @@ Vehicle *place_vehicle_def(Game &g, const ShipDef &def, const std::string &defPa
         v->frame = site->frame;   // bare write: the pose below is bubble-local
         setPosRot(v->hull, glm::dvec3(0.0, 0.0, -50.0), glm::dmat3(1.0));
         v->setVelocity(glm::dvec3(0.0));
-        v->setSoi(site->frame, g.time);
+        v->setSoi(site->frame, simWorld().time);
         vehicles.push_back(v);
         return v;
     }
     v->setVelocity(glm::dvec3(0, 0, 0));
     // Re-home: starts the flight journal. Then the list adopts it.
-    v->setSoi(hb->rot_frame, g.time);
+    v->setSoi(hb->rot_frame, simWorld().time);
     vehicles.push_back(v);
     return v;
 }
@@ -1342,7 +1342,7 @@ void add_vehicle(Game &g, Vehicle *v, TerrainBody *home, const ScenarioDef *sc)
     v->home = home;
     v->scenario = sc;
     v->slot = 0;   // the builder placed it; there is no slot to space out
-    v->setSoi(v->frame, g.time);   // journal start (the builder set frame)
+    v->setSoi(v->frame, simWorld().time);   // journal start (the builder set frame)
     g.vehicles.push_back(v);
 }
 
@@ -1353,7 +1353,7 @@ void apply_scenarios(Game &g) {
     for(auto *s : g.vehicles) {
         if(s->scenario == nullptr) { continue; }
         spawn_vehicle(s, *s->scenario, s->home, g.sys,
-                      ORBIT_SLOT_SPACING * (double)s->slot, g.time, &s->place);
+                      ORBIT_SLOT_SPACING * (double)s->slot, simWorld().time, &s->place);
         /* One shot: the ask has moved the hull, and leaving it set means the NEXT
            apply_scenarios re-aims and re-speeds a ship that has been flying for
            minutes. This loop is boot-only today (main.cpp gates it behind an empty
@@ -9791,7 +9791,7 @@ bool Vehicle::goOnRails() {
         // not an SoI re-home: deliberately a bare write, not setSoi.
         frame = inertial;   // on rails, ship->frame == its inertial node
         railFrozen = false;
-        // From the frame, not g.time: the live Bullet pose this came from is
+        // From the frame, not simWorld().time: the live Bullet pose this came from is
         // expressed against the transforms as last snapshotted, and that is the
         // instant rail_pos describes.
         rail_epoch = inertial->rail_time;
@@ -9919,7 +9919,7 @@ RailEnd Vehicle::railAdvance(double t, const double step) {
     assert(glm::length(frame->omega_total) == 0.0);
     // The caller must hand us the instant the frame tree was last snapshotted at: the
     // conic advances by `step` but its RESULT composes with those transforms. Exact
-    // equality holds because UpdateOrbitRails() gets this same g.time.
+    // equality holds because UpdateOrbitRails() gets this same simWorld().time.
     assert(t == frame->rail_time);
     /* One advance, one SoI test at the end of it. propagateKepler is exact for any
        step; the SoI TEST is not -- at high warp a tick can carry the ship clean through

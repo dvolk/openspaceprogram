@@ -1104,7 +1104,7 @@ int main(int argc, char **argv)
 
     // Aliases into game's members for the loop body below.
     Vehicle *&ship = game.ship;
-    int &time_accel = game.time_accel;
+    int &time_accel = simWorld().time_accel;
     int &cam_speed = game.cam_speed;
     bool &poly_mode = game.poly_mode;
     bool &screenshot_requested = game.screenshot_requested;
@@ -1619,7 +1619,7 @@ int main(int argc, char **argv)
            (#850). */
         game.driveBuildingPoses();
         game.gateBuildingColliders();
-        for(auto *s : game.vehicles) { s->switchFrames(game.time); }
+        for(auto *s : game.vehicles) { s->switchFrames(simWorld().time); }
         bool all_eligible = true;
         for(auto *s : game.vehicles) {
             if(!s->canRail()) {
@@ -2093,8 +2093,8 @@ int main(int argc, char **argv)
                        by a machine-dependent factor. Without this line a case pinning
                        "sim seconds" measures a flight that never happened. */
                     printf("  the sim advanced %.1f s in %.1f s of wall clock.\n",
-                           game.sim_seconds_ran, elapsed_s);
-                    if(game.sim_seconds_dropped > 0.5) {
+                           simWorld().sim_seconds_ran, elapsed_s);
+                    if(simWorld().sim_seconds_dropped > 0.5) {
                         // Not red: the run completed and says how much of it the cap took. An
                         // alarm word here would make a loaded box look broken, and #1586-a's
                         // canary would go red for a machine reason rather than a code one.
@@ -2103,7 +2103,7 @@ int main(int argc, char **argv)
                                "run fell short of its --timeout x --time-accel. Pin frames "
                                "with --sim-steps if the case measures sim seconds (#402).\n",
                                kMaxCatchUpFrames, 1000.0 * kMaxCatchUpFrames * game.dt,
-                               1.0 / game.dt, game.sim_seconds_dropped);
+                               1.0 / game.dt, simWorld().sim_seconds_dropped);
                     }
                 }
                 fflush(stdout);
@@ -2177,10 +2177,10 @@ int main(int argc, char **argv)
                     h.body = nullptr;
                     continue;
                 }
-                if(game.time >= h.after) {
+                if(simWorld().time >= h.after) {
                     h.posted = true;
                     printf("[heavy] %s: held root build posts at t=%.2fs\n",
-                           h.body->name.c_str(), game.time);
+                           h.body->name.c_str(), simWorld().time);
                     postBodyBuild(h.body, game.jobs, world, args.cloud_mesh);
                 }
             }
@@ -2301,10 +2301,10 @@ int main(int argc, char **argv)
                         const LookBands lb = lookBands(look_px.data(), lw, lh);
                         std::printf("[lookhist] t=%.1fs %dx%d sky=%.2f ground=%.2f"
                                     " sd=%.2f above0=%.1f%%\n",
-                                    game.time, lw, lh, lb.sky, lb.ground, lb.sd,
+                                    simWorld().time, lw, lh, lb.sky, lb.ground, lb.sd,
                                     lb.above_black);
                     } else {
-                        std::printf("[lookhist] t=%.1fs readback failed\n", game.time);
+                        std::printf("[lookhist] t=%.1fs readback failed\n", simWorld().time);
                     }
                     look_frames.erase(look_frames.begin());
                 }
@@ -2425,7 +2425,7 @@ int main(int argc, char **argv)
             p_ui += f_ui;
             p_glui += f_glui;
             p_tail += f_tail;
-            p_frames++; p_steps += game.logic_ticks;
+            p_frames++; p_steps += simWorld().logic_ticks;
             if(f_work > p_worst) { p_worst = f_work; }
             if(f_work > perf_budget_ms) { p_over++; }
             p_draws += f_draws;
@@ -2435,14 +2435,14 @@ int main(int argc, char **argv)
             w_total += f_work;
             w_paint += f_paint; w_composite += f_comp; w_ui += f_ui;
             w_glui += f_glui; w_tail += f_tail;
-            w_frames++; w_steps += game.logic_ticks;
+            w_frames++; w_steps += simWorld().logic_ticks;
             if(f_work > w_worst) { w_worst = f_work; }
             if(f_work > perf_budget_ms) { w_over++; }
             w_draws += f_draws;
             if(idling) { w_idled++; }
             perf_roll();
         }
-        game.logic_ticks = 0;   // tick() re-arms it next frame
+        simWorld().logic_ticks = 0;   // tick() re-arms it next frame
 
         /* --frame-cap: burn the rest of the frame budget. Without it the iteration
            spins at full speed whenever the swap isn't vsync-gated. used_ms is
@@ -2485,7 +2485,7 @@ int main(int argc, char **argv)
     for(const HeldHeavy &h : pending) {
         if(!h.posted && h.body != nullptr) {
             printf("[heavy] NOTE %s's held root build never posted: the run ended at"
-                   " t=%.2fs\n", h.name.c_str(), game.time);
+                   " t=%.2fs\n", h.name.c_str(), simWorld().time);
         }
     }
 

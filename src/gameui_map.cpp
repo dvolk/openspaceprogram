@@ -94,7 +94,7 @@ void pruneOrbitCaches(Game &g) {
     rail_prunes_total += pruned;
     if(g.args.map_log && g.logDue(kGateMap, g.logClockMs(), g.orbit_log_interval_ms)) {
         printf("[maprail] t=%.1fs rails=%zu hulls=%zu keys=%zu pruned=%zu total=%zu\n",
-               g.time, orbit_caches.size(), g.vehicles.size(), live.size(),
+               simWorld().time, orbit_caches.size(), g.vehicles.size(), live.size(),
                pruned, rail_prunes_total);
     }
 }
@@ -1339,7 +1339,7 @@ static void dumpMapStations(Game &g, TerrainBody *focus) {
         }
         printf("[mapbldg] t=%.1fs focus=%s id=%s kind=%s r=%.0f pts=%zu peri_r=%.0f "
                "gate_r=%.0f pos=%.0f,%.0f,%.0f anchor=%s drawn=%d\n",
-               g.time, focus->name.c_str(), s.b->id.c_str(),
+               simWorld().time, focus->name.c_str(), s.b->id.c_str(),
                s.b->orbital ? "orbit" : "air",       // the collector admits only these
                glm::length(s.pos),
                s.conic ? s.conic->size() : (size_t)0, s.peri_r, s.gate_r,
@@ -1390,7 +1390,7 @@ void dumpMapBasis(Game &g) {
         // Sim time, like [orbitlog]/[orbinfo], so a t= filter means the same instant.
         printf("[mapdump] t=%.1fs slot=%s n=(%.6f,%.6f,%.6f) e1=(%.6f,%.6f,%.6f) "
                "e2=(%.6f,%.6f,%.6f) sweep=%+d an=%s dn=%s\n",
-               g.time, refPlaneName(slot),
+               simWorld().time, refPlaneName(slot),
                m.n.x, m.n.y, m.n.z, m.e1.x, m.e1.y, m.e1.z,
                m.e2.x, m.e2.y, m.e2.z, sweep > 0.0 ? 1 : -1, an_s, dn_s);
     }

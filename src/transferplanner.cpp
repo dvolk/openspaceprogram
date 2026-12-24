@@ -431,7 +431,7 @@ void TransferPlanner::update(const glm::dvec3 &com, const glm::dvec3 &vel) {
                        "dv_cap=%.6g m/s total=%.6g m/s tof=%.6g s "
                        "v_inf=%.6g m/s%s "
                        "burn=[%.4f %.4f %.4f] retrograde=%d rev=%d\n",
-                       g->time, tn, g->ship->displayName().c_str(), xfer.sol.dv_departure,
+                       simWorld().time, tn, g->ship->displayName().c_str(), xfer.sol.dv_departure,
                        xfer.sol.dv_capture, xfer.sol.total_dv,
                        xfer.sol.tof, xfer.sol.v_inf, cap_s,
                        xfer.burn_dir.x, xfer.burn_dir.y,
@@ -439,7 +439,7 @@ void TransferPlanner::update(const glm::dvec3 &com, const glm::dvec3 &vel) {
                        xfer.sol.revolutions);
             } else {
                 printf("[xferlog] t=%.1fs target=\"%s\" ship=\"%s\" no-solution\n",
-                       g->time, tn, g->ship->displayName().c_str());
+                       simWorld().time, tn, g->ship->displayName().c_str());
             }
             fflush(stdout);
         }
@@ -589,7 +589,7 @@ void TransferPlanner::porkchopCompute() {
     // be handed to the moon Mun if the vessel is deleted mid-sweep, and a grid
     // swept for a station must not slide onto either of them (#873).
     const TargetKind t_kind = t->kind();
-    const double t_now = g->time;
+    const double t_now = simWorld().time;
     const int epoch = g->cache_epoch;      // drop the result if the world changes
     JobRunner *jobs = &g->jobs;           // stopping() is thread-safe (job.h)
 

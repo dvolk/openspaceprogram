@@ -135,7 +135,7 @@ void surfmapCompute(Game &g) {
         elev_hit_lo = g.surfmap.elev_lo;
         elev_hit_hi = g.surfmap.elev_hi;
     }
-    const double t_now = g.time;
+    const double t_now = simWorld().time;
     const WorldStamp stamp = body->stamp();   // #1637/#1685: which world these pixels answer to
     const int epoch = g.cache_epoch;      // drop the map if the world changes
 

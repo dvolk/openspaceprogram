@@ -990,7 +990,7 @@ void vabLaunch(Game &g) {
         return;
     }
     // Left live (NOT on rails) so it is player-controlled.
-    if(!sc->on_pad) { spawn_vehicle(v, *sc, hb, g.sys, 0.0, g.time); }
+    if(!sc->on_pad) { spawn_vehicle(v, *sc, hb, g.sys, 0.0, simWorld().time); }
     // Crew, after the reposition so the ship is where the player launched it
     // before the roster is consulted.
     if(pickedCrew) {

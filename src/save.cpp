@@ -1316,8 +1316,8 @@ void save_game(Game &g, const std::string &dir) {
             if(suit != nullptr) { meta.crew_pool.push_back(saveSeatPart(suit)); }
         }
     }
-    meta.time = g.time;
-    meta.time_accel = g.time_accel;
+    meta.time = simWorld().time;
+    meta.time_accel = simWorld().time_accel;
     meta.exhaust_scale = g.args.exhaust_scale;
     meta.hull_lift_scale = g.args.hull_lift_scale;
     meta.impact_damage = g.args.impact_damage;     // #1553: what impacts cost in this career
@@ -1669,7 +1669,7 @@ void commitSaveWorld(Game &g, BuiltSave *bp, bool fleetAlreadyGone) {
        AFTER the build: a refused load never moves it, so Game::loadFrom no
        longer needs its snapshot/restore (#301). */
     g.setTime(meta.time);
-    g.time_accel = 0;
+    simWorld().time_accel = 0;
     // A save is not portable across exhaust scales, so the file wins over
     // Settings -- unless --exhaust-scale was given (cli_given beats files).
     if(!g.args.cli_given.exhaust_scale) {

@@ -44,7 +44,7 @@ static glm::dmat3 shakeRot(const glm::dvec3 &a) {
    targets. Orbit camera on the ship only; --cam-shake scales it. */
 static void camShakeStep(Game &g, Vehicle *ship) {
     double a = 0.0;
-    if(g.time_accel > 0 && !ship->onRails) {
+    if(simWorld().time_accel > 0 && !ship->onRails) {
         a = ship->feltAccel();
     }
     // Steady below the threshold; above it the amplitude grows and saturates.
@@ -75,7 +75,7 @@ static void camShakeStep(Game &g, Vehicle *ship) {
         if(g.logDue(kGateShake, g.logClockMs(), g.orbit_log_interval_ms)) {
             printf("[shakelog] t=%.3fs a=%.3f m/s2 amp=%.4f m "
                    "off=[%+.4f %+.4f %+.4f]\n",
-                   g.time, a, target,
+                   simWorld().time, a, target,
                    g.shake_off.x, g.shake_off.y, g.shake_off.z);
             fflush(stdout);
         }
@@ -187,8 +187,8 @@ void updateShipView(Game &g) {
 
     // Telemetry: conserved 2-body constants (drift = integrator error,
     // steps = burns/staging).
-    energy_series.push(g.time, o.energy);
-    angmom_series.push(g.time, o.ang_momentum);
+    energy_series.push(simWorld().time, o.energy);
+    angmom_series.push(simWorld().time, o.ang_momentum);
 
     /* Attitude for the HUD's heading/pitch/roll and the chase basis is read in
        the ship's OWN axes (attitudeBasis) -- the frame the stick/slew laws turn it
@@ -336,7 +336,7 @@ static float skyGain(Game &g, Frame *rf, TerrainBody *sun, Camera *camera,
     // wall-clock fade=/gain= still track frame rate (#475).
     if(g.args.sky_dim_log && g.logDue(kGateSkyDim, g.logClockMs(), 200)) {
         std::printf("[skydim] t=%.1fs sun_off=%.1f limb=%.1f in_view=%.2f "
-                    "lit=%.2f fade=%.2f gain=%.3f\n", g.time,
+                    "lit=%.2f fade=%.2f gain=%.3f\n", simWorld().time,
                     axl * 180.0 / std::numbers::pi,
                     limb * 180.0 / std::numbers::pi, in_view, lit, t, gain);
         std::fflush(stdout);
@@ -493,7 +493,7 @@ static void logSunPlace(Game &g, TerrainBody *planet)
                  glm::degrees(ss_lon), glm::degrees(ss_lat));
     }
     std::printf("[sun] t=%.1fs body=\"%s\" place=%+.5f,%+.5f elev=%s deg subsolar=%s\n",
-                g.time, planet->name.c_str(), lon, lat, elev, subsolar);
+                simWorld().time, planet->name.c_str(), lon, lat, elev, subsolar);
 }
 
 void refreshWorld(Game &g) {
@@ -614,7 +614,7 @@ void refreshWorld(Game &g) {
                 camera->upLimit = Camera::kPitchLimit;
             } else {
                 const glm::dvec3 mer =
-                    glm::dmat3(glm::rotate(-kBackdropDriftRadS * g.time, pole)) * spin[0];
+                    glm::dmat3(glm::rotate(-kBackdropDriftRadS * simWorld().time, pole)) * spin[0];
                 camera->ref = glm::dmat3(mer, glm::cross(pole, mer), pole);
                 // Tripwire on the two facts the frame is built from: the pole is the
                 // pole (unit) and the drift is about it (mer stays in the equatorial
@@ -710,12 +710,12 @@ void refreshWorld(Game &g) {
                            "max_depth=%d collider=%d collision=%d deep_off=%.6g m "
                            "cam_r=%.6g m camcol=%d inflight=%d "
                            "relief_over=%d relief_ratio=%.2f\n",
-                           g.time, planet->name.c_str(), s.patches, s.deepest,
+                           simWorld().time, planet->name.c_str(), s.patches, s.deepest,
                            planet->max_depth, planet->collider_depth, s.collision,
                            s.deep_off, s.cam_r, s.camcol, s.inflight,
                            s.relief_over, s.relief_ratio);
                 }
-                if(g.args.terrain_mesh) { logTerrainMesh(planet, g.time, s.cam_r, s.deep_off); }
+                if(g.args.terrain_mesh) { logTerrainMesh(planet, simWorld().time, s.cam_r, s.deep_off); }
                 /* elev is the GEOMETRIC horizon, so a hill can still shadow a frame
                    this calls day; --sky-dim-log's lit= is the hull's own shadow ray. */
                 if(!g.args.sun_place.empty()) { logSunPlace(g, planet); }
@@ -855,7 +855,7 @@ void refreshWorld(Game &g) {
                    "lv=[%s] roll=%s pole=%s spin=%s lon=%s ax1=%s gf=%s camh=%s "
                    "hi=%+.5f rad lo=%+.5f rad "
                    "pan=%s aim=%s pin=%s rmb=%d mmb=%d cap=%d fov=%.1f\n",
-                   g.time, mode, g.focusTargets[g.focusBody].name,
+                   simWorld().time, mode, g.focusTargets[g.focusBody].name,
                    camera->orbitYaw, camera->orbitPitch, camera->distance,
                    camera->forward.x, camera->forward.y, camera->forward.z,
                    camera->up.x, camera->up.y, camera->up.z,
@@ -962,7 +962,7 @@ static void drawOrbitPlane(Game &g, const glm::dmat4 &VP) {
                    "n_orb=(%.6f,%.6f,%.6f) n_ref=(%.6f,%.6f,%.6f) "
                    "node=(%.6f,%.6f,%.6f) ticks=%s "
                    "prg=%s nrm=%s rdl=%s\n",
-                   g.time, ship->frame->building ? "bubble"
+                   simWorld().time, ship->frame->building ? "bubble"
                          : (ship->frame->isRotFrame() ? "rot" : "inertial"),
                    refPlaneName(g.hud.view.ref_plane.mode), inc * 180.0 / std::numbers::pi,
                    n_orb.x, n_orb.y, n_orb.z, n_ref.x, n_ref.y, n_ref.z,
@@ -1091,7 +1091,7 @@ static void drawDockLadder(Game &g) {
            than letting "stopped" look like "never ran". */
         if(g.args.dockhud_log
            && g.logDue(kGateDockHud, g.logClockMs(), g.orbit_log_interval_ms)) {
-            printf("[dockhud] t=%.1fs drawn=0 why=%s\n", g.time,
+            printf("[dockhud] t=%.1fs drawn=0 why=%s\n", simWorld().time,
                    Vehicle::dockWhyToken(s.why));
             fflush(stdout);
         }
@@ -1111,7 +1111,7 @@ static void drawDockLadder(Game &g) {
     const glm::dvec3 org = lad.face - camera->GetRenderOrigin();
     const double faceout = glm::dot(armFace - lad.face, lad.axis);
     const int nearRung = Vehicle::dockRungAt(faceout);
-    const int pu = ladderPulseRung(g.time, Vehicle::kDockRungCount);
+    const int pu = ladderPulseRung(simWorld().time, Vehicle::kDockRungCount);
     glLineWidth(2.0f);
     g.lineshader->Bind();
     const glm::dmat4 VP = glm::dmat4(camera->GetProjection()) * camera->GetView();
@@ -1150,7 +1150,7 @@ static void drawDockLadder(Game &g) {
         printf("[dockhud] t=%.1fs target=\"%s\" port=%s why=%s rungs=%d edge=%.2f m "
                "step=%.2f m face=[%.3f %.3f %.3f] m axis=[%.4f %.4f %.4f] "
                "faceout=%.3f m near=%d drawn=1 pulse=%d rungs\n",
-               g.time, s.b->displayName().c_str(), s.target->def->name.c_str(),
+               simWorld().time, s.b->displayName().c_str(), s.target->def->name.c_str(),
                Vehicle::dockWhyToken(s.why),
                Vehicle::kDockRungCount, Vehicle::kDockRungEdge,
                Vehicle::kDockRungStep, lad.face.x, lad.face.y, lad.face.z,
@@ -1179,7 +1179,7 @@ static std::string alongText(const hsi::Read &r) {
    the ladder changes rung in visible jumps rather than resizing every frame -- what makes it
    read as a ruler. */
 static void drawApproachGates(Game &g) {
-    const hsi::Approach a = hsi::approach(g.ship, g.hsiSite(), g.time);
+    const hsi::Approach a = hsi::approach(g.ship, g.hsiSite(), simWorld().time);
     const bool logDue = g.args.gatehud_log
                      && g.logDue(kGateGateHud, g.logClockMs(), g.orbit_log_interval_ms);
     if(!a.gates.valid) {
@@ -1190,7 +1190,7 @@ static void drawApproachGates(Game &g) {
         if(logDue) {
             StaticBuilding *site = g.hsiSite();
             printf("[gatehud] t=%.1fs site=\"%s\" why=%s funnel=%s end=%s gates=0 along=%s laid=0 drawn=0\n",
-                   g.time, site ? site->display_name.c_str() : "",
+                   simWorld().time, site ? site->display_name.c_str() : "",
                    hsi::whyToken(a.read.why), hsi::funnelToken(a.read),
                    hsi::endToken(a.read),
                    alongText(a.read).c_str());
@@ -1218,7 +1218,7 @@ static void drawApproachGates(Game &g) {
     glDepthMask(GL_FALSE);   // as drawDockLadder above: test on, write off (#1349)
     const glm::dvec3 base = off + O * L.base;
     const glm::dvec3 du = O * L.ru, dv = O * L.rv, dd = O * L.dir;
-    const int pu = ladderPulseRung(g.time, L.count);
+    const int pu = ladderPulseRung(simWorld().time, L.count);
     int laid = 0;
     for(int n = 1; n <= L.count; n++) {
         /* The same square the docking ladder draws, scaled to the gate rather than a rung:
@@ -1249,7 +1249,7 @@ static void drawApproachGates(Game &g) {
         printf("[gatehud] t=%.1fs site=\"%s\" why=%s funnel=%s end=%s gates=%d along=%s step=%.1f m "
                "wide=%.1f m tall=%.1f m base=[%.3f %.3f %.3f] m dir=[%.4f %.4f %.4f] "
                "out=%.1f m near=%d laid=%d drawn=1 pulse=%d rungs\n",
-               g.time, site ? site->display_name.c_str() : "",
+               simWorld().time, site ? site->display_name.c_str() : "",
                hsi::whyToken(a.read.why), hsi::funnelToken(a.read),
                hsi::endToken(a.read),   // "chosen" on every laid row: gateLadder() refuses else (#1287)
                L.count, alongText(a.read).c_str(), L.step, L.wide, L.tall,
@@ -1269,7 +1269,7 @@ static void printPadShadow(const Game &g, const StaticBuilding &p) {
         snprintf(elev_s, sizeof elev_s, "%.2f", p.shadowElevDeg);
     }
     std::printf("[padshadow] t=%.1fs id=%s body=%s elev=%s deg lit=%d march=%d driven=%d\n",
-                g.time, p.id.c_str(), p.parent ? p.parent->name.c_str() : "",
+                simWorld().time, p.id.c_str(), p.parent ? p.parent->name.c_str() : "",
                 elev_s, p.shadowSeen > 0.5f ? 1 : 0, p.shadowMarched ? 1 : 0,
                 p.driven() ? 1 : 0);
     std::fflush(stdout);
@@ -1319,18 +1319,18 @@ void paintWorld(Game &g) {
         // one per home body; StaticBuilding::Draw culls itself off-body
         for(auto *b : planets) {
             for(auto *p : b->pads) {
-                p->Draw(camera, localBody, rf, haze, g.time);
+                p->Draw(camera, localBody, rf, haze, simWorld().time);
                 if(padLog && p->parent == localBody) { printPadShadow(g, *p); }
             }
         }
         /* One frame duration, shared by every drawn disc (#1619): a turn off the SIM clock
            strobes at warp (#1612), and a paused world has nothing to animate. */
-        const double frame_dt = (g.time_accel == 0) ? 0.0
+        const double frame_dt = (simWorld().time_accel == 0) ? 0.0
                               : g.smoothingDt(g.prop_spin_last_ms);
         // Ships in another frame are transformed into the render frame by
         // Vehicle::Draw. The vehicles are one list; a ship's frame is its own.
         for(auto *s : g.vehicles) {
-            s->Draw(camera, rf, frame_dt, haze, g.time);
+            s->Draw(camera, rf, frame_dt, haze, simWorld().time);
         }
     }
 
@@ -1361,7 +1361,7 @@ void paintWorld(Game &g) {
             }
             printf("[jitter] t=%9.3f fdt=%6.2f ticks=%2d alpha=%.3f "
                    "r=%12.1f gap=%10.4f dang=%9.6f\n",
-                   g.time, 1000.0 * fdt, (int)g.logic_ticks, g.accumulator / g.dt,
+                   simWorld().time, 1000.0 * fdt, (int)simWorld().logic_ticks, simWorld().accumulator / g.dt,
                    glm::length(com), gap, dang);
             fflush(stdout);
         }
@@ -1378,7 +1378,7 @@ void paintWorld(Game &g) {
     if(g.world_drawing == true) {
         for(auto&& planet : planets) {
             planet->Draw(camera, sun, rf, !g.args.no_skirt, haze,
-                         g.terrain_shadows, g.time);
+                         g.terrain_shadows, simWorld().time);
         }
     }
 
@@ -1394,11 +1394,11 @@ void paintWorld(Game &g) {
                     planet->DrawAtmosphere(camera, sun, rf);
             };
             if(!g.args.no_ocean) {
-                planet->DrawOcean(camera, sun, rf, g.time, haze);
+                planet->DrawOcean(camera, sun, rf, simWorld().time, haze);
             }
             if(dome_first) draw_atmo();
             if(!g.args.no_clouds && !under_here) {
-                planet->DrawClouds(camera, sun, rf, g.time);
+                planet->DrawClouds(camera, sun, rf, simWorld().time);
             }
             if(!dome_first) draw_atmo();
             /* Rings last: the depth test is what hides the far arc behind the
@@ -1689,7 +1689,7 @@ void paintWorld(Game &g) {
                && g.logDue(kGateRelVel, g.logClockMs(), g.orbit_log_interval_ms)) {
                 printf("[relvel] t=%.1fs target=\"%s\" kind=%s rel_spd=%.4f m/s "
                        "tgt_v=%.4f m/s rel=[%.4f %.4f %.4f]\n",
-                       g.time, rel_name, rel_kind, glm::length(relvel),
+                       simWorld().time, rel_name, rel_kind, glm::length(relvel),
                        glm::length(tv), relvel.x, relvel.y, relvel.z);
                 fflush(stdout);
             }
@@ -1732,7 +1732,7 @@ void paintWorld(Game &g) {
             }
             printf("[tgtmark] t=%.1fs target=\"%s\" kind=%s com=[%.3f %.3f %.3f] m "
                    "r_f=%.1f m cam=[%.3f %.3f %.3f] m dist=%.1f m dir=%s drawn=%d\n",
-                   g.time, xt->name, kindName(xt->kind()), tgt_pt.x, tgt_pt.y,
+                   simWorld().time, xt->name, kindName(xt->kind()), tgt_pt.x, tgt_pt.y,
                    tgt_pt.z, glm::length(tstate.r), camera->pos.x, camera->pos.y,
                    camera->pos.z, dist, dirbuf, placed ? 1 : 0);
             fflush(stdout);
