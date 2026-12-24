@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "guidance.h"   // AscentLaw (Band 3a ascent carry; light: orbit.h + glm, no SDL)
+#include "flightlog.h"  // FlightSummary + EndingTally (B2 pending-ending carrier; light: science.h, no SDL)
 
 class PhysicsEngine;
 class Vehicle;    // vehicle.h -- the list + ship pointers below are non-owning
@@ -166,6 +167,11 @@ struct World {
        carrier, not world state (P2 skips it). */
     std::vector<DiedEntry> died;
 
+    /* B2: the pending-ending carrier. loseVehicleToImpact sets it when the ACTIVE ship
+       dies; runPendingEnding runs the tail the SAME frame (the scene switch cannot lag).
+       DEFAULTS ARE LAW: empty. Engagement IS the flag; transient, not world state. */
+    std::optional<FlightSummary> pendingEnding;
+
     /* Wall-clock log gates (--orbit-interval). DEFAULTS ARE LAW: boot assigns
        both from args (main.cpp, after create_physics); the defaults are the CLI
        defaults, so an unassigned read is correct. */
@@ -206,6 +212,12 @@ struct World {
        Game -- neither loses the active ship, so neither needs a Game-state tail. */
     void cullFarDebris(const Inputs &in, Sink &sink, View &view);
     void updateDocking(const Inputs &in, Sink &sink, View &view);
+
+    /* B2: the impact ending. loseVehicleToImpact retires + sets pendingEnding (the tail
+       runs in Game::runPendingEnding); endFlight ends a flight, banking science only when
+       bankScience -- the wreck path passes science=nullptr. */
+    void loseVehicleToImpact(Vehicle *v, double speed, const Inputs &in, Sink &sink, View &view);
+    EndingTally endFlight(Vehicle *v, FlightSummary &fs, bool bankScience, Career *science);
 
     /* Band 3c: the one door a live hull dies by (#297). The SIM half runs now --
        out of the fleet, out of the focus pointers, out of the Bullet world -- and

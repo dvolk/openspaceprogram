@@ -276,7 +276,7 @@ static void reportImpacts(Game &g, double t) {
        World::vehicles, and both walks above are reading that list. A hull lost here is
        out of the list before the substep loop's next pass and before updateDocking(). */
     for(const std::pair<Vehicle *, double> &d : doomed) {
-        g.loseVehicleToImpact(d.first, d.second);
+        simWorld().loseVehicleToImpact(d.first, d.second, g.inputs, g.sink, g.view);
     }
 }
 

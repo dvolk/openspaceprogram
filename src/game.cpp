@@ -2995,7 +2995,9 @@ static void reobserveEndOfFlight(Vehicle *v, double time) {
 
 /* The steps both endings ran as copies (#1558). One place: the copies had to move together on
    every change, and nothing but a bed was watching whether they did. */
-EndingTally Game::endFlight(Vehicle *v, FlightSummary &fs, bool bankScience) {
+EndingTally World::endFlight(Vehicle *v, FlightSummary &fs, bool bankScience, Career *science) {
+    assert(sys != nullptr);                       // borrowed, ctor-wired: the crew path reads it
+    assert(!bankScience || science != nullptr);   // the bank path is the only science reader
     fs.shipName = v->displayName();
     fs.log = v->flog;
     fs.end_t = simWorld().time;
@@ -3020,8 +3022,8 @@ EndingTally Game::endFlight(Vehicle *v, FlightSummary &fs, bool bankScience) {
         fs.lostExperiments = 0;
         fs.lostCrew = 0;
         std::map<std::string, double> bodyMult;
-        for(TerrainBody *b : sys.bodies) { bodyMult[b->name] = b->science_mult; }
-        const RecoverSummary rec = recoverMany(science, findings, bodyMult, simWorld().time);
+        for(TerrainBody *b : this->sys->bodies) { bodyMult[b->name] = b->science_mult; }
+        const RecoverSummary rec = recoverMany(*science, findings, bodyMult, simWorld().time);
         fs.scienceGained = rec.gained;
         fs.repeatScience = rec.repeat;
         fs.newExperiments = rec.fresh;
@@ -3030,8 +3032,7 @@ EndingTally Game::endFlight(Vehicle *v, FlightSummary &fs, bool bankScience) {
     }
 
     /* The crew come home: suits peel off to the launch pad before the ship dies (part.h: a
-       kerbal is a Part at one place). `afoot` rather than `home`: this function dereferences
-       Game::home, and a local of the same name invites the wrong guess (#291). */
+       kerbal is a Part at one place). */
     int carried = 0;
     for(Part *suit : afoot) {
         Part *cap = suit->container;
@@ -3040,11 +3041,11 @@ EndingTally Game::endFlight(Vehicle *v, FlightSummary &fs, bool bankScience) {
         // what the crew actually walk home with, so a wreck's 0 is a fact the bed can break.
         carried += (int)suit->experiments.size();
         // returnCrew unowns the suit and whatever its pockets hold.
-        returnCrew(sys, suit);
+        returnCrew(*this->sys, suit);
     }
-    /* Retirement + the focus sweep are the CALLERS': recoverActive and
-       loseVehicleToImpact each do them (the latter's scene switch mid-tick -- the
-       flight scene cannot draw shipless). endFlight ends the flight, not buries it. */
+    /* Retirement + the focus sweep are the CALLERS': recoverActive does them inline;
+       loseVehicleToImpact's scene switch rides the pending-ending carrier (same frame --
+       the flight scene cannot draw shipless). endFlight ends the flight, not buries it. */
     EndingTally t;
     t.crewHome = (int)afoot.size();
     t.carried = carried;
@@ -3058,6 +3059,19 @@ EndingTally Game::endFlight(Vehicle *v, FlightSummary &fs, bool bankScience) {
 void Game::takeHubFloor() {
     enterSpaceCenter(*this);
     setWinOpen(W_FlightSummary, true);
+}
+
+/* The crash-ending tail (#1685 B2): World::loseVehicleToImpact set pendingEnding when the
+   ACTIVE ship died; the scene switch cannot lag a frame (shipless flight draw segfaults),
+   so this runs it the same frame -- re-focus, hub floor, journal. */
+void Game::runPendingEnding() {
+    if(!simWorld().pendingEnding) { return; }
+    flightSummary = *simWorld().pendingEnding;
+    simWorld().pendingEnding.reset();
+    syncShipFocus();
+    takeHubFloor();
+    printFlightJournal(*this, flightSummary);
+    fflush(stdout);
 }
 
 /* Recover the active vessel -- the end of a flight. Unlike ui_remove_vehicle this
@@ -3084,7 +3098,7 @@ void Game::recoverActive() {
               name.c_str());
         return;
     }
-    endFlight(v, flightSummary, true);
+    simWorld().endFlight(v, flightSummary, true, &science);
     // Adapter-side ending: retire + re-focus run synchronously here (Game::retire
     // drains the adapter half inline), as they always have -- no deferral.
     retire(v);
@@ -3112,7 +3126,7 @@ void Game::recoverActive() {
 /* #1553: the impact half of a mission's end, deliberately NOT recoverActive with a flag:
    the science is lost rather than banked, and the crew still come home -- a destroyed hull
    is not a dead crew, and the roster belongs to the career, not to the vessel. */
-void Game::loseVehicleToImpact(Vehicle *v, double speed) {
+void World::loseVehicleToImpact(Vehicle *v, double speed, const Inputs &in, Sink &sink, View &view) {
     /* An EVA kerbal is a vehicle too, and this is not the model for killing one: there
        is no hull to lose and no summary to show. #1556 asks what an impact should cost. */
     if(v == nullptr || v->isEva()) { return; }
@@ -3128,44 +3142,39 @@ void Game::loseVehicleToImpact(Vehicle *v, double speed) {
     // The summary's SoI journal ends on the frame the hull died, not the last one
     // switchFrames happened to run.
     reobserveEndOfFlight(v, simWorld().time);
-    const EndingTally t = endFlight(v, fs, false);
+    const EndingTally t = endFlight(v, fs, false, nullptr);
     fs.lostCrew = t.crewHome;
 
     /* Retire NOW: the sim half and its "[vehicle] retired" row stay mid-tick, in
        today's order ahead of the [lost]/[science] rows. The uniform adapter half
        (part windows, planner, latches) defers to the frame-top sweep (#1685 3c). */
     simWorld().retire(v);
-    // The focus sweep is NOT deferred: render.cpp's invariant (#208) reads the
-    // focus this same frame, and the "ship" entry only lives while a ship does.
-    syncShipFocus();
 
     if(t.crewHome > 0) {
         // `carried` is 0 for a wreck because endFlight empties the pockets -- if that clear
         // ever goes missing, this row says 1 and #1553-e goes red with it.
-        printf("[lost] %d crew returned to the roster from '%s' carrying %d finding(s)\n",
+        sink.printf("[lost] %d crew returned to the roster from '%s' carrying %d finding(s)\n",
                t.crewHome, name.c_str(), t.carried);
     }
-    printf("[lost] t=%.1f vessel='%s' speed=%.2f experiments_lost=%d crew_home=%d "
+    sink.printf("[lost] t=%.1f vessel='%s' speed=%.2f experiments_lost=%d crew_home=%d "
            "active=%d\n",
            simWorld().time, name.c_str(), speed, fs.lostExperiments, t.crewHome,
            wasActive ? 1 : 0);
     if(!t.findings.empty()) {
-        printf("[science] %zu finding(s) lost with '%s' -- not banked\n",
+        sink.printf("[science] %zu finding(s) lost with '%s' -- not banked\n",
                t.findings.size(), name.c_str());
         for(const Experiment &e : t.findings) {
-            printf("[science]   lost: %s%s\n", experimentName(e).c_str(),
+            sink.printf("[science]   lost: %s%s\n", experimentName(e).c_str(),
                    measured(e).c_str());
         }
     }
-    /* Only the hull you were FLYING takes the floor: the summary, the hub (#1557).
-       The tail runs mid-tick -- the scene switch cannot lag a frame, or the flight
-       scene draws shipless. cancelAscent's rule: the clock comes back, never up. */
+    /* Only the hull you were FLYING ends a mission: the clock comes back (cancelAscent's
+       rule, never up), and the summary rides the pending-ending carrier -- the scene
+       switch runs the same frame in Game::runPendingEnding (#1685 B2). */
     if(wasActive) {
-        flightSummary = fs;
         if(simWorld().time_accel > 1) { simWorld().time_accel = 1; }
-        takeHubFloor();
-        printFlightJournal(*this, flightSummary);
+        simWorld().pendingEnding = fs;
     }
     fflush(stdout);
-    toast("%s destroyed on impact", name.c_str());
+    simToast(sink, view, in.clock.logNowMs() * 0.001, "%s destroyed on impact", name.c_str());
 }

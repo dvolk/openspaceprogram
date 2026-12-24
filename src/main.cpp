@@ -2147,6 +2147,10 @@ int main(int argc, char **argv)
         game.fireHooks(kHookPostUpdate);
         pf_b = std::chrono::steady_clock::now();
 
+        /* The crash-ending tail (#1685 B2): the sim set pendingEnding mid-step; run the
+           scene switch + summary same frame, before the render block re-reads the scene. */
+        game.runPendingEnding();
+
         /* Run the finished jobs' continuations BEFORE the UI reads the state they
            wrote. --hold-jobs (test hook, #748) skips this inside its span: the
            worker still runs the sweep, so the window draws the PREVIOUS picture

@@ -1146,15 +1146,11 @@ struct Game {
     /* Refuses unless grounded on the home body (--recover-anywhere lifts that).
        Unlike ui_remove_vehicle this allows the last vessel. */
     void recoverActive();
-    /* #1553: an impact past the destroy threshold ends the mission: the science aboard
-       is NOT banked, the crew still come home, the summary reads as a loss. Called from
-       tick.cpp's impact seam, after the substep's victims are collected. */
-    void loseVehicleToImpact(Vehicle *v, double speed);
-    /* The steps both endings share (#1558): summary header, findings, crew.
-       bankScience=false is a wreck -- findings counted against the flight, not banked.
-       Retirement + focus sweep are the callers'; they re-observe and print first. */
-    EndingTally endFlight(Vehicle *v, FlightSummary &fs, bool bankScience);
     void takeHubFloor();
+    /* The crash-ending tail (#1685 B2): World::loseVehicleToImpact sets pendingEnding when
+       the ACTIVE ship dies; this runs it the same frame -- re-focus, take the hub floor,
+       journal. The scene switch cannot lag a frame, or the flight scene draws shipless. */
+    void runPendingEnding();
     /* #1276: a launch pad or runway tops the hull up: every tank the hull was BUILT
        to carry (Part::capacityOf > 0) refills via Part::fillTanks(), the same top-up
        that seeds a fresh hull (#383); a tank above its catalog ceiling keeps the
