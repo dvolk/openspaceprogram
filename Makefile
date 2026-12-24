@@ -552,6 +552,12 @@ $(TESTDIR)/test_fuel: $(TESTDIR)/obj/test_fuel.o $(TBASE)
 $(TESTDIR)/test_power: $(TESTDIR)/obj/test_power.o $(TBASE)
 	$(CXX) -O2 -Wl,--gc-sections -o $@ $^ $(TSYS)
 
+# The headless sim kernel (#1685 P1): steps a parked ship with no SDL_Init.
+# Links the real physics chain like test_power -- the engine is stack-owned,
+# never created through the process global.
+$(TESTDIR)/test_physics_kernel: $(TESTDIR)/obj/test_physics_kernel.o $(TBASE)
+	$(CXX) -O2 -Wl,--gc-sections -o $@ $^ $(TSYS)
+
 # Pure graph logic; links TCOMMON only for ~Vehicle teardown symbols.
 $(TESTDIR)/test_staging: $(TESTDIR)/obj/test_staging.o $(TBASE)
 	$(CXX) -O2 -Wl,--gc-sections -o $@ $^ $(TSYS)
@@ -796,7 +802,7 @@ TESTS = test_frames test_spawn test_attitude test_slew3d test_gimbal test_actuat
         test_orbit test_orbitsample test_transfer test_porkchop test_surfmap test_eva \
         test_terrain test_drag test_solar test_groundtemp test_audio test_jet test_jobs test_orbitmap test_orbitcam \
         test_pick test_settings test_keys test_cli test_fmt test_resdir test_recorder test_retrograde test_skybox \
-        test_belts test_railangles test_scenarios test_buildings test_orient test_hooks test_glslname test_lookhist test_wavesource test_skylaw test_partslaw test_worldstamp
+        test_belts test_railangles test_scenarios test_buildings test_orient test_hooks test_glslname test_lookhist test_wavesource test_skylaw test_partslaw test_worldstamp test_physics_kernel
 
 # Short-name aliases: `make test_fuel` builds + runs one test (from the repo
 # root -- some need res/). `make test` runs the whole set.

@@ -138,6 +138,11 @@ void create_physics(void) {
 }
 
 void PhysicsEngine::Draw(const Camera * camera) {
+    if(debugDrawer == nullptr) {
+        debugDrawer = std::make_unique<GLDebugDrawer>();
+        debugDrawer->init();   // init() sets the wireframe mode
+        dynamicsWorld->setDebugDrawer(debugDrawer.get());
+    }
     debugDrawer->lineBuffer.clear();
     // set BEFORE debugDrawWorld: drawLine subtracts it as the buffer fills
     debugDrawer->renderOrigin = camera->GetRenderOrigin();
@@ -158,11 +163,8 @@ PhysicsEngine::PhysicsEngine() {
 
     dynamicsWorld->setGravity(btVector3(0, 0, 0));
     dynamicsWorld->setApplySpeculativeContactRestitution(true);
-
-    debugDrawer = new GLDebugDrawer;
-    debugDrawer->init();
-    dynamicsWorld->setDebugDrawer(debugDrawer);
-    debugDrawer->setDebugMode(btIDebugDraw::DBG_DrawWireframe);
+    // The debug drawer is GL; Draw() builds it on first use, so constructing
+    // an engine headlessly (no context) is legal (#1685 P1).
 }
 
 PhysicsEngine::~PhysicsEngine() {

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <glm/glm.hpp>
+#include <memory>
 #include <utility>
 #include <vector>
 
@@ -82,7 +83,9 @@ private:
     btSequentialImpulseConstraintSolver *solver;
     btDiscreteDynamicsWorld *dynamicsWorld;
     int n_terrain_colliders = 0;
-    GLDebugDrawer *debugDrawer;
+    /* GL-bound (shader + VAO), so built on the first Draw(): an engine that
+       is never drawn -- a headless kernel test (#1685 P1) -- touches no GL. */
+    std::unique_ptr<GLDebugDrawer> debugDrawer;
 };
 
 btRigidBody *addTerrainCollision(Mesh *m, const glm::dvec3 &anchor);
