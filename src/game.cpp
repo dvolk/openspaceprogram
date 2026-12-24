@@ -59,6 +59,9 @@ Game::Game(Sink &sink, Renderer &display, PostFX *postfx, CrewRoster &roster,
     // (drop) mid-tick. Wired here, before any tick; asserted at the use sites.
     simWorld().roster = &roster;
     simWorld().partSels = &part_sels;
+    // S4.8: openRecorder borrows the identity strings to compose the trace path.
+    simWorld().gameId = &gameId;
+    simWorld().gameName = &gameName;
 
     // The live accumulator's wall base (#1685 P1 step 4): seeded at construction,
     // exactly as the Game member it replaces was. The scripted branch never reads
@@ -1175,14 +1178,16 @@ std::string Game::ensureGameDir() {
     return datadir::saves() + "/" + gameId;
 }
 
-/* The flight recorder's file (#662). Opened from the tick, at the first sample
+/* The flight recorder's file (#662, S4.8). Opened from the tick, at the first sample
    that is due: a run that claimed a game NAME writes its trace beside its saves,
    one without (--startship) writes under the data dir's flights/. The gate is
-   gameId, not "has a slot" (#1102). A row's t= counts the LOG clock, not simWorld().time (#304). */
-bool Game::openRecorder(Uint32 now_ms) {
+   gameId, not "has a slot" (#1102). A row's t= counts the LOG clock, not time (#304).
+   gameId/gameName are borrowed from Game (ctor-wired); asserted at the top. */
+bool World::openRecorder(uint32_t now_ms) {
+    assert(gameId != nullptr && gameName != nullptr);
     assert(rec.f == nullptr && !rec.failed);
-    const std::string dir = gameId.empty() ? datadir::flights()
-                                           : (datadir::saves() + "/" + gameId);
+    const std::string dir = gameId->empty() ? datadir::flights()
+                                            : (datadir::saves() + "/" + *gameId);
     datadir::make_dir(dir);
 
     const std::time_t now = std::time(nullptr);
@@ -1198,7 +1203,7 @@ bool Game::openRecorder(Uint32 now_ms) {
     /* The vessel's DISPLAY name: staging hands control to another vessel, but
        the trace keeps this name -- the flight's start name, like a flight
        number, not of whatever hull is flying at the end. */
-    std::string who = (simWorld().ship != nullptr) ? simWorld().ship->displayName() : gameName;
+    std::string who = (ship != nullptr) ? ship->displayName() : *gameName;
     for(char &c : who) {
         if(!std::isalnum((unsigned char)c) && c != '_' && c != '-' && c != '.') { c = '_'; }
     }
@@ -1229,9 +1234,9 @@ bool Game::openRecorder(Uint32 now_ms) {
     rec.rows = 0;
     fprintf(rec.f, "#rec v%d channels=%s\n", kRecVersion, recChannels());
     fprintf(rec.f, "#ship=\"%s\" interval_ms=%u t0=%.3f\n",
-            who.c_str(), simWorld().record_interval_ms, simWorld().time);
+            who.c_str(), record_interval_ms, time);
     fflush(rec.f);
-    printf("record: %s (one row per %u ms)\n", rec.path.c_str(), simWorld().record_interval_ms);
+    printf("record: %s (one row per %u ms)\n", rec.path.c_str(), record_interval_ms);
     fflush(stdout);
     return true;
 }

@@ -2474,14 +2474,14 @@ int main(int argc, char **argv)
        flight: the recorder's identity lives on Game, and a run that goes back to
        the title and starts again keeps writing the same trace. fclose is what
        makes the file readable the moment the process exits. */
-    if(game.rec.f != nullptr) {
-        std::fclose(game.rec.f);
-        game.rec.f = nullptr;
+    if(simWorld().rec.f != nullptr) {
+        std::fclose(simWorld().rec.f);
+        simWorld().rec.f = nullptr;
         /* ring= is the OTHER sink (#972): printed so the two agree on camera. It
            legitimately trails rows when a load cleared the ring while the file
            stayed open (Game::clearEphemeralState). */
-        printf("record: %ld rows, ring=%d -> %s\n", game.rec.rows,
-               game.rec.ring.count, game.rec.path.c_str());
+        printf("record: %ld rows, ring=%d -> %s\n", simWorld().rec.rows,
+               game.rec.ring.count, simWorld().rec.path.c_str());
         fflush(stdout);
     }
 

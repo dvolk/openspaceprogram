@@ -5,6 +5,7 @@
 #include <array>
 #include <cassert>
 #include <cstdint>
+#include <cstdio>
 #include <memory>
 #include <optional>
 #include <string>
@@ -61,6 +62,17 @@ enum class StageOutcome {
     NoHull,            // no ship, or an EVA kerbal: nothing to press
 };
 const char *stageOutcomeName(StageOutcome o);   // the outcome in words, for the log line
+
+/* The flight recorder's FILE channel (#662, S4.8): moved off Game so the step
+   writes the trace without a Game. The ring + transport stay Game-side (View
+   binds them). DEFAULTS ARE LAW: f=null (not recording), failed=false, rows=0. */
+struct RecorderFile {
+    std::FILE *f = nullptr;
+    bool failed = false;       // the open failed: say it once, then stay quiet
+    std::string path;
+    uint32_t started_ms = 0;   // the log clock when the trace opened
+    long rows = 0;
+};
 
 /* The sim's world, owned. UI/scene fields are deliberately NOT at home:
    tick() reads those today (architecture.md P1), and World is where they
@@ -135,6 +147,13 @@ struct World {
     std::vector<ProxNeighbour> prox_;
     double prox_stamp_ = -1.0;
 
+    /* S4.8: the flight recorder's FILE channel (#662). openRecorder composes the
+       path from the borrowed identity (gameId/gameName, ctor-wired like sys); the
+       ring + transport stay Game-side (View binds them). */
+    RecorderFile rec;
+    const std::string *gameId = nullptr;
+    const std::string *gameName = nullptr;
+
     /* Wall-clock log gates (--orbit-interval). DEFAULTS ARE LAW: boot assigns
        both from args (main.cpp, after create_physics); the defaults are the CLI
        defaults, so an unassigned read is correct. */
@@ -170,6 +189,11 @@ struct World {
     bool anySuitHangsOn(const Vehicle *v) const;
     const char *railRefusalReason(const Vehicle *v) const;
     void dropPartWindowsFor(Vehicle *ship);
+
+    /* S4.8: open the trace file at the first due sample (#662). The path is composed
+       from the borrowed gameId/gameName + the ship's display name; now_ms is the
+       tick's log-clock reading. False = could not open, printed once then left. */
+    bool openRecorder(uint32_t now_ms);
 };
 
 /* The one world: a TU-local static in physics.cpp; this is the reach point for

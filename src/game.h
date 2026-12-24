@@ -746,16 +746,10 @@ struct Game {
     // jobs.poll() runs the finished jobs' main-thread continuations (job.h).
     JobRunner jobs;
 
-    /* --- flight recorder (#662) --- A trace's identity sits HERE, not on a
-       Vehicle: staging hands control to a different Vehicle and #297 retires the
-       dropped half, so a vessel-hung recorder would close its own file mid-flight.
+    /* --- flight recorder ring + transport (#662, #972) --- The FILE channel moved
+       to World (S4.8); the ring + transport stay Game-side (View binds them).
        A row's t= counts the log clock (logClockMs), which never runs backwards (#304). */
     struct Recorder {
-        std::FILE *f = nullptr;    // null = not recording
-        bool failed = false;       // the open failed: say it once, then stay quiet
-        std::string path;
-        Uint32 started_ms = 0;     // the log clock when the trace opened
-        long rows = 0;
         /* The Recorder window's history (#972). Filled at the same gate and from
            the same sampler as the rows, whether or not --record is on: two samplers
            is how a graph and a trace start disagreeing. ring_t0_ms is the RING's
@@ -770,11 +764,6 @@ struct Game {
         bool paused = true;
     };
     Recorder rec;
-    /* Open the trace (game.cpp): called from the tick, the first time a row is due,
-       so the game dir it lands in is whatever the run has claimed by then. now_ms is
-       that tick's logClockMs reading -- rows count from it, first reads t=0. False =
-       could not open, printed once then left: a broken recorder must not spam. */
-    bool openRecorder(Uint32 now_ms);
 
     /* --sim-steps (cli.cpp) makes a scripted run reproducible (#472): one tick's
        worth of accumulator per frame, and a fixed number of FRAMES. Off rails a frame

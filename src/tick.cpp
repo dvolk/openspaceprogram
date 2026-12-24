@@ -1799,14 +1799,14 @@ void tick(Game &g) {
                     g.view.rec_ring.push(RecPoint{.s = s, .sim_t = simWorld().time});
                 }
                 if(g.inputs.log.record &&
-                   (g.rec.f != nullptr ||
-                    (!g.rec.failed && g.openRecorder(now_ms)))) {
-                    s.t = (now_ms - g.rec.started_ms) / 1000.0;
+                   (simWorld().rec.f != nullptr ||
+                    (!simWorld().rec.failed && simWorld().openRecorder(now_ms)))) {
+                    s.t = (now_ms - simWorld().rec.started_ms) / 1000.0;
                     char row[1024];
                     const int wrote = recRow(s, row, sizeof row);
                     if(wrote > 0) {   // -1 = the row did not fit, so none was written
-                        fprintf(g.rec.f, "[rec] %s\n", row);
-                        g.rec.rows++;
+                        fprintf(simWorld().rec.f, "[rec] %s\n", row);
+                        simWorld().rec.rows++;
                     }
                 }
             }
