@@ -104,7 +104,7 @@ static RecSample recSample(Vehicle &v, const ShipView &view, double t) {
     s.burns = loss.burns;
     /* #972: the hull's own dock count, so a trace can say WHERE it changed size. A
        reading, not a derivation: undock mints a vessel and absorbShip retires the
-       target, and neither reassigns Game::ship -- this column is the only marker. */
+       target, and neither reassigns World::ship -- this column is the only marker. */
     s.seams = (int)v.seams.size();
     /* #1333: the fuel side of the burn. flow is the drain's own published figure
        (Vehicle::lastPropFlow, written by ApplyThrust from FuelDraw::drawn and cleared
@@ -122,7 +122,7 @@ static RecSample recSample(Vehicle &v, const ShipView &view, double t) {
 static constexpr double kUnderGroundReport = 10.0;
 
 /* A vessel this substep is going to lose, with its worst contact. Collected because
-   retire() erases from Game::vehicles while the reports below are still walking it, and
+   retire() erases from World::vehicles while the reports below are still walking it, and
    one hull can take several contacts in one substep. */
 static void noteDoomed(std::vector<std::pair<Vehicle *, double>> &doomed,
                        Vehicle *v, double speed) {
@@ -273,7 +273,7 @@ static void reportImpacts(Game &g, double t) {
     reportSuspensionImpacts(g, t, doomed);
     reportWaterImpacts(g, t, doomed);
     /* Now, and only now: loseVehicleToImpact() retires, which erases from
-       Game::vehicles, and both walks above are reading that list. A hull lost here is
+       World::vehicles, and both walks above are reading that list. A hull lost here is
        out of the list before the substep loop's next pass and before updateDocking(). */
     for(const std::pair<Vehicle *, double> &d : doomed) {
         g.loseVehicleToImpact(d.first, d.second);
@@ -631,7 +631,7 @@ void tick(Game &g) {
                            dry ? (due ? " + dry" : "tanks dry") : "");
                     /* The flying stack stays the hull the law was armed on:
                        extractSubtreeAsShip keeps the parent's parts in the parent and
-                       stageVehicle never reassigns Game::ship, so neither needs
+                       stageVehicle never reassigns World::ship, so neither needs
                        repointing (asserted -- if that changes, the law flies a husk). */
                     assert(simWorld().ship == g.ascent_ship);
                     /* Tell the law back what happened (#941): its only feedback was
@@ -696,7 +696,7 @@ void tick(Game &g) {
             /* Sync every hull's star, but bill only the active one. Vehicle::Draw()
                reads sunlit() for every hull on screen, and a load opens paused, so a
                hull that never synced would paint full sun on the night side (#1050).
-               powerTick stays simWorld().ship-only: it carries the brown-out latch, and a
+               powerTick stays ship-only: it carries the brown-out latch, and a
                stopped world bills the hull nobody is reading about. */
             for(auto *s : vehicles) { s->syncInsolation(g.sun); }
             simWorld().ship->powerTick(0.0);
@@ -901,7 +901,7 @@ void tick(Game &g) {
 
         /* --mass-log: every vehicle on the SAME tick, so a split's mass can
            be added up -- the survivor of a decoupler is a different Vehicle
-           from simWorld().ship, and a per-ship sample taken on different ticks is not
+           from the ship, and a per-ship sample taken on different ticks is not
            one snapshot of the fleet (#367). */
         if(g.inputs.log.mass_log) {
             if(g.logDue(kGateMass, g.logClockMs(), kStateLogMs)) {

@@ -256,7 +256,7 @@ void TransferPlanner::update(const glm::dvec3 &com, const glm::dvec3 &vel) {
                 xferTargets.push_back({.name = b->name.c_str(), .body = b});
             }
         }
-        /* Sibling vessels: Game::vehicles filtered to the subject's SoI body.
+        /* Sibling vessels: World::vehicles filtered to the subject's SoI body.
            Every entry is flyable -- a seated kerbal is a seat on its capsule's
            Part (part.h), never a target here. */
         for(auto *s : simWorld().vehicles) {

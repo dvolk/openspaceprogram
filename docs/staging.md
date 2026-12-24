@@ -151,7 +151,7 @@ the ring). Across a stage boundary the RCS SETTINGS travel (§3 above); the RCS
 capability never needed the counter.
 
 **The dropped stage's fate** (#938, open — "Where does a dropped stage go?"):
-it is a `Vehicle` in `Game::vehicles` with its own physics. It parks when
+it is a `Vehicle` in `World::vehicles` with its own physics. It parks when
 `canRail()` admits it (grounded or vacuum); an airborne, uncrewed, seam-less,
 unflyable hull beyond `--cull-radius` (default 25 km, cli.h:276) is retired by
 `Game::cullFarDebris` (game.cpp:2280) — "airborne, unflyable, worthless, and out
@@ -484,7 +484,7 @@ vehicle.cpp / game.cpp:
   is a bug, not a state -- and since no build config defines NDEBUG, this trips
   in the release binary too."
 - `ApplyThrust`: `assert(drew.ok)` after every sized draw (jets and rockets).
-- tick.cpp: `assert(g.ship == g.ascent_ship)` after an autopilot press — "if
+- tick.cpp: `assert(World::ship == g.ascent_ship)` after an autopilot press — "if
   that changes, the law flies a husk"; guidance.cpp: `assert(!c.burn || aimed)`.
 - shipdef.h: the `kResources` static_asserts (enum order, distinct fileKeys) —
   the table `partPropellantMass`/`partDryMass` index by position.

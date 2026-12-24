@@ -30,7 +30,7 @@ struct World {
 
     /* The fleet (#1685 P1 S4.6 Band 1). DEFAULTS ARE LAW (S4.5): carry verbatim.
        vehicles is in spawn order -- hulls die BEFORE their bodies (resetWorld)
-       or the tick follows freed memory; non-owning, Game's retire owns objects. */
+       or the tick follows freed memory. World owns the list; Game owns hulls. */
     std::vector<Vehicle *> vehicles;
 
     // The player-controlled ship (every vessel is in vehicles above).

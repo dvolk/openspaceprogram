@@ -1370,7 +1370,7 @@ struct Game {
        sim request (order matters, or the impact frame paints a faded flash). Not
        the world step -- a headless replay has no screen to flash. */
     void updateImpactFlash();
-    /* The one way a live Vehicle dies: out of Game::vehicles, out of every reference
+    /* The one way a live Vehicle dies: out of World::vehicles, out of every reference
        the Game and planner hold, and out of the physics world -- then parked in
        `retired` until the next sweep frees it. After this only the caller's own
        surgery may touch `v`; the object stays VALID so captured pointers can't dangle. */
@@ -1423,7 +1423,7 @@ std::vector<Part *> vehicleSeats(Vehicle *v);
 Part *firstVehicleSeat(Vehicle *v);
 /* Display name for a person: their owned profile, else empty. */
 std::string seatName(const Part *suit);
-/* Free kerbals are the isEva entries of Game::vehicles; a seated crew member is
+/* Free kerbals are the isEva entries of World::vehicles; a seated crew member is
    not a vehicle at all (part.h). Walked into a reused buffer (cleared here), for
    per-frame callers. */
 void freeKerbalsInto(const std::vector<Vehicle *> &vehicles,

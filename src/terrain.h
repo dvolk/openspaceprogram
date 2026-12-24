@@ -314,7 +314,7 @@ struct TerrainBody {
 
     ~TerrainBody();   // terrain.cpp (needs the complete StaticBuilding)
 
-    // Space pads only; vehicles live in Game::vehicles.
+    // Space pads only; vehicles live in World::vehicles.
     std::vector<StaticBuilding *> pads;
 
     COLOUR (*colour_func)(float v, float vmin, float vmax) = nullptr;

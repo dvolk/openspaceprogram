@@ -4,7 +4,7 @@
 # reportWaterImpacts loses the [lost] row and reddens this bed alone. Pairs with 1666-a,
 # which forbids [lost] at 14 m/s: the two bracket the policy. Measured off --sim-steps 1500
 # (25.00 s of sim, machine-independent, #1483): splash row t=4.422 speed=41.47, [lost]
-# t=4.4, and no [water] row after t=4.0 because the hull is out of Game::vehicles before the
+# t=4.4, and no [water] row after t=4.0 because the hull is out of World::vehicles before the
 # log gate runs again. The 35..48 band is the free fall from alt=100 in Kerbin's 9.76 m/s2
 # plus the 1 m/s asked downward.
 NAME splash-destroys

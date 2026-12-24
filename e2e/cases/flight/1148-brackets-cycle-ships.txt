@@ -9,7 +9,7 @@
 # row -- and the brackets, which read as back-and-forth, went to the fleet.
 #
 # What the walk covers: the whole fleet, not one body or the camera's neighbourhood.
-# Every vehicle in g.vehicles is selectable (a seated kerbal is a seat on its
+# Every vehicle in World::vehicles is selectable (a seated kerbal is a seat on its
 # capsule Part, not a vessel -- part.h), and a walking kerbal cycles too. The
 # ticket's "later we might limit it to vicinity or same body" is deliberately not
 # implemented; eight start ships are all on Kerbin, so this case cannot tell the two

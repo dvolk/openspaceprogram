@@ -380,7 +380,7 @@ score=…)").
 `validate_world_buildings`, place the buildings BEFORE the build (a bubble
 pose resolves its frame against the pads, #850), preflight, `buildSaveWorld`,
 and only then `installSystem` — the point of no return, which empties
-`Game::vehicles` (the commit takes `fleetAlreadyGone = true`). A refusal
+`World::vehicles` (the commit takes `fleetAlreadyGone = true`). A refusal
 before the switch costs nothing; a throw AFTER it says so honestly: "the
 previous career is gone; landing on the title".
 
@@ -393,7 +393,7 @@ the slot sits under a `saves/` parent); and the active ship in its three
 states (#270 — the assert that the slug resolves rides on
 `saveMetaFromJson` having refused the alternative).
 
-Ship order is save order: `g.vehicles` is replaced in `meta.ships` order,
+Ship order is save order: `World::vehicles` is replaced in `meta.ships` order,
 which is what makes a load→resave round trip keep its v0/v1/… put (e2e
 `save/181-resave-round-trip` diffs the two trees by hand — a field the writer
 drops or the reader misreads shows up in the output instead of as a ship
@@ -458,7 +458,7 @@ violation is a code bug; player data refuses with a sentence.
   refuses); `assert(v->dockTargetShip == nullptr || slugs.count(...))` — the
   slug map is pointer-keyed, so a recycled address would resolve to a VALID
   slug for the wrong ship.
-- `save_game`: `assert(g.ship == nullptr || slugs.count(g.ship))` — the active
+- `save_game`: `assert(World::ship == nullptr || slugs.count(World::ship))` — the active
   ship is a vehicle the player is flying, so it is in the list the walk took.
 - The builders assert what the validators refused: the part def exists, the
   parent uid was seen, the roster entry was found, the active slug resolves.

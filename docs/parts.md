@@ -175,7 +175,7 @@ function rather than in a printer and its two callers:
   `--impact-destroy`, `SaveMeta.impact_damage` / `impact_destroy` — and a command-line flag
   beats the save (`cli_given`), like the exhaust and hull-lift scales.
 * Destruction is collected per substep and applied after both impact walks, because
-  `Game::retire()` erases from `Game::vehicles` while those walks are reading it.
+  `Game::retire()` erases from `World::vehicles` while those walks are reading it.
 * A lost hull is not a dead crew: `Game::loseVehicleToImpact` returns the seats to the roster and
   retires the vessel. Banking nothing is the claim, not a count: a seat's suit keeps whatever its
   pockets hold through `returnCrew`, and the roster keeps that suit — save.cpp's `crew_pool`

@@ -541,7 +541,7 @@ void Game::removeVehicle(Vehicle *v) {
            teardowns clear the list wholesale rather than calling this. A miss
            means the list and the world already disagree -- which is the bug,
            not the erase. */
-        assert(!"removeVehicle: the vehicle is not in Game::vehicles");
+        assert(!"removeVehicle: the vehicle is not in World::vehicles");
     }
 }
 
@@ -1817,7 +1817,7 @@ void Game::select_vehicle(Vehicle *v) {
 }
 
 /* --- crew. A seated kerbal is a seat on its capsule Part (part.h); a walking
-   one is a Kerbal vehicle in Game::vehicles. There is no third state. */
+   one is a Kerbal vehicle in World::vehicles. There is no third state. */
 
 std::vector<Part *> vehicleSeats(Vehicle *v) {
     std::vector<Part *> out;
@@ -2608,7 +2608,7 @@ Vehicle *Game::splitSeam(Vehicle *a, Vehicle::DockSeam seam) {
         toast("Cannot undock");
         return nullptr;
     }
-    simWorld().vehicles.push_back(out);   // the split simWorld().ship joins the list at the cut
+    simWorld().vehicles.push_back(out);   // the split-off hull joins the fleet at the cut
     out->enterWorld();   // the split leaves world registration to the caller
     /* No seam pop here: extractSubtreeAsShip already drops a seam split across
        the cut, so popping would drop the WRONG one. */

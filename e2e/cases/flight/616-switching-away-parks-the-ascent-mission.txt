@@ -1,5 +1,5 @@
 # Switching to another ship parks the ascent mission on the hull it was armed on
-# (#616). tick.cpp only flies the law while `g.ship == g.ascent_ship` (#610's review,
+# (#616). tick.cpp only flies the law while `World::ship == g.ascent_ship` (#610's review,
 # keeping a mission off a ship the player never armed), so the thinking already stopped
 # at the switch; what survived was the law's last commands, which are hull STATE -- the
 # SlewFree latch and the aim under it. releaseControl() takes the lever, the stick, the
@@ -46,7 +46,7 @@ CHECK max(a['apo_asl'] for a in ascent) > 100e3
 # The parked window prints no [ascent] rows at all: 1500 steps at 10x rows every ~10 s
 # of sim, and the two presses (tick-clocked under --sim-steps, so this is the same on
 # every machine -- three runs gave 10.0, 40.2, 50.2 ...) leave t=20.2 and t=30.2
-# unprinted. That is the #610 print gate (`g.ship == g.ascent_ship`), not the release
+# unprinted. That is the #610 print gate (`World::ship == g.ascent_ship`), not the release
 # below it, but it is the half of "parked" a player would notice: no row per tick for a
 # ship nobody is steering.
 CHECK len([a for a in ascent if 15 < a['t'] < 40]) == 0

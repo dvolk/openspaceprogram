@@ -170,7 +170,7 @@ public:
     TerrainBody *m_parent = nullptr;
     Frame *frame = nullptr;
     // `home` is fixed at build; `slot` pads ships sharing a body+scenario.
-    // Every Vehicle in Game::vehicles is FLYABLE: a seated kerbal is not in it
+    // Every Vehicle in World::vehicles is FLYABLE: a seated kerbal is not in it
     // (and not a Vehicle at all) -- it is a seat on its capsule's Part (part.h).
     TerrainBody *home = nullptr;
     const ScenarioDef *scenario = nullptr;
@@ -2736,7 +2736,7 @@ public:
 
     /* The ONE SoI writer: every live (frame, m_parent, journal) change goes
        through here. Which list a Vehicle is in is the owner's business
-       (Game::vehicles), not touched here -- so an SoI crossing cannot
+       (World::vehicles), not touched here -- so an SoI crossing cannot
        invalidate a walk of that list. */
     void setSoi(Frame *newFrame, double t);
 
@@ -3036,7 +3036,7 @@ std::string dedupVehicleName(const std::vector<Vehicle *> &vehicles,
 uint64_t fleetConsumablesHash(const std::vector<Vehicle *> &vehicles);
 
 /* --- bringing a vehicle into the world -------------------------------------
-   place_vehicle_def builds the vehicle and Game::vehicles adopts it. The
+   place_vehicle_def builds the vehicle and World::vehicles adopts it. The
    journal is stamped with Game::time. `site`: the pad to stand on (on_pad
    scenarios); nullptr -> the body's default site, its first VAB_LAUNCH_PAD.
    `asked_heading_deg` yaws a pad hull off the heading its site authors (#1520),

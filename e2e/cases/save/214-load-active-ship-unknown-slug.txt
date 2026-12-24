@@ -1,6 +1,6 @@
 # #266's active-ship guard: save.json is save_roster_named with "active_ship"
 # pointed at v9 -- a slug its ships list (v0, v1) does not have. The writer
-# cannot produce this (it records g.ship, and every slug it writes is in the
+# cannot produce this (it records World::ship, and every slug it writes is in the
 # list), so this is a hand-edited save, or one whose fleet shrank under it. A
 # seat cannot be named here at all any more: a slug keys a vehicle, and a seat is
 # data on a Part (part.h).

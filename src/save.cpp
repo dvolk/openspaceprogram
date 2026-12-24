@@ -549,7 +549,7 @@ SaveShip saveShipFromVehicle(Vehicle *v,
         s.docks.push_back(dk);
     }
     /* Every ship delete clears the other ships' dock intents first (game.cpp),
-       so a non-null target is in Game::vehicles. Assert it: the slug map is
+       so a non-null target is in World::vehicles. Assert it: the slug map is
        pointer-keyed, so a recycled address would resolve to a VALID slug for
        the wrong ship. */
     assert(v->dockTargetShip == nullptr || slugs.count(v->dockTargetShip) != 0);
@@ -1093,7 +1093,7 @@ Vehicle *buildShipFromSaveParts(Game &g, const LoadWorld &w, const SaveShip &s,
         std::map<uint64_t, Part *>::const_iterator portIt = uidToPart.find(s.docks[k].port);
         std::map<uint64_t, Part *>::const_iterator rootIt = uidToPart.find(s.docks[k].root);
         if(portIt == uidToPart.end() || rootIt == uidToPart.end()) {
-            /* `v` has not been adopted into Game::vehicles yet (load_game
+            /* `v` has not been adopted into World::vehicles yet (load_game
                commits the whole built list on success), so freeing it here
                strands nothing. */
             delete v;
@@ -1214,7 +1214,7 @@ Kerbal *buildKerbalFromSave(Game &g, const LoadWorld &w, const SaveShip &s) {
 /* One roster entry, one wearer. A save naming one id twice LOADS -- the
    duplicate only surfaces later as a wrong pick or a shrink -- so refuse here,
    where the ids are read. `pool` is the home pad's standing crew; a pool entry
-   clashing with another or with Game::vehicles is the same corruption. */
+   clashing with another or with World::vehicles is the same corruption. */
 static void refuseDoubleClaim(const std::vector<Vehicle *> &built,
                               const std::vector<Part *> &pool) {
     std::set<uint64_t> worn;
@@ -1579,7 +1579,7 @@ struct BuiltSave {
    clock: the commit does, so a refusal leaves it alone. */
 BuiltSave *buildSaveWorld(Game &g, const LoadWorld &w, const std::string &dir) {
     /* A load replaces the world wholesale, so nothing from the old one may
-       still be waiting to die: retire() parked these out of Game::vehicles,
+       still be waiting to die: retire() parked these out of World::vehicles,
        where the commit's delete would never find them. */
     g.sweepRetired();
     std::unique_ptr<BuiltSave> out(new BuiltSave);

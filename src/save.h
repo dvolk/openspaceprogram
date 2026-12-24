@@ -1684,7 +1684,7 @@ BuiltSave *buildSaveWorld(Game &g, const LoadWorld &w, const std::string &dir);
 
 /* Adopt a successful build into the live game. Takes ownership of `b`.
    `fleetAlreadyGone` when installSystem already tore the old vehicles down
-   (a cross-system load): resetWorld emptied Game::vehicles. Moves the clock
+   (a cross-system load): resetWorld emptied World::vehicles. Moves the clock
    to the save's epoch and then parks the rails. */
 void commitSaveWorld(Game &g, BuiltSave *b, bool fleetAlreadyGone);
 

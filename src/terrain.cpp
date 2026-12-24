@@ -30,7 +30,7 @@ static void free_shell(TerrainBody::Shell *s) {
 }
 
 TerrainBody::~TerrainBody() {
-    // No vehicles here: Game::vehicles must already be empty, else a live
+    // No vehicles here: World::vehicles must already be empty, else a live
     // Vehicle holds this body's m_parent and frame.
     // Pads: registries own the render assets, so only the rigid Body goes.
     for(auto *p : pads) {
@@ -67,7 +67,7 @@ StaticBuilding::~StaticBuilding() {
 
 /* ---- world-frame placement of collision content (#850) ------------------
    Terrain leaves are baked at rot-frame anchors, but the ONE Bullet world
-   rides the active ship's frame (Game::worldFrame); these apply rot -> world. */
+   rides the active ship's frame (World::worldFrame); these apply rot -> world. */
 
 static void placePatchCollision(GeoPatch *p, const glm::dmat3 &O, const glm::dvec3 &T) {
     if(p == nullptr) { return; }

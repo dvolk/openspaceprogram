@@ -627,7 +627,7 @@ counts are only pinnable with `--terrain-sync`.
   assume a collider exists (see `Vehicle::inTerrainBand`, game.cpp's
   ground/fly regime gate).
 - **World-frame placement** (#850): the ONE Bullet world rides the active
-  ship's frame (`Game::worldFrame`), but leaves are baked at rot-frame anchors.
+  ship's frame (`World::worldFrame`), but leaves are baked at rot-frame anchors.
   `setWorldFrame` / `collisionPlace` re-place every leaf when the world changes
   frames (bubble, inertial coast). A leaf born inside a bubble gets that frame's
   transform at birth.
