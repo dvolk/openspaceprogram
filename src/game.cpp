@@ -50,6 +50,10 @@ Game::Game(Sink &sink, Renderer &display, PostFX *postfx, CrewRoster &roster,
       sun(sun), home(home), args(args), sim_win_id(sim_win_id),
       xferPlanner(*this)
 {
+    // The live accumulator's wall base (#1685 P1 step 4): seeded at construction,
+    // exactly as the Game member it replaces was. The scripted branch never reads
+    // it; the loop fills the rest of the clock per frame.
+    clock.currentTime = 0.001 * (double)(SDL_GetTicks());
     /* Never empty: curSceneId reads back() unguarded. Seeded Title because no
        game is in charge until main.cpp puts one in charge -- a ship boot logs
        its way in ("title -> flight"), a shipless one stays: no phantom flight. */

@@ -27,6 +27,7 @@
 #include "flightlog.h"
 #include "gamepad.h"  // Gamepad (the flight gamepad, polled per frame)
 #include "guidance.h" // AscentLaw (the ascent autopilot)
+#include "inputs.h"   // ClockSource (the per-frame clock product, #1685 P1 step 4)
 #include "hsi_offscale.h"  // OffScale: the HSI card's latched off-scale marks (#1272)
 #include "job.h"      // JobRunner
 #include "orbit.h"    // OrbitElements, RefPlane, PlaneAngles
@@ -720,20 +721,18 @@ struct Game {
        asking dockSituation() later never gets the verdict. Names not pointers: the
        absorbed hull is retired -- there is nothing left to point at. */
     std::string dock_go_a, dock_go_b;
-    double dock_go_at = -1.0;   // Game::currentTime (wall), -1 = never
+    double dock_go_at = -1.0;   // log clock (0.001*logClockMs), -1 = never
 
     // --- the fixed-timestep loop (tick.cpp) ---------------------------------
-    /* This frame's wall ms, supplied by the main loop every iteration (#1685
-       P1): the accumulator reads no SDL clock. logClockMs/smoothingDt still
-       read SDL live (scripted-deterministic) -- P1 walls M2 turns explicit. */
-    Uint32 frame_now_ms = 0;
+    /* The per-frame clock product (#1685 P1 step 4): the loop fills frame_now_ms
+       each iteration, the tick tail re-stamps scripted when it spends the budget,
+       the ctor seeds currentTime. tick reads no SDL clock; scripted never advances it. */
+    ClockSource clock;
     /* Control routing (#1685 P1): syncObservation derives these once per frame so
        the tick branches on no scene/camera state. Nothing touches the scene or
        camera mode between that derivation and the tick, so the value holds. */
     bool ctl_pilot = false;
     bool ctl_free_cam = false;
-    // The loop's wall clock; the scripted branch never advances it (tick.cpp:401).
-    double currentTime = 0.001 * (double)(SDL_GetTicks());
     double accumulator = 0.0;
     const double dt = 1.0 / args.physics_hz;   // --physics-hz (60 default)
     /* How far one logic tick advances AT THE RUNG the game is on right now: dt at
@@ -795,10 +794,6 @@ struct Game {
        runs --time-accel of those ticks (#1269), so a press of N ms still covers
        N*time_accel ms of SIM. Counts FRAMES, not g.time: g.time can rewind or stop. */
     long long sim_steps_left = -1;     // < 0: off. Else FRAMES still owed.
-    /* The scripted clock's base: FRAMES, one per tick() call. Not a tick count: off
-       rails a frame runs --time-accel ticks (#1269), so counting ticks would shorten
-       every warped case's press schedule by its warp. */
-    long long sim_frames_run = 0;
     double sim_seconds_ran = 0.0;      // sum of tickSim(): what the run simulated
     /* #402: the sim time tick.cpp's 10-frame catch-up cap threw away. Off rails the
        accumulator is already sim seconds; on rails it is wall seconds, converted at
@@ -816,28 +811,18 @@ struct Game {
     /* The clock --sim-press / --sim-mouse / --sim-mode / --ui-* schedules are
        keyed to. Always run-relative ms (t=0 when the main loop starts), so a case
        file's delays keep their meaning; scripted mode just measures that elapsed
-       run time by scripted frames instead of the wall clock. */
-    Uint32 schedClockMs() const {
-        return (sim_steps_left >= 0) ? scriptedClockMs(sim_frames_run, dt)
-                                     : (Uint32)(SDL_GetTicks() - loop_start_ms);
-    }
+       run time by scripted frames instead of the wall clock. (#1685 P1 step 4:
+       the body moved to ClockSource::nowMs in clock.cpp -- these forward until
+       the callers move on touch.) */
+    Uint32 schedClockMs() const { return clock.nowMs(); }
     // The clock the periodic state logs gate on: process-relative ms when the
     // wall clock is in charge (that is what --orbit-interval has always meant).
-    Uint32 logClockMs() const {
-        return (sim_steps_left >= 0) ? scriptedClockMs(sim_frames_run, dt)
-                                     : (Uint32)SDL_GetTicks();
-    }
+    Uint32 logClockMs() const { return clock.logNowMs(); }
 
     /* dt for a low-pass filter a PLAYER must feel in real seconds (camera rumble,
        sky fade) but a SCRIPTED run must replay: under --sim-steps the tick is its
        step. The wall-clock branch is exactly what it always was. #475. */
-    double smoothingDt(Uint32 &last_ms) const {
-        if(sim_steps_left >= 0) { return dt; }
-        const Uint32 now_ms = SDL_GetTicks();
-        const double d = (now_ms - last_ms) * 0.001;
-        last_ms = now_ms;
-        return d;
-    }
+    double smoothingDt(Uint32 &last_ms) const { return clock.smoothingDt(last_ms); }
 
     // True once per interval_ms, stamping the gate as it fires.
     bool logDue(LogGate gate, Uint32 now_ms, Uint32 interval_ms) {

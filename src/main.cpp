@@ -2023,7 +2023,13 @@ int main(int argc, char **argv)
     while (running == true) {
         loop_frame++;
         const Uint32 iter_start_ms = SDL_GetTicks();
-        game.frame_now_ms = iter_start_ms;   // the tick path's one clock (#1685 P1)
+        /* The tick path's one clock (#1685 P1): the loop supplies the wall ms and
+           freezes the budget flag / run base / dt for this frame. The tick tail
+           re-stamps scripted when it spends the budget (post-tick readers). */
+        game.clock.frame_now_ms = iter_start_ms;
+        game.clock.scripted = (game.sim_steps_left >= 0);
+        game.clock.loop_start_ms = game.loop_start_ms;
+        game.clock.dt = game.dt;
         pf_iter = std::chrono::steady_clock::now();
 
         /* Free the vehicles retired since the last frame (#297). One point per

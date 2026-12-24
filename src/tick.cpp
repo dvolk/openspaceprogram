@@ -403,7 +403,8 @@ void tick(Game &g) {
        gives, so two runs of one case step identically. Off rails a frame owes
        --time-accel ticks, so the unit the scripted budget counts is the FRAME;
        wall-clock stepping is what makes a long flight irreproducible. */
-    const bool scripted = (g.sim_steps_left >= 0);
+    const bool scripted = g.clock.scripted;
+    assert(scripted == (g.sim_steps_left >= 0));   // the loop-top fill mirrors the budget
     /* Warp buys TICKS, not coarser ones. Off rails one logic tick is one dt of sim at
        every rung, so a warp-10 frame runs 10 ticks and every once-per-tick pass --
        actuator solve, SAS, staging, proximity, ground contact -- keeps the
@@ -417,13 +418,13 @@ void tick(Game &g) {
        substep loop below is the same for both; only what feeds it differs. */
     double frameOwe;
     if(scripted) {
-        g.sim_frames_run++;   // the press/log clock's base: one per frame
+        g.clock.frames_run++;   // the press/log clock's base: one per frame
         frameOwe = g.dt * feed;
         g.accumulator = frameOwe;   // a scripted frame is self-contained (#472)
     } else {
-        const double newTime = (double)g.frame_now_ms * 0.001;
-        frameOwe = (newTime - g.currentTime) * feed;
-        g.currentTime = newTime;
+        const double newTime = (double)g.clock.frame_now_ms * 0.001;
+        frameOwe = (newTime - g.clock.currentTime) * feed;
+        g.clock.currentTime = newTime;
         g.accumulator += frameOwe;
 
         /* Spiral-of-death clamp: at most 10 FRAMES of catch-up (10/physics_hz of
@@ -2004,6 +2005,10 @@ void tick(Game &g) {
         const bool hold = g.sim_steps_left <= 0 && g.shot_inflight &&
                           g.shot_exit_grace-- > 0;
         if(hold) { g.sim_steps_left = 0; }
+        /* Post-tick readers (the schedClockMs hold-jobs check, render's log gates)
+           see the spent budget: re-stamp scripted here, or the frozen loop-top
+           value is one decrement stale on the exit frame. */
+        g.clock.scripted = (g.sim_steps_left >= 0);
         if(g.sim_steps_left <= 0 && !hold) {
             /* sim_seconds_ran is what this run simulated, summed tick by tick: neither a
                load rewinding g.time (which brings its own t0) nor warp at 1e5 can mislead
