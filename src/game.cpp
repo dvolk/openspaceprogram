@@ -596,7 +596,11 @@ void World::retire(Vehicle *v) {
    and the map/hud/camera latches). `v` is valid until the sweep frees it -- one
    frame of stale UI draw for a deferred death is the deliberate cost (§5.6). */
 void Game::drainDied() {
-    for(DiedEntry &e : simWorld().died) {
+    /* Swap the queue out before the loop: a re-entrant push during the drain would
+       reallocate under the range-for iterator (UB) and drop the new entry. */
+    std::vector<DiedEntry> q;
+    q.swap(simWorld().died);
+    for(DiedEntry &e : q) {
         Vehicle *v = e.v;
         simWorld().dropPartWindowsFor(v);
         /* The list holds v's name pointer in its own row, and that row's `ship`
@@ -626,7 +630,6 @@ void Game::drainDied() {
         if(pose_jitter_prev_ship == v) { pose_jitter_prev_ship = nullptr; }
         retired.push_back(v);
     }
-    simWorld().died.clear();
 }
 
 /* The one door from the Guidance window's fields to a flying mission: a Go click
@@ -2551,9 +2554,8 @@ void Game::updateDocking() {
     simWorld().dock_go_b = bName;
     simWorld().dock_go_at = 0.001 * (double)logClockMs();   // the log clock: ticks under --sim-steps
     /* b's parts are already a's, so this frees the empty vessel -- and its hull
-       leaves the Bullet world here, not at the sweep, or the ship that just
-       swallowed it spends the next substep colliding with a ghost. Mid-tick
-       caller: the sim half runs now, the adapter half defers (#1685 Band 3c). */
+       leaves the Bullet world HERE, not at the sweep, or the ship that just
+       swallowed it spends the next substep colliding with a ghost. */
     simWorld().retire(b);
     toast("Docked with %s", bName.c_str());
     /* cap= is the gate's own capture distance for this pair (#1152). snap=/turn= are how
