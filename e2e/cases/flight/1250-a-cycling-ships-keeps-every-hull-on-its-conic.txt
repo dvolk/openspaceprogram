@@ -3,7 +3,7 @@
 # Two hulls at the orbital space dock (300 km, 1981 m/s) and a third on the
 # ground, in Kerbin's rotating frame. Cycling out to the ground hull parks both
 # orbital ones on their conics; cycling back wakes one through
-# Game::select_vehicle and the other through Game::updateProximity. Waking writes
+# Game::select_vehicle and the other through World::updateProximity. Waking writes
 # the rail pose -- which describes the instant the frame tree was last
 # snapshotted -- so the hop into the dock's bubble has to happen against THAT
 # clock. It used to be left to tick.cpp's per-vehicle loop, which runs after

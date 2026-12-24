@@ -420,6 +420,7 @@ void tick(Game &g) {
     double frameOwe;
     if(scripted) {
         g.clock.frames_run++;   // the press/log clock's base: one per frame
+        g.inputs.clock.frames_run = g.clock.frames_run;   // World methods read the fill copy; sync its base
         frameOwe = simWorld().dt * feed;
         simWorld().accumulator = frameOwe;   // a scripted frame is self-contained (#472)
     } else {

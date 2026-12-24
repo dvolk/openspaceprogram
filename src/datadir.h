@@ -97,7 +97,7 @@ inline const std::string screenshots() { return dir() + "screenshots"; }
 inline const std::string ships() { return dir() + "ships"; }
 /* Flight recorder traces (#662) -- only for runs that never claimed a game
    NAME (a --startship boot, scripted runs); a named run's trace lands beside
-   that game's saves instead (Game::openRecorder). */
+   that game's saves instead (World::openRecorder). */
 inline const std::string flights() { return dir() + "flights"; }
 /* --aero-sweep polars (--sweep-out NAME). Its own home rather than flights/:
    a polar measures a hull, a trace records a run, and one directory of both
