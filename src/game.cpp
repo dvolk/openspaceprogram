@@ -50,11 +50,15 @@ Game::Game(Sink &sink, Renderer &display, PostFX *postfx, CrewRoster &roster,
       sun(sun), home(home), args(args), sim_win_id(sim_win_id),
       xferPlanner(*this),
       view({camera, cam_speed, impactFlashRequested, hud, map, toasts,
-            rec.ring, rec.ring_armed, rec.ring_t0_ms, rec.paused})
+            rec.ring, rec.ring_armed, rec.ring_t0_ms, rec.paused, audio})
 {
     // World borrows main's System (the building methods walk sys->bodies); wired
     // here, before any tick, so it is never null when they run.
     simWorld().sys = &sys;
+    // Band 3b: stageVehicle borrows the crew pool (name dedup) + the part-window list
+    // (drop) mid-tick. Wired here, before any tick; asserted at the use sites.
+    simWorld().roster = &roster;
+    simWorld().partSels = &part_sels;
 
     // The live accumulator's wall base (#1685 P1 step 4): seeded at construction,
     // exactly as the Game member it replaces was. The scripted branch never reads
@@ -431,10 +435,11 @@ void Game::openPartWindow(Vehicle *ship, size_t part, int mx, int my) {
     part_sels.push_back(sel);
 }
 
-void Game::dropPartWindowsFor(Vehicle *ship) {
-    part_sels.erase(std::remove_if(part_sels.begin(), part_sels.end(),
+void World::dropPartWindowsFor(Vehicle *ship) {
+    assert(partSels != nullptr);   // ctor-wired; fail loud before the deref
+    partSels->erase(std::remove_if(partSels->begin(), partSels->end(),
                    [ship](const PartSel &p) { return p.ship == ship; }),
-                   part_sels.end());
+                   partSels->end());
 }
 
 /* The adapter boundary (#1685 P1): what the sim records AND the control routing
@@ -487,6 +492,7 @@ void Game::fillInputs() {
     inputs.pad.roll          = gamepad.roll();
     inputs.pad.throttle_up   = gamepad.throttleUp();
     inputs.pad.throttle_down = gamepad.throttleDown();
+    inputs.clock = clock;   // freeze the frame clock for the tick (Band 3b in.clock.*)
     inputs.thrust_latched = thrust_latched;
     inputs.flip_pitch = flip_pitch;
     inputs.flip_yaw   = flip_yaw;
@@ -562,7 +568,7 @@ void Game::removeVehicle(Vehicle *v) {
    later frame -- the planner holds its target list across frames. List
    membership is removeVehicle's -- only ui_remove_vehicle needs it intact. */
 void Game::dropVehicleRefs(Vehicle *v) {
-    dropPartWindowsFor(v);
+    simWorld().dropPartWindowsFor(v);
     // Ships that had v targeted for docking now dangle -- drop their intent.
     for(auto *s : simWorld().vehicles) {
         if(s->dockTargetShip == v) { s->dockTargetShip = nullptr; s->dockTargetPort = nullptr; }
@@ -1773,7 +1779,7 @@ void Game::select_vehicle(Vehicle *v) {
            ship (eva.h's disarm note), and the hang needs a live hull: parking a
            gripped one here drops the kerbal the same way the proximity pass did
            (#1162). */
-        if(!anySuitHangsOn(simWorld().ship)) { simWorld().ship->goOnRails(); }
+        if(!simWorld().anySuitHangsOn(simWorld().ship)) { simWorld().ship->goOnRails(); }
     }
     v->leaveRails(simWorld().time);
     simWorld().ship = v;
@@ -2203,9 +2209,9 @@ bool Game::enter_rails_warp() {
     for(auto *s : simWorld().vehicles) {
         if(!s->canRail()) {
             printf("Rails warp refused: '%s' %s (warp stays %d)\n",
-                   s->displayName().c_str(), railRefusalReason(s), simWorld().time_accel);
+                   s->displayName().c_str(), simWorld().railRefusalReason(s), simWorld().time_accel);
             toast("Rails warp refused: '%s' %s",
-                  s->displayName().c_str(), railRefusalReason(s));
+                  s->displayName().c_str(), simWorld().railRefusalReason(s));
             return false;
         }
     }
@@ -2270,15 +2276,15 @@ void World::gateBuildingColliders(double prox_fly_on, double prox_fly_off) {
     }
 }
 
-bool Game::anySuitHangsOn(const Vehicle *v) const {
-    for(Vehicle *x : simWorld().vehicles) {
+bool World::anySuitHangsOn(const Vehicle *v) const {
+    for(Vehicle *x : vehicles) {
         if(x == v || !x->isEva()) { continue; }
         if(static_cast<const Kerbal *>(x)->gripsLadderOf(v)) { return true; }
     }
     return false;
 }
 
-const char *Game::railRefusalReason(const Vehicle *v) const {
+const char *World::railRefusalReason(const Vehicle *v) const {
     /* Phrase, not a sentence: both call sites wrap it in "Rails warp refused:
        '%s' %s". A suit that refuses because of its grip says so; everything else
        that canRail() refuses is airborne inside an air, which is what the line
@@ -2292,13 +2298,13 @@ const char *Game::railRefusalReason(const Vehicle *v) const {
 /* Proximity: keep the ships near the active one live, park the rest. The
    ground/fly regime comes from inTerrainBand(), not isGrounded(): its speed
    term would flip a still-settling lander to the wide in-air radii. */
-void Game::updateProximity() {
+void World::updateProximity(const Inputs &in, Sink &sink, View &view) {
     Vehicle *a = simWorld().ship;
     if(a == nullptr) { return; }
 
     const bool grounded = a->inTerrainBand();
-    const double r_on  = grounded ? args.prox_ground_on  : args.prox_fly_on;
-    const double r_off = grounded ? args.prox_ground_off : args.prox_fly_off;
+    const double r_on  = grounded ? in.tuning.prox_ground_on  : in.tuning.prox_fly_on;
+    const double r_off = grounded ? in.tuning.prox_ground_off : in.tuning.prox_fly_off;
 
     // Waking a ship re-homes it but never moves it between containers, so the
     // live list is safe to walk here.
@@ -2328,7 +2334,7 @@ void Game::updateProximity() {
                tick.cpp's per-tick disarm pass already walked past this hull while it was
                on rails, so without this the substeps later in THIS tick would run it. */
             if(s->isEva()) { static_cast<Kerbal *>(s)->disarm(simWorld().vehicles); }
-            if(args.prox_log) { printf("[prox] t=%.3f %s ENGAGED at %.1f m (< %.1f m, %s)\n",
+            if(in.log.prox_log) { sink.printf("[prox] t=%.3f %s ENGAGED at %.1f m (< %.1f m, %s)\n",
                                        simWorld().time, s->displayName().c_str(), d, r_on,
                                        grounded ? "ground" : "fly"); }
         } else if(!s->onRails && d > r_off && !anySuitHangsOn(s)) {
@@ -2340,8 +2346,8 @@ void Game::updateProximity() {
                (#937), so printing per tick for a dropped stage would be hundreds of
                lines contradicting the state. Silence is enough -- the snapshot lists the
                neighbour, and #939's cull ends the argument at --cull-radius. */
-            if(s->goOnRails() && args.prox_log) {
-                printf("[prox] t=%.3f %s RELEASED at %.1f m (> %.1f m, %s)\n",
+            if(s->goOnRails() && in.log.prox_log) {
+                sink.printf("[prox] t=%.3f %s RELEASED at %.1f m (> %.1f m, %s)\n",
                        simWorld().time, s->displayName().c_str(), d, r_off,
                        grounded ? "ground" : "fly");
             }
@@ -2352,7 +2358,7 @@ void Game::updateProximity() {
                speed: writing this as rate < -prox_close_v with a negative dial
                turns it into a window that also matches a neighbour RECEDING at
                up to |prox_close_v|. 0 stays "closing at all". */
-            if(d < r_on && (args.prox_close_v < 0.0 || rate < -args.prox_close_v)) {
+            if(d < r_on && (in.tuning.prox_close_v < 0.0 || rate < -in.tuning.prox_close_v)) {
                 bearing_down = true;
             }
         }
@@ -2368,14 +2374,14 @@ void Game::updateProximity() {
            AFTER this tick's arm, so the substeps that follow would run whatever law the
            suit wore on the rails (#215). Next tick arms it properly from the live pose. */
         if(a->isEva()) { static_cast<Kerbal *>(a)->disarm(simWorld().vehicles); }
-        if(args.prox_log) { printf("[prox] t=%.3f active %s WOKEN from rails\n",
+        if(in.log.prox_log) { sink.printf("[prox] t=%.3f active %s WOKEN from rails\n",
                                    simWorld().time, a->displayName().c_str()); }
     }
     /* The cap must land BELOW kRailsWarp: this pass has just taken the engaged hulls
        OFF the rails, and tick.cpp's rails-warp branch steps conics only, so an
        off-rails hull at rails warp freezes with the clock running. --prox-warp has no
        validator, so a negative value would reverse the sim clock; clamp to a pause. */
-    double cap = args.prox_warp;
+    double cap = in.tuning.prox_warp;
     if(cap >= (double)kRailsWarp) { cap = (double)(kRailsWarp - 1); }
     if(cap < 0.0) { cap = 0.0; }
     /* Two floors, and only one is a policy (#937). The rails floor is physics
@@ -2387,23 +2393,25 @@ void Game::updateProximity() {
     if(any_engaged && simWorld().time_accel > cap) {
         simWorld().time_accel = cap;
         if(bearing_down) {
-            toast("Close approach: time accel limited to %dx", (int)cap);
+            simToast(sink, view, in.clock.logNowMs() * 0.001,
+                     "Close approach: time accel limited to %dx", (int)cap);
         } else {
-            toast("A hull is live nearby: off the rails (%dx)", (int)cap);
+            simToast(sink, view, in.clock.logNowMs() * 0.001,
+                     "A hull is live nearby: off the rails (%dx)", (int)cap);
         }
-        if(args.prox_log) { printf("[prox] t=%.3f warp CAPPED to %g (%s)\n",
+        if(in.log.prox_log) { sink.printf("[prox] t=%.3f warp CAPPED to %g (%s)\n",
                                    simWorld().time, cap,
                                    bearing_down ? "bearing down" : "rails floor"); }
     }
 
-    if(args.prox_log) {
+    if(in.log.prox_log) {
         /* Wall clock like every other throttled log: a SIM-clock stamp floods at warp
            and goes quiet once a load rewinds `time` under it (#374). The snapshot still
            only runs while unpaused -- lifting the print would mean lifting the pass. */
-        if(simWorld().logDue(kGateProxSnap, logClockMs(), simWorld().orbit_log_interval_ms)) {
-            printf("[prox] t=%.3f regime=%s r_on=%.0f r_off=%.0f close_v=%.1f\n",
+        if(simWorld().logDue(kGateProxSnap, in.clock.logNowMs(), simWorld().orbit_log_interval_ms)) {
+            sink.printf("[prox] t=%.3f regime=%s r_on=%.0f r_off=%.0f close_v=%.1f\n",
                    simWorld().time, grounded ? "ground" : "fly", r_on, r_off,
-                   args.prox_close_v);
+                   in.tuning.prox_close_v);
             for(const ProxNeighbour &n : prox_) {
                 /* rate > 0 = pulling away, so a report can say WHY the clock moved
                    (#937). alt= is the neighbour's height over the datum, geometric
@@ -2413,7 +2421,7 @@ void Game::updateProximity() {
                     ? glm::length(n.v->posInBodyRot(n.v->comPos()))
                           - n.v->m_parent->seaLevelRadius()
                     : 0.0;
-                printf("[prox]   %s dist=%.1f m rate=%+.1f m/s alt=%.0f m %s\n",
+                sink.printf("[prox]   %s dist=%.1f m rate=%+.1f m/s alt=%.0f m %s\n",
                        n.v->displayName().c_str(), n.dist, n.rate, alt,
                        n.onRails ? "on-rails" : "LIVE");
             }
@@ -2431,9 +2439,9 @@ void Game::cullFarDebris() {
        passes back to back; asserted, because a stale record would cull on last tick's
        distance in silence. prox_ never holds the active ship, so that guard is gone
        with the walk. */
-    assert(prox_stamp_ == simWorld().time);
+    assert(simWorld().prox_stamp_ == simWorld().time);
     std::vector<std::pair<Vehicle *, double>> loose;
-    for(const ProxNeighbour &n : prox_) {
+    for(const ProxNeighbour &n : simWorld().prox_) {
         Vehicle *v = n.v;
         if(v->isEva()) { continue; }
         if(firstVehicleSeat(v) != nullptr) { continue; }
@@ -2448,7 +2456,7 @@ void Game::cullFarDebris() {
            verb left that can put a hull out of the world under a kerbal (the
            proximity pass and the ship switch ask #1162's guard, and
            ui_remove_vehicle refuses). The suit itself was skipped above. */
-        if(anySuitHangsOn(v)) { continue; }
+        if(simWorld().anySuitHangsOn(v)) { continue; }
         if(n.dist <= args.cull_radius) { continue; }
         loose.push_back({v, n.dist});
     }
@@ -2628,7 +2636,7 @@ Vehicle *Game::splitSeam(Vehicle *a, Vehicle::DockSeam seam) {
     /* No seam pop here: extractSubtreeAsShip already drops a seam split across
        the cut, so popping would drop the WRONG one. */
     // Part windows address parts by index, which just shifted: drop them.
-    dropPartWindowsFor(a);
+    simWorld().dropPartWindowsFor(a);
     /* #1039: and the mate goes with the seam -- the latch claims these two hulls
        ARE joined, so a player who presses U has taken the claim back. */
     simWorld().dock_go_at = -1.0;
@@ -2726,8 +2734,9 @@ bool Game::refuelAtPad(Vehicle *v) {
 /* Stage: fire the active stage's decouplers. Each decoupler's child-side
    subtree comes off as a SEPARATE ship (extractSubtreeAsShip, not a delete)
    and joins the vehicle list. Decouplers fire shallowest-first. */
-Game::StageOutcome Game::stageVehicle(Vehicle *a) {
+StageOutcome World::stageVehicle(Vehicle *a, const Inputs &in, Sink &sink, View &view) {
     using Out = StageOutcome;
+    assert(roster != nullptr);   // ctor-wired; the name dedup below reads it
     if(a == nullptr || a->isEva()) { return Out::NoHull; }
     const int st = a->activeStage();
 
@@ -2736,7 +2745,7 @@ Game::StageOutcome Game::stageVehicle(Vehicle *a) {
         a->leaveRails(simWorld().time);
         if(simWorld().time_accel >= kRailsWarp) {
             simWorld().time_accel = 1;
-            toast("Staging: left the rails, warp 1x");
+            simToast(sink, view, in.clock.logNowMs() * 0.001, "Staging: left the rails, warp 1x");
         }
     }
 
@@ -2749,9 +2758,9 @@ Game::StageOutcome Game::stageVehicle(Vehicle *a) {
         if(p->seatCount() > 0) { crewOnStage = true; }
     }
     if(crewOnStage) {
-        printf("[stage] t=%.1fs refused -- crew aboard the capsule (EVA them first)\n",
+        sink.printf("[stage] t=%.1fs refused -- crew aboard the capsule (EVA them first)\n",
                simWorld().time);
-        toast("Cannot stage -- EVA the capsule's crew out first");
+        simToast(sink, view, in.clock.logNowMs() * 0.001, "Cannot stage -- EVA the capsule's crew out first");
         return Out::CrewRefused;
     }
 
@@ -2760,9 +2769,9 @@ Game::StageOutcome Game::stageVehicle(Vehicle *a) {
        with it. One-shot. */
     const int chutes = a->deployChutes(st);
     if(chutes > 0) {
-        printf("[chute] t=%.1fs deployed %d chute(s) on stage %d\n",
+        sink.printf("[chute] t=%.1fs deployed %d chute(s) on stage %d\n",
                simWorld().time, chutes, st);
-        toast("Chute deployed (%d)", chutes);
+        simToast(sink, view, in.clock.logNowMs() * 0.001, "Chute deployed (%d)", chutes);
     }
 
     /* The decouplers on this stage (roots of the dropped subtrees), shallowest-first
@@ -2786,11 +2795,11 @@ Game::StageOutcome Game::stageVehicle(Vehicle *a) {
             if(!qual.empty()) { base += " " + qual; }
             // A one-shot "slam" as the part separates; 0.4 sits it with the
             // engine hum (a transient reads louder than a steady loop).
-            const std::string nm = dedupVehicleName(simWorld().vehicles, base, &roster);
+            const std::string nm = dedupVehicleName(simWorld().vehicles, base, roster);
             Vehicle *out = a->extractSubtreeAsShip(d, nm, simWorld().time);
             if(out != nullptr) {
                 simWorld().vehicles.push_back(out);       // the split subtree is its own vessel
-                audio.playOnce("res/audio/qubodup-crash.wav", 0.4f);
+                view.audio.playOnce("res/audio/qubodup-crash.wav", 0.4f);
                 out->enterWorld();
                 ships++;
                 parts += (int)out->parts.size();
@@ -2815,23 +2824,24 @@ Game::StageOutcome Game::stageVehicle(Vehicle *a) {
     auto refuseNote = [&]() {
         const std::string what = refusedPart.empty() ? std::string("(unnamed part)")
                                                     : refusedPart;
-        printf("[stage] t=%.1fs %s on stage %d cannot separate -- it is this ship's "
+        sink.printf("[stage] t=%.1fs %s on stage %d cannot separate -- it is this ship's "
                "root part, so its side is the whole ship; now on stage %d of %d\n",
                simWorld().time, what.c_str(), st, a->activeStage(), a->numStages());
-        toast("Stage %d cannot separate -- %s is this ship's root part", st,
-              what.c_str());
+        simToast(sink, view, in.clock.logNowMs() * 0.001,
+                 "Stage %d cannot separate -- %s is this ship's root part", st,
+                 what.c_str());
     };
     if(ships > 0) {
         // Part windows index parts, which just shifted: drop them.
         dropPartWindowsFor(a);
-        printf("[stage] t=%.1fs dropped %d ship(s) / %d part(s); now on stage %d of %d\n",
+        sink.printf("[stage] t=%.1fs dropped %d ship(s) / %d part(s); now on stage %d of %d\n",
                simWorld().time, ships, parts, a->activeStage(), a->numStages());
-        toast("Staged -- dropped %d ship(s)", ships);
+        simToast(sink, view, in.clock.logNowMs() * 0.001, "Staged -- dropped %d ship(s)", ships);
         if(refused) { refuseNote(); }   // a partial press still says which
         return Out::Staged;
     }
     if(refused) { refuseNote(); return Out::RootRefused; }
-    printf("[stage] t=%.1fs nothing left to separate\n", simWorld().time);
+    sink.printf("[stage] t=%.1fs nothing left to separate\n", simWorld().time);
     /* Not a hang and not a failure: the counter stepped, so the lower stages are
        no further away than they were (#545 is the case where a fired decoupler is
        still listed and this keeps happening). A law that asked has its answer. */
@@ -2840,9 +2850,9 @@ Game::StageOutcome Game::stageVehicle(Vehicle *a) {
 
 /* The player's key: the active hull, and the outcome folded back into the
    prints and toasts stageVehicle already makes. */
-void Game::stage() { stageVehicle(simWorld().ship); }
+void Game::stage() { simWorld().stageVehicle(simWorld().ship, inputs, sink, view); }
 
-const char *Game::stageOutcomeName(Game::StageOutcome o) {
+const char *stageOutcomeName(StageOutcome o) {
     switch(o) {
         case StageOutcome::Staged:           return "staged";
         case StageOutcome::NothingSeparated: return "nothing separated";
@@ -2878,7 +2888,7 @@ bool Game::ui_remove_vehicle(Vehicle *v) {
        matters: deleting it leaves her in mid-air with a dead grip (resolveLadder
        #1073), which is #1162's fall reached through the Ship List's x instead of
        through the proximity pass. */
-    if(anySuitHangsOn(v)) {
+    if(simWorld().anySuitHangsOn(v)) {
         toast("Cannot remove %s -- a kerbal is hanging on its ladder",
               v->displayName().c_str());
         return false;

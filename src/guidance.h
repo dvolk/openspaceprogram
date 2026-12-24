@@ -141,11 +141,11 @@ struct AscentCommand {
                                         // latches, so a stale one burns alone.
     bool want_stage = false;            // REQUEST to press the stage key THIS tick
                                         // (#928): a press restructures the vehicle
-                                        // list, so it goes through Game::stageVehicle.
+                                        // list, so it goes through World::stageVehicle.
 };
 
 /* Which way the caller said no to a press the law asked for (#941), or None until
-   it has. The names are the two Game::StageOutcome values that are refusals;
+   it has. The names are the two StageOutcome values that are refusals;
    guidance.cpp stays free of Game, so the caller maps one onto the other. */
 enum class PressRefusal { None, Crew, Root };
 

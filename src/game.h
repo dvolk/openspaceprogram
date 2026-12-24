@@ -429,6 +429,7 @@ struct View {
     bool &ring_armed;             // the ring's clock starts at ITS first sample
     Uint32 &ring_t0_ms;           // the ring's own baseline (the trace may never open)
     bool &rec_paused;             // window transport: paused drops the ring copy only
+    Audio &audio;                 // stageVehicle's crash sound (Band 3b); presentation out
 
     /* Game::toast's queue rules verbatim: lazy expiry, then overflow off the
        front. The [toast] log line is sim output and rides Sink instead. */
@@ -1154,31 +1155,6 @@ struct Game {
     void syncShipFocus();
     // False + keeps the accel if any ship is not rail-eligible.
     bool enter_rails_warp();
-    /* What one tick knows about each neighbour (#943). Built once by
-       updateProximity(), read by that pass's own snapshot and by cullFarDebris(),
-       which runs on the same tick right after it (tick.cpp). dist/rate are the
-       numbers the engage/release decisions were made on. */
-    struct ProxNeighbour {
-        Vehicle *v;
-        double dist;       // m, hull-to-hull gap (Vehicle::gapTo)
-        double rate;       // m/s, > 0 = pulling away
-        bool onRails;      // as this pass left it
-    };
-    /* Rebuilt every proximity tick, so a reader on the same tick can trust it;
-       prox_stamp_ is the tick it was built on (asserted by its readers). */
-    std::vector<ProxNeighbour> prox_;
-    double prox_stamp_ = -1.0;
-    void updateProximity();
-    /* True when a suit in the fleet is hanging on a ladder of `v`. Both places
-       that park a hull ask it first: resolveLadder() refuses a grip on an
-       on-rails ship, so parking one under a kerbal drops them (#1162) -- and
-       gapTo is centre-to-centre, so a tall stack reads past the release radius. */
-    bool anySuitHangsOn(const Vehicle *v) const;
-    /* Why canRail() refuses this hull, in the words the player is shown. Two
-       refusals share that gate (#1162): flying inside an air, and a suit hanging
-       on a ladder -- a kerbal at a pad hatch is NOT "in the atmosphere", so the
-       printer has to say which one it is. Both rails-warp sites use it. */
-    const char *railRefusalReason(const Vehicle *v) const;
     /* Cut loose a hull the sim can neither park nor keep any reason to run
        (#939): airborne, uncrewed, not docked, not the active ship, and beyond
        --cull-radius. Collects the victims first and retires after the walk,
@@ -1204,22 +1180,6 @@ struct Game {
        hull, or nullptr if the extract refused. BY VALUE: extractSubtreeAsShip rebuilds
        a->seams, so a reference into that vector would not survive the call. */
     Vehicle *splitSeam(Vehicle *a, Vehicle::DockSeam seam);
-    /* What a stage press did. Game::stage() is the player's key and answers with
-       prints and toasts; the autopilot needs the ANSWER rather than the noise --
-       a refused press and a press that separated nothing are different facts
-       for the law that asked (#928, #545). */
-    enum class StageOutcome {
-        Staged,            // at least one subtree came off as its own ship
-        NothingSeparated,  // the counter stepped; no decoupler had a side to give
-        RootRefused,       // a decoupler's side is the whole ship (the root seam)
-        CrewRefused,       // a crewed capsule rides the stage (EVA them first)
-        NoHull,            // no ship, or an EVA kerbal: nothing to press
-    };
-    /* Stage `a` (any hull, not just the active one) and say which of the above
-       happened. Prints exactly what stage() printed. */
-    StageOutcome stageVehicle(Vehicle *a);
-    // The outcome in words, for the log line that names who pressed.
-    static const char *stageOutcomeName(StageOutcome o);
     // Refuses a stage that still carries a crewed capsule.
     void stage();
     /* The tracking list's "x" and the VAB's occupied-pad refusal (ui_ prefix: a
@@ -1285,8 +1245,6 @@ struct Game {
     std::unique_ptr<Question> question;   // null = no card up
     // Opens (or focuses) the part window for (ship, part), near (mx,my).
     void openPartWindow(Vehicle *ship, size_t part, int mx, int my);
-    // Its entries would dangle after delete.
-    void dropPartWindowsFor(Vehicle *ship);
     /* Sync what the sim is asked to OBSERVE onto every ship, and the control
        routing (ctl_pilot/ctl_free_cam) the tick branches on (#1685 P1): the
        adapter calls it before the tick, so tick() reads no UI/scene/camera state. */

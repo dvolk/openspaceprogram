@@ -1633,7 +1633,7 @@ int main(int argc, char **argv)
                    "in the atmosphere" (#1162). */
                 printf("Rails warp refused at start: '%s' %s; "
                        "clamping time accel to 10\n", s->displayName().c_str(),
-                       game.railRefusalReason(s));
+                       simWorld().railRefusalReason(s));
                 all_eligible = false;
                 break;
             }

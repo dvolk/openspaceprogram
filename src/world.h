@@ -17,6 +17,13 @@ class Vehicle;    // vehicle.h -- the list + ship pointers below are non-owning
 struct Frame;     // frame.h   -- the static-content frame
 struct Kerbal;    // eva.h     -- struct Kerbal : Vehicle
 struct System;    // system.h  -- borrowed star system; main owns the one instance
+/* Band 3b: the borrowed adapter state below + the adapter-pair params are defined in
+   other headers; reference-only here so world.h stays SDL/Bullet/GL-free. */
+struct CrewRoster;
+struct PartSel;
+struct Inputs;
+class Sink;
+struct View;
 
 /* Log gates: each throttled log needs its own "last fired" stamp or only the
    first fires; --sim-steps swaps in the tick clock, so a SIM gate is silent
@@ -34,6 +41,26 @@ enum LogGate { kGateOrbit, kGateDbg, kGateInfo, kGateAtt, kGateShake,
 // Above this accel every ship coasts on rails and the Bullet world is not stepped.
 // 11 == first accel above 10.
 static constexpr int kRailsWarp = 11;
+
+/* What one tick knows about each proximity neighbour (#943): built by updateProximity,
+   read by its snapshot + cullFarDebris on the same tick. */
+struct ProxNeighbour {
+    Vehicle *v;
+    double dist;       // m, hull-to-hull gap (Vehicle::gapTo)
+    double rate;       // m/s, > 0 = pulling away
+    bool onRails;      // as this pass left it
+};
+
+/* What a stage press did (#928, #545): stageVehicle answers with this; the autopilot
+   needs the ANSWER, not the player key's prints and toasts. */
+enum class StageOutcome {
+    Staged,            // at least one subtree came off as its own ship
+    NothingSeparated,  // the counter stepped; no decoupler had a side to give
+    RootRefused,       // a decoupler's side is the whole ship (the root seam)
+    CrewRefused,       // a crewed capsule rides the stage (EVA them first)
+    NoHull,            // no ship, or an EVA kerbal: nothing to press
+};
+const char *stageOutcomeName(StageOutcome o);   // the outcome in words, for the log line
 
 /* The sim's world, owned. UI/scene fields are deliberately NOT at home:
    tick() reads those today (architecture.md P1), and World is where they
@@ -97,6 +124,17 @@ struct World {
        null once wired. */
     System *sys = nullptr;
 
+    /* Band 3b borrowed adapter state (#1685 P1): stageVehicle needs the crew pool (name
+       dedup) + the part-window list (drop) mid-tick, and the step signature reaches them
+       nowhere else -- World borrows them, ctor-wired + asserted like sys. */
+    CrewRoster *roster = nullptr;
+    std::vector<PartSel> *partSels = nullptr;
+
+    /* Proximity state (#943): rebuilt each tick by updateProximity, read by its snapshot
+       + cullFarDebris on the same tick. prox_stamp_ is the tick it was built on. */
+    std::vector<ProxNeighbour> prox_;
+    double prox_stamp_ = -1.0;
+
     /* Wall-clock log gates (--orbit-interval). DEFAULTS ARE LAW: boot assigns
        both from args (main.cpp, after create_physics); the defaults are the CLI
        defaults, so an unassigned read is correct. */
@@ -124,6 +162,14 @@ struct World {
        a ship is near. Per tick, and once before the boot/commit rails check so
        isGrounded can see the deck. */
     void gateBuildingColliders(double prox_fly_on, double prox_fly_off);
+
+    /* Band 3b adapter pair (#1685 P1), off Game so the step reads no Game. Explicit deps
+       at the call site (the S4.2 idiom); the bodies live in game.cpp. */
+    void updateProximity(const Inputs &in, Sink &sink, View &view);
+    StageOutcome stageVehicle(Vehicle *a, const Inputs &in, Sink &sink, View &view);
+    bool anySuitHangsOn(const Vehicle *v) const;
+    const char *railRefusalReason(const Vehicle *v) const;
+    void dropPartWindowsFor(Vehicle *ship);
 };
 
 /* The one world: a TU-local static in physics.cpp; this is the reach point for

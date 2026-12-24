@@ -84,6 +84,9 @@ struct LogFlags {
 struct Inputs {
     SlotProbe held{};             // M2a's one-per-frame read (keys.h; binds + presses ptrs)
     PadState pad;
+    ClockSource clock;            // the per-frame clock product, copied at fill (Band 3b's
+                                  // in.clock.logNowMs(); S4.7's path pulled forward -- the
+                                  // loop fills game.clock before fillInputs, tick tail after)
     bool thrust_latched = false;  // the events.cpp latch
     bool flip_pitch = false, flip_yaw = false, flip_roll = false;
     SasPolicy sas_policy = SasStickOwnsAxis;

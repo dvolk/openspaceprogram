@@ -624,9 +624,9 @@ void tick(Game &g) {
                        due-stage press look identical in the log but mean different things. */
                     const bool due = simWorld().ship->stageIsDue();
                     const bool dry = !simWorld().ship->canBurn();
-                    const Game::StageOutcome oc = g.stageVehicle(simWorld().ship);
+                    const StageOutcome oc = simWorld().stageVehicle(simWorld().ship, g.inputs, g.sink, g.view);
                     g.sink.printf("[stage] t=%.1fs autopilot press: %s (%s%s)\n", simWorld().time,
-                           Game::stageOutcomeName(oc),
+                           stageOutcomeName(oc),
                            due ? "stage drained" : "",
                            dry ? (due ? " + dry" : "tanks dry") : "");
                     /* The flying stack stays the hull the law was armed on:
@@ -642,8 +642,8 @@ void tick(Game &g) {
                        a root refusal is not fixable up here, so re-asking would spam one
                        row/sec and the law only needs to remember it. NothingSeparated
                        already stepped the counter; NoHull means nothing left to fly. */
-                    if(oc == Game::StageOutcome::CrewRefused) { simWorld().ascent->pressRefused(PressRefusal::Crew); }
-                    else if(oc == Game::StageOutcome::RootRefused) { simWorld().ascent->pressRefused(PressRefusal::Root); }
+                    if(oc == StageOutcome::CrewRefused) { simWorld().ascent->pressRefused(PressRefusal::Crew); }
+                    else if(oc == StageOutcome::RootRefused) { simWorld().ascent->pressRefused(PressRefusal::Root); }
                 }
                 /* The verdict hands the clock back with the hull: a mission only exists
                    to fly the burn, and leaving warp where it left the player coasting
@@ -715,7 +715,7 @@ void tick(Game &g) {
             // Proximity wakes BEFORE UpdateOrbitRails so a woken ship is re-expressed
             // against last tick's frame transforms. Cull rides the same pass: a hull
             // it retires is out of the list before anything else walks it this tick.
-            g.updateProximity();
+            simWorld().updateProximity(g.inputs, g.sink, g.view);
             g.cullFarDebris();
 
             g.sun->frame->UpdateOrbitRails(simWorld().time);
