@@ -1199,7 +1199,7 @@ void drawUIReadouts(Game &g) {
         // and the line admitting the sheet does not yet cannot drift (#1637, #1641).
         const bool sm_reads_build = surfmapReadsBuild(g.surfmap.baked_type, sm_body->surface);
         const bool sm_stale_build = sm_reads_build
-            && g.surfmap.baked_attach != sm_body->measureStamp();
+            && g.surfmap.baked_stamp != sm_body->stamp();
         // Auto-compute when there is no map, another body's map, the wrong PICTURE (#745),
         // or pixels predating this body's measurements.
         if(g.surfmap.in_flight == 0 &&
@@ -1278,8 +1278,8 @@ void drawUIReadouts(Game &g) {
         // bake that refused has its own words already. What clears the 0 is the re-take above.
         if(g.surfmap.valid && sm_reads_build && g.surfmap.body_name == sm_body->name
            && g.surfmap.baked_type != kMapBiome
-           && (g.surfmap.baked_attach == 0
-               || g.surfmap.baked_attach != sm_body->measureStamp())) {
+           && (!g.surfmap.baked_stamp.builtOk()
+               || g.surfmap.baked_stamp != sm_body->stamp())) {
             uiTextDisabled("this sheet predates the terrain measurements");
         }
         if(sm_busy) {

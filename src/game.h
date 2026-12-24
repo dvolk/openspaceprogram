@@ -37,6 +37,7 @@
 #include "staging.h"  // StageRow (the Staging window's cached table)
 #include "timestep.h"  // scriptedClockMs (--sim-steps)
 #include "terrain.h"  // TerrainBody
+#include "worldstamp.h"  // the world-generation stamp (#1685 P0)
 #include "transferplanner.h"
 #include "seatplan.h"   // SeatAssign, pruneSeatPlan, seatPlanProblem
 #include "ui.h"       // ImVec2, ImFont (ui.h pulls in imgui.h)
@@ -445,10 +446,10 @@ struct SurfmapState {
     // flight the pixels on screen belong to the PREVIOUS body (#687).
     int baked_type = kMapGround;
     int baked_level = kLevelGround;
-    /* The body's attach stamp when these pixels were REQUESTED (#1637): colour, cuts and
-       spans are all measured by the root walk, so when AttachRoot moves this the window
-       re-bakes. 0 means the world was not measured at all -- #1641 shows that on screen. */
-    int baked_attach = 0;
+    /* The world stamp when these pixels were REQUESTED (#1637, #1685 P0): colour, cuts and
+       spans are measured by the root walk, so when the body's generation OR seed moves the
+       window re-bakes. built 0 = unmeasured, shown on screen (#1641). */
+    WorldStamp baked_stamp;
     /* The sim instant these pixels were baked at (#746). The map is a snapshot;
        it draws a temperature field now, and a frozen hot spot reads like weather
        that has stopped. The window prints this beside the checkboxes so the

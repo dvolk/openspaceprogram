@@ -390,6 +390,9 @@ SURFMAP_RE = rowRE(
     r"albedo=(?:\[([-\d.]+) ([-\d.]+) ([-\d.]+)\]|-)\s+"
     r"shaded=(?:\[([-\d.]+) ([-\d.]+) ([-\d.]+)\]|-)\s+shade=(on|off)\s+"
     r"ocean=(on|off)\s+sites=(\d+)"
+    # #1685 P0: the world stamp -- which generator produced this picture (seed) and whether
+    # its world was measured (built). A head column, before the optional tails read by position.
+    r"\s+seed=([-\d.]+)\s+built=(\d+)"
     r"(?:\s+temp=\[([-\d.]+) ([-\d.]+) ([-\d.]+)\]\s+temp_ends=\[([-\d.]+) ([-\d.]+)\]\s+"
     r"temp_ramp=\[([-\d.]+) ([-\d.]+)\]\s+"
     # #794: the authored phase lag, DASHED when no file states one (absence, never a
@@ -2169,7 +2172,7 @@ def parse_surfmap(out):
     rows = []
     for m in SURFMAP_RE.finditer(out):
         (t, body, w, h, mtype, level, ar, ag, ab, sr, sg, sb, shade, ocean,
-         sites, tmin, tmean, tmax, elo, ehi, trlo, trhi,
+         sites, seed, built, tmin, tmean, tmax, elo, ehi, trlo, trhi,
          lag_tau, peak_deg, sun_lon,
          rel_lo, rel_hi, rel_off_lo, rel_off_hi, rel_term_lo, rel_term_hi,
          mean4, datum4, anchor, note,
@@ -2206,6 +2209,8 @@ def parse_surfmap(out):
             "w": int(w), "h": int(h),
             # #745: which picture this row describes, and the level it was drawn at.
             "map": mtype, "level": level,
+            # #1685 P0: the world stamp -- which generator, and whether measured.
+            "seed": float(seed), "built": int(built),
             # A dashed column is None, not a zero: under a temperature map there is no albedo
             # to average (the base pixels are ramp colours).
             "albedo": trip(ar, ag, ab),
@@ -5856,7 +5861,8 @@ def self_test():
                       'E=-2427409.484536 J/kg plane=tgt lan=- lpe=-')
     good_surfmap_row = ('[surfmap] t=308.3s body="AltoFrio" 256x128 '
                         'map=temperature level=ground albedo=- shaded=- shade=on ocean=off '
-                        'sites=0 temp=[99.19 215.85 316.53] temp_ends=[113.49 336.18] '
+                        'sites=0 seed=1.000000 built=7 '
+                        'temp=[99.19 215.85 316.53] temp_ends=[113.49 336.18] '
                         'temp_ramp=[99.19 316.53] lag_tau=1.0000 peak_deg=+42.64 '
                         'sun_lon=12.20 relief=[-528 2201 0.00 -14.31] relief_terms=[-14.31 0.00] '
                         'temp_mean4=238.51 datum_mean4=240.00 anchor=240.00 anchor_src='
@@ -5950,7 +5956,8 @@ def self_test():
          'tof_min=85576.3 s sweep=74.7 ms',
          [("tof_min=85576.3 s", "tof_min=nan s"), ("dv_min=1144.16 m/s", "dv_min=abc m/s")]),
         ("SURFMAP_RE", SURFMAP_RE, good_surfmap_row,
-         [("lag_tau=1.0000", "lag_tau=nan"), ("peak_deg=+42.64", "peak_deg=x42.64")]),
+         [("lag_tau=1.0000", "lag_tau=nan"), ("peak_deg=+42.64", "peak_deg=x42.64"),
+          ("seed=1.000000", "seed=x"), (" built=7", "")]),
         # Both of these read `(.*)` until #1459 spelled their variable tail, which is what
         # made the tail guard able to refuse anything for them at all. A whole gN= term can
         # still go missing -- the list length is the printer's, not this regex's.
@@ -6031,7 +6038,7 @@ def self_test():
     # instead of raising the mangled-row error the temp= and wind= tails get. The printer no
     # longer emits one (#727: a dash names WHICH absence); the regex refuses it by name anyway.
     b_biome = ('[surfmap] t=2.6s body="Earth" 512x256 map=biome level=ground albedo=- shaded=- '
-               'shade=on ocean=off sites=34 '
+               'shade=on ocean=off sites=34 seed=3.000000 built=2 '
                'biome=ocean=71.3,lowlands=28.0,midlands=0.7,mountains=0.0 '
                'elev_cache=miss sweep_ms=142.5')
     brows = parse_surfmap(b_biome)

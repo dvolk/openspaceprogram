@@ -136,7 +136,7 @@ void surfmapCompute(Game &g) {
         elev_hit_hi = g.surfmap.elev_hi;
     }
     const double t_now = g.time;
-    const int attach = body->measureStamp();  // #1637's stamp; 0 = nothing measured yet
+    const WorldStamp stamp = body->stamp();   // #1637/#1685: which world these pixels answer to
     const int epoch = g.cache_epoch;      // drop the map if the world changes
 
     g.surfmap.in_flight++;   // the window's "mapping ..." state
@@ -151,7 +151,7 @@ void surfmapCompute(Game &g) {
                                 want_wind, wl, want_biome, bl,
                                 want_field, want_law, want_elev,
                                 elev_hit, elev_hit_lo, elev_hit_hi,
-                                log, n_sites, body_name, t_now, attach, epoch]()
+                                log, n_sites, body_name, t_now, stamp, epoch]()
                 -> std::function<void()> {
         // px = the BASE picture; shpx = the terminator as a black overlay,
         // alpha = (1 - shade), so the "Sun shading" box is a free show/hide.
@@ -542,11 +542,14 @@ void surfmapCompute(Game &g) {
                 snprintf(shd_s, sizeof shd_s, "[%.4f %.4f %.4f]",
                          sr / npx, sg / npx, sb / npx);
             }
+            /* seed=/built= are the world stamp (#1685 P0): which generator produced this
+               picture, and whether its world was measured. */
             printf("[surfmap] t=%.1fs body=\"%s\" %dx%d map=%s level=%s "
-                   "albedo=%s shaded=%s shade=%s ocean=%s sites=%d",
+                   "albedo=%s shaded=%s shade=%s ocean=%s sites=%d seed=%.6f built=%d",
                    t_now, body_name.c_str(), w, h, surfMapTypeName(type),
                    surfLevelName((SurfLevel)level), alb_s, shd_s,
-                   baked ? "on" : "off", ocean ? "on" : "off", n_sites);
+                   baked ? "on" : "off", ocean ? "on" : "off", n_sites,
+                   stamp.seed, stamp.built);
             if(want_temp) {
                 if(have_t) {
                     /* anchor_src names which rung the anchor came from -- the same decision the
@@ -650,7 +653,7 @@ void surfmapCompute(Game &g) {
             std::make_shared<std::vector<unsigned char> >(std::move(shpx));
         return [&g, ppx, pshpx, w, h, body_name, type, level, want_temp, tl, want_wind, wl,
                 want_biome, bl,
-                sun_dir, has_sun, t_now, attach,
+                sun_dir, has_sun, t_now, stamp,
                 have_t = (want_temp && tl.ok),
                 elev_mine, elo_pub = elo, ehi_pub = ehi,
                 epoch]() {
@@ -673,7 +676,7 @@ void surfmapCompute(Game &g) {
             /* WHEN the picture is from (#746): the request instant, not the landing instant --
                the same stamp --surfmap-log prints, so both describe one bake. */
             g.surfmap.baked_t = t_now;
-            g.surfmap.baked_attach = attach;
+            g.surfmap.baked_stamp = stamp;
             // The star this picture was baked under, so the cursor quotes the picture's number
             // rather than a fresh sample of a sun that has since moved.
             g.surfmap.baked_sun_dir = sun_dir;
