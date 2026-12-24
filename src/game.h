@@ -38,10 +38,9 @@
 #include "siminput.h" // TimeSeries
 #include "staging.h"  // StageRow (the Staging window's cached table)
 #include "timestep.h"  // scriptedClockMs (--sim-steps)
-#include "world.h"     // World (the sim state): LogGate + simWorld() reach (#1685)
+#include "world.h"     // World (the sim state): LogGate, sim clock, simWorld() reach (#1685)
 #include "terrain.h"  // TerrainBody
 #include "worldstamp.h"  // the world-generation stamp (#1685 P0)
-#include "world.h"     // World + simWorld(): the sim clock scalars live there (#1685 P1 S4.5)
 #include "transferplanner.h"
 #include "seatplan.h"   // SeatAssign, pruneSeatPlan, seatPlanProblem
 #include "ui.h"       // ImVec2, ImFont (ui.h pulls in imgui.h)

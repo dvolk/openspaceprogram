@@ -1600,7 +1600,7 @@ int main(int argc, char **argv)
     int screenshot_count = 0;
     SDL_SetWindowRelativeMouseMode(display.get_display(), false);
 
-    // kRailsWarp: see game.h. A load starts paused (load_game sets 0); an
+    // kRailsWarp: see world.h. A load starts paused (load_game sets 0); an
     // explicit --time-accel applies on both paths.
     if(args.load_name.empty() || args.cli_given.time_accel) {
         time_accel = args.initial_time_accel;
