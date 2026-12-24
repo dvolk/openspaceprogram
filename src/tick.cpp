@@ -398,14 +398,19 @@ void tick(Game &g) {
        the rails ladder reach the outer system. */
     const double feed = (g.time_accel > 0 && g.time_accel < kRailsWarp)
                           ? (double)g.time_accel : 1.0;
+    /* The dt product (#1685 P1 M2): this frame's owed sim time, in tick units --
+       a fixed tick's worth under --sim-steps, the elapsed wall time otherwise. The
+       substep loop below is the same for both; only what feeds it differs. */
+    double frameOwe;
     if(scripted) {
         g.sim_frames_run++;   // the press/log clock's base: one per frame
-        g.accumulator = g.dt * feed;
+        frameOwe = g.dt * feed;
+        g.accumulator = frameOwe;   // a scripted frame is self-contained (#472)
     } else {
-        double newTime = (double)g.frame_now_ms * 0.001;
-        double frameTime = newTime - g.currentTime;
+        const double newTime = (double)g.frame_now_ms * 0.001;
+        frameOwe = (newTime - g.currentTime) * feed;
         g.currentTime = newTime;
-        g.accumulator += frameTime * feed;
+        g.accumulator += frameOwe;
 
         /* Spiral-of-death clamp: at most 10 FRAMES of catch-up (10/physics_hz of
            wall-clock hitch tolerance, however many ticks those frames owe). A slower
@@ -438,6 +443,13 @@ void tick(Game &g) {
         s->sas_policy = g.sas_policy;   // the pilot-vs-SAS rule, per tick (#421)
     }
 
+    /* The input product (#1685 P1 M2): held control state, read ONCE per frame. The
+       main loop pumps SDL before LOGIC, so the key array is frozen for the whole
+       tick and every substep sees the same probe (--sim-press windows OR in). */
+    const bool *key = SDL_GetKeyboardState(nullptr);
+    const Uint16 modState = SDL_GetModState();
+    const SlotProbe slotActive{key, modState, &g.binds, &g.args.sim_presses};
+
     while (g.accumulator >= g.dt) {
         // Clear per-tick commands so a tick without the keys does not keep
         // pushing from the last one. No ship -> nothing to clear.
@@ -466,14 +478,6 @@ void tick(Game &g) {
                 static_cast<Kerbal *>(s)->disarm(vehicles);
             }
         }
-
-        const bool *key = SDL_GetKeyboardState(nullptr);
-        const Uint16 modState = SDL_GetModState();
-        /* The tick's held-path probe (keys.h): SDL's key array ORed with each
-           --sim-press entry's held window, because SDL_PushEvent does not update the
-           array. A named type rather than a closure because it is handed to
-           Kerbal::armInput, where a std::function heap-allocated it once a tick (#581). */
-        const SlotProbe slotActive{key, modState, &g.binds, &g.args.sim_presses};
 
         if (g.camera->mode == CAM_FREE) {
             /* cam_speed (the -/= ladder) and the roll step are per-TICK amounts:
