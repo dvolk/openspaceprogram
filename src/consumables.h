@@ -50,11 +50,19 @@ inline void mixContent(uint64_t &h, const ResourceContent &rc) {
     }
 }
 
-// The slice hash of one ResourceContent, epoch first. The unit-level convenience;
-// M2b composes whole-fleet hashes out of mixContent.
-inline uint64_t contentHash(const ResourceContent &rc) {
+// Begin a slice hash: offset basis then the epoch, so every composition -- one
+// part, a ship, the whole fleet -- starts from the same state and a bumped
+// kEpoch invalidates them all together.
+inline uint64_t beginHash() {
     uint64_t h = fnv::start();
     fnv::mix(h, kEpoch);
+    return h;
+}
+
+// The slice hash of one ResourceContent. The unit-level convenience; a fleet
+// composes out of beginHash + mixContent per part, in vector order.
+inline uint64_t contentHash(const ResourceContent &rc) {
+    uint64_t h = beginHash();
     mixContent(h, rc);
     return h;
 }

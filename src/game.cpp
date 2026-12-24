@@ -26,6 +26,7 @@
 #include "settings.h" // SettingsData
 #include "datadir.h"  // settings.json's location
 #include "shipdef.h"  // PartDef (crew_capacity)
+#include "consumables.h" // fleetConsumablesHash: the fuel-slice mixer (#1685 M2b)
 #include "buildings.h" // place_world_buildings
 #include "scene.h"     // SceneId, SceneFrame (the scene stack)
 #include "system.h"    // System (the warp bodies)
@@ -1777,6 +1778,16 @@ void freeKerbalsInto(const std::vector<Vehicle *> &vehicles,
         if(!s->isEva()) { continue; }
         out.push_back(static_cast<Kerbal *>(s));
     }
+}
+
+uint64_t fleetConsumablesHash(const std::vector<Vehicle *> &vehicles) {
+    uint64_t h = consumables::beginHash();
+    for(Vehicle *v : vehicles) {
+        for(Part *p : v->parts) {
+            consumables::mixContent(h, p->resources);
+        }
+    }
+    return h;
 }
 
 /* Reach check: `k` must be within kBoardingRange of `part`. A raw position

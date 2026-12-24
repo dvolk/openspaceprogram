@@ -930,10 +930,13 @@ void tick(Game &g) {
             }
         }
 
-        /* --fuel-log: fuel mass + links. */
+        /* --fuel-log: fuel mass + links + the fleet consumables hash (#1685 M2b:
+           two scripted runs of one segment land on the same uint64_t). */
         if(g.ship && g.args.fuel_log) {
             if(g.logDue(kGateFuel, g.logClockMs(), kStateLogMs)) {
                 g.ship->fuel_log(g.time);
+                g.sink.printf("[fuelhash] t=%.3fs fleet=%016llx\n", g.time,
+                              (unsigned long long)fleetConsumablesHash(g.vehicles));
             }
         }
 
