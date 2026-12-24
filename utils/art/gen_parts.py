@@ -521,10 +521,9 @@ PARTS = [
     # 1.0) bolted on top sits on a slope with 0.75 m of ring overhanging the
     # shoulder. Same radius and height as `capsule`, straight wall: the port's radius
     # IS the capsule's, so it lands flush and its bore stays on the stack axis.
-    # Its own texture, not the cone's: capsule.png is painted face-by-face for the
-    # cone's islands, and the tube's wall is a different set of patches entirely. It
-    # starts as one flat fill at the cone's dominant colour (41,41,41) -- a canvas to
-    # draw on rather than a picture borrowed from a different shape.
+    # Its own texture, not the cone's: gen_part_textures.py bakes each canvas
+    # against that shape's own UV layout, and the tube's wall is a different
+    # set of patches entirely.
     ("capsule_cyl_r1h2", "capsule",        "meshes/capsule_cyl_r1h2.obj",         "textures/capsule_cyl.png"),
     ("reaction_wheel",   "reaction_wheel", "meshes/reaction_wheel_r1h0.25.obj",   "textures/reaction_wheel.png"),
     ("reaction_wheel_r1.5h0.375",  "reaction_wheel", "meshes/reaction_wheel_r1.5h0.375.obj",  "textures/reaction_wheel.png"),
@@ -583,7 +582,9 @@ PARTS = [
     ("decoupler_r1",     "decoupler",      "meshes/decoupler_r1.obj",             "textures/decoupler.png"),
     ("decoupler_r1.5",   "decoupler",      "meshes/decoupler_r1.5.obj",           "textures/decoupler.png"),
     ("decoupler_r2.25",  "decoupler",      "meshes/decoupler_r2.25.obj",          "textures/decoupler.png"),
-    ("decoupler_radial", "decoupler",      "meshes/decoupler_radial.obj",         "textures/decoupler.png"),
+    # Its own canvas: the radial disc maps each face across the whole 0..1 square
+    # and cannot sample the barrel decoupler's island layout (#1774).
+    ("decoupler_radial", "decoupler",      "meshes/decoupler_radial.obj",         "textures/decoupler_radial.png"),
     ("docking_port_r1",    "docking_port", "meshes/docking_port_r1.obj",          "textures/docking_port.png"),
     ("docking_port_r1.5",  "docking_port", "meshes/docking_port_r1.5.obj",        "textures/docking_port.png"),
     ("docking_port_r2.25", "docking_port", "meshes/docking_port_r2.25.obj",       "textures/docking_port.png"),
@@ -596,7 +597,9 @@ PARTS = [
     # whatever sits upwind: on an r1 spine an r1.5 cone in front measured unionA 7.02
     # against 3.12 for the same hull cd 0.230, so a cone wider than the body is a
     # balloon, and a narrower one leaves a blunt shoulder that still votes.
-    ("nose_cone_r1h2", "nose_cone",      "meshes/nose_cone_r1h2.obj",             "textures/nose_cone.png"),
+    # Two candidates, two atlases: gen_lathe packs the two cone sizes differently, so
+    # each needs a canvas baked against its own layout (#1774).
+    ("nose_cone_r1h2", "nose_cone",      "meshes/nose_cone_r1h2.obj",             "textures/nose_cone_r1h2.png"),
     ("nose_cone_r1h3", "nose_cone",      "meshes/nose_cone_r1h3.obj",             "textures/nose_cone.png"),
     ("kerbal",           "kerbal",         "meshes/kerbal.obj",                   "textures/kerbal.png"),
     ("cargo",            "cargo",          "meshes/fuel_tank.obj",                "textures/fuel_tank.png"),
@@ -659,8 +662,8 @@ PARTS = [
     # stays at body_lift 0 until the drag-anchor re-fit (their drag_side already prices
     # a crossflow share). The family is named by SPAN, not by r/h: span is what a
     # lifting body is quoted by, and the two sections are one profile at 1:0.5.
-    ("liftbody_4m",      "liftbody",       "meshes/liftbody_4m.obj",              "textures/fuel_tank.png"),
-    ("liftbody_2m",      "liftbody",       "meshes/liftbody_2m.obj",              "textures/fuel_tank.png"),
+    ("liftbody_4m",      "liftbody",       "meshes/liftbody_4m.obj",              "textures/liftbody.png"),
+    ("liftbody_2m",      "liftbody",       "meshes/liftbody_2m.obj",              "textures/liftbody.png"),
 ]
 
 # per-part extra fields that do NOT derive from the geometry (crew, declared

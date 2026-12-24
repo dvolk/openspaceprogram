@@ -849,10 +849,10 @@ $(ARCHDIR)/tools/aero_faceprobe: utils/aero_faceprobe.cpp $(BULLET3_OBJS)
 # advisory pile -- see test-parts above.
 .PHONY: test-art
 test-art:
-	@if python3 -c "import importlib.util as u; exit(1 if u.find_spec('trimesh') is None else 0)"; then \
+	@if python3 -c "import importlib.util as u; exit(1 if (u.find_spec('trimesh') is None or u.find_spec('PIL') is None) else 0)"; then \
 		python3 utils/art/check_mesh_pins.py; \
 	else \
-		echo "test-art: SKIP generated-art drift pin -- missing python module: trimesh" >&2; \
+		echo "test-art: SKIP generated-art drift pin -- missing python module: trimesh or PIL" >&2; \
 	fi
 
 # The strict side of the same switches (utils/art/README.md, "Editing art by hand"). Red today

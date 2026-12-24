@@ -78,6 +78,25 @@ the ground's GGX lobe and the sea's sky mirror; per-part finish (`paint`/`gloss`
 The VAB/ghost branch (`flatLight > 0`) stays the old studio look. The cloud deck
 itself is still unfogged (#1502) and the ocean keeps its own light law (#1499).
 
+### Part albedo (#1774)
+
+Part textures are baked, not hand-painted: `utils/art/gen_part_textures.py`
+rasterises a family's UV islands and shades each texel from its interpolated 3D
+position and face normal (normalised by the mesh's radius/height, so one canvas
+serves every sibling that shares the layout; the two nose cones came out of the
+lathe packer with different atlases, so r1h2 gets its own canvas). Rings, seams,
+cap bands, heat shields and the engine's throat/bronze-exit gradient are
+`coords()`-based painters; a small position-keyed grain breaks flat plastic.
+`common/specular.glsl` and `skylaw.glsl` then give those albedos their highlight
+and sheen. The nose caps and adapters had a shared-vertex UV projection that
+overlapped itself, so `utils/art/repack_uv.py` gave their faces a flat per-face
+atlas before baking; the decoupler-radial/barometer/rcs-box boxes and the chute
+quad map the whole 0..1 square per face, so their canvases are designed in UV
+space (the chute has no mesh to rasterise). Solid-colour families (wings, fins,
+gear, runway) stay flat fills, since their UVs sample one texel. All 17 canvases
+are pinned in `check_mesh_pins.py`, and the baker refuses a family whose parts
+do not share the source mesh's UV layout.
+
 ## 2 · What is still positional, and where the traps are
 
 - **Attrib locations** are a second positional contract: `glBindAttribLocation`

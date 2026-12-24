@@ -27,8 +27,8 @@ through argv. `python3 utils/art/inspect_mesh_blender.py` cannot import `bpy` at
 - `python3 utils/art/check_mesh_pins.py` — regenerate every pinned asset into a temp tree and
   weigh the bytes, then weigh the shipped catalogue against the house rules (crease-aware
   normals, a file-face budget, uv paintability, texel density). The gate itself is stdlib, but the generators
-  it runs need `trimesh`/`numpy`, so the regeneration half only runs under `make test` (test-art
-  says so out loud when the modules are missing). 28 assets from 11 generators, ~3 s.
+  it runs need `trimesh`/`numpy`/`PIL`, so the regeneration half only runs under `make test`
+  (test-art says so out loud when the modules are missing). 52 assets from 15 generators, ~4 s.
   **Advisory by default** (owner's call, 2026-11-25): drift prints `caveat:` and `make test`
   stays green; `--strict` reddens it. Warts — how the shelved hand art shades, #1191's corner
   normals and #1173's zero-uv-area shroud walls — are advisory in *every* mode, because they
@@ -50,12 +50,22 @@ through argv. `python3 utils/art/inspect_mesh_blender.py` cannot import `bpy` at
 
 ## Editing art by hand
 
-That is the normal path now. 26 assets are **shelved** — the eight engine bodies, their shared
-`textures/engine.png`, the eight engine shrouds, the six adapters and the three nose caps. They
-are edited in an editor, not generated: regenerating them re-laid their UVs and moved paint that
-was already authored onto different faces. The generators stay here (`gen_engine.py` computes a
-real bell from an expansion ratio if you ever want to compare one), and an asset comes back
-under the gate by re-adding its PINS row.
+That is the normal path now. 25 meshes are **shelved** — the eight engine bodies, the eight
+engine shrouds, the six adapters and the three nose caps. They are edited in an editor, not
+generated: regenerating them re-laid their UVs and moved paint that was already authored onto
+different faces. The generators stay here (`gen_engine.py` computes a real bell from an
+expansion ratio if you ever want to compare one), and an asset comes back under the gate by
+re-adding its PINS row.
+
+Part albedo textures are **baked** by `gen_part_textures.py` (#1774): it rasterises a family's
+mesh UVs and shades every texel from the interpolated 3D position, so rings, seams, caps and
+heat shields sit where they belong on the part and one canvas serves every sibling that shares
+the layout (the two nose cones have different lathe atlases, so r1h2 has its own canvas). The
+family's mesh is the source of truth; re-run `python3 utils/art/gen_part_textures.py --force`
+after changing one, and the baker refuses a family whose parts do not share the source mesh's
+UV layout. `repack_uv.py` gave the nose caps and adapters a non-overlapping per-face atlas
+(their old shared-vertex projection folded over itself, which a 3D bake cannot paint);
+siblings share one atlas via `--like BASE`.
 
 1. Edit the mesh or the PNG. Nothing in the toolchain writes into `res/` behind your back: the
    generators that name their own output refuse without `--force` (`gen_out.py`), and the gate
@@ -64,11 +74,11 @@ under the gate by re-adding its PINS row.
    the sweep in `tests/test_shipload.cpp`, reads the hexes that test prints rather than
    re-deriving them, and rewrites the fixture JSON in place. A stale stamp is exactly what makes
    the loader refuse a saved ship, so do this before trusting an e2e save case.
-3. Six of the engine bodies share `res/textures/engine.png`, and share one UV layout with each
+3. The engine bodies share `res/textures/engine.png`, and share one UV layout with each
    other — measured identical face for face, worst deviation 0.000 of the canvas. That is what
-   lets one striped texture paint six sizes. Re-unwrapping a single body on its own breaks it
+   lets one baked texture paint every size. Re-unwrapping a single body on its own breaks it
    (measured 1.036 of the canvas drift across the family), so unwrap the whole family the same
-   way or not at all.
+   way or not at all, then rebake the texture.
 4. A generated file says so on its first line. The shelved ones still carry the old claim; the
    gate excuses them (the `SHELVED` list), so leaving it or rewriting it is your call — the
    claim is stale either way.
