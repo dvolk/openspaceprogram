@@ -92,10 +92,19 @@ and sheen. The nose caps and adapters had a shared-vertex UV projection that
 overlapped itself, so `utils/art/repack_uv.py` gave their faces a flat per-face
 atlas before baking; the decoupler-radial/barometer/rcs-box boxes and the chute
 quad map the whole 0..1 square per face, so their canvases are designed in UV
-space (the chute has no mesh to rasterise). Solid-colour families (wings, fins,
-gear, runway) stay flat fills, since their UVs sample one texel. All 17 canvases
+space (the chute has no mesh to rasterise). Plane parts follow the same model:
+`gen_wing.py` lays one normalised slot atlas for every wing and control surface
+(`wing.png`), while gear/leg/jet/solar-panel canvases are baked from their own
+repacked or existing islands. Building skins are baked too: the space-port pad
+(space_port.obj UVs repacked by repack_uv.py), runway (gen_runway.py maps the
+deck to the full canvas, u along the 2 km and v across, with the banked
+shoulders on a dark strip below the edge line), station and dock (gen_station.py
+repacks per-face islands) and balloon platform (gen_platform.py band layout:
+spherical balloons and cylindrical tethers wrap u past 1, folded into the canvas
+by the baker; deck planar). What stays flat: the ladder fill (one grey on the
+now-repacked box), kerbal, and the engine shrouds' 4x4 fills. All 28 canvases
 are pinned in `check_mesh_pins.py`, and the baker refuses a family whose parts
-do not share the source mesh's UV layout.
+or buildings do not share the source mesh's UV layout.
 
 ## 2 · What is still positional, and where the traps are
 

@@ -77,13 +77,27 @@ def main():
            % (a.length, a.width, a.depth, a.bank_deg, reach), "o Runway"]
     for v in corners:
         out.append("v %.6f %.6f %.6f" % v)
-    for _ in corners:                      # flat-fill texture: UVs are a formality
-        out.append("vt 0.000000 0.000000")
+    # Top deck (normal +Z) maps the whole canvas with u along the length and v across
+    # the width, so markings run where a runway puts them; shoulders and underside
+    # sample the dark band below the edge line (v 0.005..0.035). See gen_part_textures.
+    uvs = []
+    for k, ((i0, i1, i2), n) in enumerate(zip(faces, face_normals)):
+        for i in (i0, i1, i2):
+            x, y, z = corners[i]
+            if k < 2:            # face_idx[0..1] are the deck; banked sides depend on bank-deg
+                u = 0.02 + 0.96 * ((x + hx) / (2.0 * hx))
+                v = 0.06 + 0.88 * ((y + hy) / (2.0 * hy))
+            else:
+                u = 0.02 + 0.96 * ((x + bx) / (2.0 * bx))
+                v = 0.005 + 0.03 * ((y + by) / (2.0 * by))
+            uvs.append((u, v))
+            out.append("vt %.6f %.6f" % (u, v))
     for n in face_normals:                 # one normal per face, not averaged at the corner
         out.append("vn %.6f %.6f %.6f" % tuple(x + 0.0 for x in n))   # -0.0 + 0.0 is 0.0
     for k, (i0, i1, i2) in enumerate(faces):
+        t = 3 * k
         out.append("f %d/%d/%d %d/%d/%d %d/%d/%d" % (
-            i0+1, i0+1, k+1, i1+1, i1+1, k+1, i2+1, i2+1, k+1))
+            i0+1, t+1, k+1, i1+1, t+2, k+1, i2+1, t+3, k+1))
     out.append("")
     with open(a.dst, "w") as f:
         f.write("\n".join(out))

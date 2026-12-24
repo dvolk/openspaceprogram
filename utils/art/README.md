@@ -28,7 +28,7 @@ through argv. `python3 utils/art/inspect_mesh_blender.py` cannot import `bpy` at
   weigh the bytes, then weigh the shipped catalogue against the house rules (crease-aware
   normals, a file-face budget, uv paintability, texel density). The gate itself is stdlib, but the generators
   it runs need `trimesh`/`numpy`/`PIL`, so the regeneration half only runs under `make test`
-  (test-art says so out loud when the modules are missing). 52 assets from 15 generators, ~4 s.
+  (test-art says so out loud when the modules are missing). 63 assets from 15 generators, ~5 s.
   **Advisory by default** (owner's call, 2026-11-25): drift prints `caveat:` and `make test`
   stays green; `--strict` reddens it. Warts — how the shelved hand art shades, #1191's corner
   normals and #1173's zero-uv-area shroud walls — are advisory in *every* mode, because they
@@ -57,15 +57,18 @@ different faces. The generators stay here (`gen_engine.py` computes a real bell 
 expansion ratio if you ever want to compare one), and an asset comes back under the gate by
 re-adding its PINS row.
 
-Part albedo textures are **baked** by `gen_part_textures.py` (#1774): it rasterises a family's
-mesh UVs and shades every texel from the interpolated 3D position, so rings, seams, caps and
-heat shields sit where they belong on the part and one canvas serves every sibling that shares
-the layout (the two nose cones have different lathe atlases, so r1h2 has its own canvas). The
-family's mesh is the source of truth; re-run `python3 utils/art/gen_part_textures.py --force`
-after changing one, and the baker refuses a family whose parts do not share the source mesh's
-UV layout. `repack_uv.py` gave the nose caps and adapters a non-overlapping per-face atlas
-(their old shared-vertex projection folded over itself, which a 3D bake cannot paint);
-siblings share one atlas via `--like BASE`.
+Part, plane and building albedo textures are **baked** by `gen_part_textures.py` (#1774): it
+rasterises a family's mesh UVs and shades every texel from the interpolated 3D position, so
+rings, seams, caps and heat shields sit where they belong on the part. Plane skins share one
+atlas via `gen_wing.py`'s normalised slots (`wing.png` serves wings and control surfaces);
+`gen_gear.py`, `gen_leg.py`, `gen_ladder.py` (solar panel), `gen_station.py` and
+`gen_runway.py` write their own UVs (per-face islands via `repack_uv.py`, or a top-down
+layout for the runway), and `gen_platform.py` maps its balloons/tethers with a u-wrapping
+spherical/cylindrical band layout. The family's mesh is the source of truth; re-run
+`python3 utils/art/gen_part_textures.py --force` after changing one, and the baker refuses a
+family whose parts do not share the source mesh's UV layout. `repack_uv.py` also gave the
+nose caps and adapters a non-overlapping per-face atlas (their old shared-vertex projection
+folded over itself, which a 3D bake cannot paint); siblings share one atlas via `--like BASE`.
 
 1. Edit the mesh or the PNG. Nothing in the toolchain writes into `res/` behind your back: the
    generators that name their own output refuse without `--force` (`gen_out.py`), and the gate

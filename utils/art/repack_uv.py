@@ -41,10 +41,10 @@ def newell(pts):
     return (nx / m, ny / m, nz / m)
 
 
-def parse(path):
-    lines = open(path, encoding="utf-8").read().splitlines()
+def parse_text(text):
+    lines = text.splitlines()
     verts = []
-    faces = []          # (line index, [(v_idx0, vn_field, vt_present), ...])
+    faces = []          # (line index, [(v_idx0, token fields), ...])
     for li, ln in enumerate(lines):
         t = ln.split()
         if not t:
@@ -60,6 +60,10 @@ def parse(path):
                 corners.append((vi, q))
             faces.append((li, corners))
     return lines, verts, faces
+
+
+def parse(path):
+    return parse_text(open(path, encoding="utf-8").read())
 
 
 def islands(verts, faces):
@@ -135,9 +139,11 @@ def layout(verts, faces, margin=0.006):
     scale, pos = shelf_pack(isles, margin)
     uvs = []
     for fi in range(len(faces)):
-        flat = isles[fi][0]
+        flat, mx, my, _, _ = isles[fi]
         ox, oy = pos[fi]
-        uvs.append([(ox + u * scale, oy + v * scale) for (u, v) in flat])
+        # Local projections are taken from corner 0, so an obtuse corner (hexagon,
+        # fan ngon) reaches negative; shift the island into its own bbox first.
+        uvs.append([(ox + (u - mx) * scale, oy + (v - my) * scale) for (u, v) in flat])
     return uvs, scale
 
 
@@ -176,19 +182,26 @@ def render(lines, verts, faces, uvs):
     return "\n".join(out) + "\n"
 
 
-def repack(path, margin=0.006, like=None):
-    lines, verts, faces = parse(path)
-    if like is None:
+def repack_text(text, margin=0.006, like_text=None):
+    """The same rewrite on an OBJ held in memory (generators call this before writing)."""
+    lines, verts, faces = parse_text(text)
+    if like_text is None:
         uvs, scale = layout(verts, faces, margin)
     else:
-        _, bv, bf = parse(like)
+        _, bv, bf = parse_text(like_text)
         uvs, scale = layout(bv, bf, margin)
         if len(bf) != len(faces):
-            raise ValueError("%s has %d faces, %s has %d" % (like, len(bf), path, len(faces)))
+            raise ValueError("template has %d faces, this mesh %d" % (len(bf), len(faces)))
         for fi, ((_, c1), (_, c2)) in enumerate(zip(bf, faces)):
             if len(c1) != len(c2) or [vi for vi, _ in c1] != [vi for vi, _ in c2]:
                 raise ValueError("face %d differs in corner count or vertex order" % fi)
     return render(lines, verts, faces, uvs), scale
+
+
+def repack(path, margin=0.006, like=None):
+    text = open(path, encoding="utf-8").read()
+    like_text = open(like, encoding="utf-8").read() if like else None
+    return repack_text(text, margin, like_text)
 
 
 def main():

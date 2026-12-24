@@ -10,7 +10,7 @@ rewrote a shipped asset in passing (gen_gear.py has no argparse at all: `python3
 utils/art/gen_gear.py --help` just generated the gear).
 
 So: regenerate into a temp tree, byte-compare against the committed file, and report drift.
-Byte-exact, not "close enough" -- all 52 pinned assets reproduce byte-exactly today, so an
+Byte-exact, not "close enough" -- all 63 pinned assets reproduce byte-exactly today, so an
 exact comparison costs nothing and catches a formatter version bump, an axis typo, a float
 that stopped rounding the same way.
 
@@ -99,12 +99,13 @@ PINS = [
     ("gen_ladder.py", ["--length", "0.5", "--name", "ladder_0.5m"],
      ["meshes/ladder_0.5m.obj"]),
     # The solar panel (#1050) is the ladder's flat box turned 2 x 2 m and 6 cm thin: one
-    # art family for both, since neither has anything a box does not already say. Its
-    # fill is a canvas of its own rather than borrowing ladder.png's grey.
+    # art family for both. gen_ladder.py repacks the box UVs so the panel's cell array
+    # can be baked (#1774); the ladders keep their flat grey, which any layout samples.
     ("gen_ladder.py", ["--thick", "0.06", "--wide", "2", "--length", "2",
                        "--name", "solar_panel"], ["meshes/solar_panel.obj"]),
-    ("gen_flat_tex.py", ["--rgb", "26", "34", "66", "--size", "8"],
-     ["textures/solar_panel.png"]),
+    # The oleo sleeve has no UV layer and rides a flat metal fill (#1774).
+    ("gen_flat_tex.py", ["--rgb", "142", "148", "156", "--size", "4"],
+     ["textures/gear_sleeve.png"]),
     ("gen_kerbal.py",   [], ["meshes/kerbal.obj", "textures/kerbal.png"]),
     ("gen_platform.py", [], ["meshes/balloon_platform.obj",
                              "meshes/balloon_platform_deck.obj"]),
@@ -198,7 +199,14 @@ PINS = [
         "textures/decoupler.png",
         "textures/decoupler_radial.png", "textures/docking_port.png",
         "textures/reaction_wheel.png", "textures/materials_pod.png",
-        "textures/barometer.png", "textures/rcs_box.png", "textures/chute.png"]),
+        "textures/barometer.png", "textures/rcs_box.png", "textures/chute.png",
+        # plane skins (#1774)
+        "textures/wing.png", "textures/gear.png", "textures/leg.png",
+        "textures/jet_engine.png", "textures/jet_engine_small.png",
+        "textures/solar_panel.png",
+        # building skins (#1774)
+        "textures/space_port.png", "textures/runway.png", "textures/station.png",
+        "textures/spacedock.png", "textures/balloon_platform.png"]),
 ]
 
 # Assets that declare a generator but do not reproduce from it. Each needs a reason, and a
@@ -752,31 +760,20 @@ STYLE_OK = {
     # Flattening the platform would give its 7848 faces a normal each -- 23544 corner tokens
     # where it has 3950 today (assimp's JoinIdenticalVertices folds some of that back, but it
     # is still a bigger VBO and a bigger hull input) -- and buy nothing (#1179).
-    "meshes/gear.obj": ("off their own face normal", "no uv field"),
-    # The oleo sleeve (#1302) is a plain rod, not paint: it wears gear.png's fill and
-    # gen_gear.py flattens its normals, so only the missing uv layer of the gear
-    # family is left on it (#1173).
+    "meshes/gear.obj": ("off their own face normal",),   # wheel is smoothed on purpose
+    # The oleo sleeve (#1302) is a plain rod on a flat metal fill (#1774).
     "meshes/gear_sleeve.obj": ("no uv field",),
     "meshes/kerbal.obj": ("no uv field",),
-    "meshes/balloon_platform.obj": ("off their own face normal", "no uv field",
-                                    "file faces"),
+    # Building art (#1774): the runway's u spans 2 km against 60 m (markings authored at
+    # that scale), and the platform's 7848-face spheres/tethers squash at the poles.
+    "meshes/balloon_platform.obj": ("off their own face normal", "file faces",
+                                    "enclose zero uv area", "density spread"),
     "meshes/balloon_platform_deck.obj": ("off their own face normal", "no uv field"),
+    "meshes/runway.obj": ("density spread",),
 }
-# #1178 is closed for the plate families: gen_wing, gen_runway and gen_station write flat
-# normals; curved generators run smooth_normals (#1773). What is left on those files is the
-# canvas, not the shading -- #1173.
-STYLE_OK.update({("meshes/%s.obj" % n): ("every face encloses zero uv area",)
-                 for n in ("fin_r0.6h0.8", "fin_r0.8h0.7", "fin_r1h2", "wing_r0.7h1",
-                           "wing_r1h1", "wing_r2h2", "wing_r3h1.8", "wing_r4h1.5",
-                           "runway")})
-STYLE_OK.update({("meshes/%s.obj" % n): ("no uv field",)
-                 for n in ("station", "spacedock", "leg")})
-# #1173, the rest: the ladders have no uv layer at all. The eight shrouds left this
-# list when gen_lathe.py took them over: 32 wall quads, an island each, real area on
-# every one. The fuselages left it with the family (#1211).
-STYLE_OK.update({("meshes/%s.obj" % n): ("no uv field",)
-                 for n in ("ladder", "ladder_0.5m", "ladder_1m",
-                           "solar_panel")})   # the panel is the same box (#1050)
+# #1178/#1173 are closed for the plate families: gen_wing, gen_runway, gen_station,
+# gen_ladder and gen_gear/leg now write per-face islands so their skins bake (#1774);
+# the ladders keep their flat grey, which any layout samples the same.
 # #1176, and only where a generator is responsible. The lofted family left this list in
 # Stage 2: every island is now congruent to its face and all share one scale, so density is
 # equal by construction rather than an operator's approximation of it.

@@ -547,7 +547,8 @@ PARTS = [
     ("jet",            "jet",            "meshes/jet.obj",                      "textures/jet_engine.png"),
     # A jet small enough for a light aeroplane: 6.0 kN on a 43.75 kg engine, which is
     # 137 N/kg -- enough to get 200 kg of airframe flying (#490).
-    ("jet_r0.25h1",    "jet",            "meshes/jet_r0.25h1.obj",              "textures/jet_engine.png"),
+    # The two nacelle sizes pack different atlases, so each gets its own baked canvas.
+    ("jet_r0.25h1",    "jet",            "meshes/jet_r0.25h1.obj",              "textures/jet_engine_small.png"),
     # For the skies a jet cannot breathe (#1605): a 2 m disc on 150 kW, paid in watts.
     # The disc is its own mesh now, from gen_propeller.py: a spinner under two blades,
     # tip-to-tip along X, since radius is the mesh's widest half-span and prop_area's disc.
@@ -625,12 +626,14 @@ PARTS = [
     ("wing_r4h1.5",      "wing",           "meshes/wing_r4h1.5.obj",              "textures/wing.png"),
     ("wing_r1h1",        "wing",           "meshes/wing_r1h1.obj",                "textures/wing.png"),
     ("wing_r0.7h1",      "wing",           "meshes/wing_r0.7h1.obj",              "textures/wing.png"),
-    ("rudder",           "rudder",         "meshes/fin_r1h2.obj",                 "textures/rudder.png"),
-    ("rudder_r0.6h0.8",  "rudder",         "meshes/fin_r0.6h0.8.obj",             "textures/rudder.png"),
-    ("elevator",         "elevator",       "meshes/fin_r1h2.obj",                 "textures/elevator.png"),
-    ("elevator_r0.8h0.7","elevator",       "meshes/fin_r0.8h0.7.obj",             "textures/elevator.png"),
-    ("aileron",          "aileron",        "meshes/fin_r1h2.obj",                 "textures/aileron.png"),
-    ("aileron_r0.8h0.7", "aileron",        "meshes/fin_r0.8h0.7.obj",            "textures/aileron.png"),
+    # Control surfaces wear the same baked skin as the wings: gen_wing lays one shared
+    # atlas for every wing/fin (#1774), so there is no per-surface colour any more.
+    ("rudder",           "rudder",         "meshes/fin_r1h2.obj",                 "textures/wing.png"),
+    ("rudder_r0.6h0.8",  "rudder",         "meshes/fin_r0.6h0.8.obj",             "textures/wing.png"),
+    ("elevator",         "elevator",       "meshes/fin_r1h2.obj",                 "textures/wing.png"),
+    ("elevator_r0.8h0.7","elevator",       "meshes/fin_r0.8h0.7.obj",             "textures/wing.png"),
+    ("aileron",          "aileron",        "meshes/fin_r1h2.obj",                 "textures/wing.png"),
+    ("aileron_r0.8h0.7", "aileron",        "meshes/fin_r0.8h0.7.obj",            "textures/wing.png"),
     # the parachute rides the nose-cap hull; the canopy is an overlay mesh
     ("chute",            "chute",          "meshes/nose_cap.obj",                 "textures/nose_cap.png"),
     # landing gear (utils/art/gen_gear.py): a wheel on a strut, surface-mounted under
@@ -642,7 +645,7 @@ PARTS = [
     # a mount plate at the top, surface-mounted on a tank's side. The ground
     # law (src/wheel.h via the leg loop) stands it; one size for v1, sized for
     # the 2 m engine class (reports/landing-legs2026_11_21).
-    ("leg",              "leg",            "meshes/leg.obj",                      "textures/gear.png"),
+    ("leg",              "leg",            "meshes/leg.obj",                      "textures/leg.png"),
     # EVA ladder (utils/art/gen_ladder.py): a long box surface-mounted on the hull's
     # side; the kerbal climbs the segment its "ladder" field authors. Three
     # sizes (#1078): 2 m, 1 m and 0.5 m -- all one art family, the length is
@@ -786,7 +789,7 @@ EXTRA_FIELDS = {
                           # the strut. Vehicle::Draw hangs this unit post from the mount face
                           # down to the mesh top, which keeps the strut bolted to the hull.
                           "sleeve": "meshes/gear_sleeve.obj",
-                          "sleeve_texture": "textures/gear.png",
+                          "sleeve_texture": "textures/gear_sleeve.png",
                           "nodes": [{"id": "srf", "pos": [0.0, 0.0, 0.65],
                                      "dir": [0.0, 0.0, 1.0], "surface": True}]},
     "fuel_link":         {"fuel_link": True},

@@ -19,6 +19,7 @@ import trimesh
 
 from gen_out import add_args, ship
 from flatten_normals import flatten
+import repack_uv
 
 
 R = 0.35          # wheel radius (m) -- also PartDef.wheel_radius
@@ -44,7 +45,11 @@ def main():
     strut.apply_translation([0, 0, STRUT_TOP - STRUT / 2])
     gear = trimesh.util.concatenate([wheel, strut])
     dst = ship(a.out, "meshes", "gear.obj", force=a.force)
-    gear.export(dst, include_normals=True)
+    # A painted texture needs unique uv islands (#1774); repack_uv writes vt lines and
+    # each face corner's vt index only, leaving positions, normals and winding alone.
+    body, _ = repack_uv.repack_text(gear.export(file_type="obj", include_normals=True))
+    with open(dst, "w") as f:
+        f.write(body)
     print("%s: wheel R=%.2f axle X, strut top Z=%.2f, extents %s"
           % (dst, R, STRUT_TOP, np.round(gear.extents, 3)))
 

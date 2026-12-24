@@ -14,6 +14,35 @@ import argparse
 import math
 
 
+# Shared wing/fin atlas (#1774): normalised per part (0..1 across span/chord/thickness)
+# so every mesh this writes samples the same baked skin. Slots are (u0, v0, du, dv);
+# a face maps into its slot by normal, with areas balanced for the 2x density spread.
+WING_UV = {
+    "skin_top":    (0.02, 0.56, 0.44, 0.40),
+    "skin_bottom": (0.52, 0.56, 0.44, 0.40),
+    "edge_pos":    (0.02, 0.48, 0.44, 0.022),
+    "edge_neg":    (0.02, 0.42, 0.44, 0.022),
+    "root":        (0.02, 0.34, 0.44, 0.010),
+    "tip":         (0.52, 0.34, 0.44, 0.010),
+}
+
+
+def uv_for(i, n, corners, hx, ht, hz):
+    """UV of corner `i` on a face with outward normal n (see WING_UV)."""
+    x, y, z = corners[i]
+    nx = (x + hx) / (2.0 * hx)      # 0 root .. 1 tip
+    nz = (z + hz) / (2.0 * hz)      # 0 .. 1 chord
+    ny = (y + ht) / (2.0 * ht)      # 0 bottom .. 1 top
+    if abs(n[1]) > 0.5:
+        key, lu, lv = ("skin_top" if n[1] > 0.0 else "skin_bottom"), nx, nz
+    elif abs(n[2]) > 0.5:
+        key, lu, lv = ("edge_pos" if n[2] > 0.0 else "edge_neg"), nx, ny
+    else:
+        key, lu, lv = ("tip" if n[0] > 0.0 else "root"), nz, ny
+    u0, v0, du, dv = WING_UV[key]
+    return (u0 + du * lu, v0 + dv * lv)
+
+
 def cross(a, b):
     return (a[1]*b[2] - a[2]*b[1],
             a[2]*b[0] - a[0]*b[2],
@@ -100,13 +129,18 @@ def main():
            % (a.planform, a.chord, a.span, a.thickness), "o Wing"]
     for v in corners:
         out.append("v %.6f %.6f %.6f" % v)
-    for _ in corners:                      # flat-fill texture: UVs only exist
-        out.append("vt 0.000000 0.000000")
+    uvs = []
+    for (i0, i1, i2), n in zip(faces, face_normals):
+        for i in (i0, i1, i2):
+            u, v = uv_for(i, n, corners, hx, ht, hz)
+            uvs.append((u, v))
+            out.append("vt %.6f %.6f" % (u, v))
     for n in face_normals:
         out.append("vn %.6f %.6f %.6f" % tuple(x + 0.0 for x in n))   # -0.0 + 0.0 is 0.0
     for k, (i0, i1, i2) in enumerate(faces):
+        t = 3 * k
         out.append("f %d/%d/%d %d/%d/%d %d/%d/%d" % (
-            i0 + 1, i0 + 1, k + 1, i1 + 1, i1 + 1, k + 1, i2 + 1, i2 + 1, k + 1))
+            i0 + 1, t + 1, k + 1, i1 + 1, t + 2, k + 1, i2 + 1, t + 3, k + 1))
     out.append("")
 
     with open(a.dst, "w") as f:

@@ -35,6 +35,7 @@ from PIL import Image
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from gen_out import add_args, ship  # noqa: E402
+from gen_wing import WING_UV  # noqa: E402
 
 
 def _rgb(r, g, b):
@@ -439,6 +440,291 @@ def chute_paint(p, n, uv, d):
     return mix(col, SLATE, hem * 0.5)
 
 
+# ---------------------------------------------------------------- plane & building skins
+
+def wing_paint(p, n, uv, d):
+    """Wing/control-surface skin, painted in the WING_UV slots (#1774)."""
+    N = p.shape[0]
+    u, v = uv[:, 0], uv[:, 1]
+    col = base(N, _rgb(214, 214, 210))
+    for key, kind in (("skin_top", "skin"), ("skin_bottom", "skin"),
+                      ("edge_pos", "edge_pos"), ("edge_neg", "edge_neg"),
+                      ("root", "root"), ("tip", "tip")):
+        u0, v0, du, dv = WING_UV[key]
+        m = ((u >= u0 - 1e-4) & (u <= u0 + du + 1e-4)
+             & (v >= v0 - 1e-4) & (v <= v0 + dv + 1e-4))
+        if not m.any():
+            continue
+        lu = np.clip((u - u0) / du, 0.0, 1.0)
+        lv = np.clip((v - v0) / dv, 0.0, 1.0)
+        if kind == "skin":
+            c = base(N, _rgb(216, 216, 211) if key == "skin_top" else _rgb(196, 200, 205))
+            for sx in (0.25, 0.5, 0.75):
+                c = mix(c, SLATE, (1.0 - smoothstep(0.0, 0.006, np.abs(lu - sx))) * 0.42)
+            c = mix(c, SLATE, (1.0 - smoothstep(0.0, 0.007, np.abs(lv - 0.5))) * 0.32)
+            c = mix(c, SLATE, band(lu, 0.855, 0.87, 0.003) * 0.6)
+            c = mix(c, AMBER, band(lu, 0.90, 0.955, 0.004) * 0.85)
+        elif kind == "edge_pos":
+            c = base(N, METAL_M)
+            c = mix(c, SLATE, (1.0 - smoothstep(0.0, 0.012, np.abs(lu - 0.5))) * 0.45)
+        elif kind == "edge_neg":
+            c = base(N, METAL_D)
+            c = mix(c, SLATE, (1.0 - smoothstep(0.0, 0.012, np.abs(lu - 0.5))) * 0.45)
+        elif kind == "root":
+            c = base(N, METAL_D)
+            c = mix(c, SLATE, (1.0 - smoothstep(0.0, 0.012, np.abs(lu - 0.5))) * 0.45)
+        else:
+            c = base(N, METAL_M)
+            c = mix(c, AMBER, band(lu, 0.40, 0.60, 0.03) * 0.8)
+        col = np.where(m[:, None], c, col)
+    return col
+
+
+def solar_panel_paint(p, n, uv, d):
+    N = p.shape[0]
+    if abs(n[0]) > 0.5:                       # the two 2x2 m faces: photovoltaic cells
+        yn = p[:, 1] / d["rmax"]
+        zn = ((p[:, 2] - d["zmin"]) / d["h"]) * 2.0 - 1.0
+        g = 6.0
+        gy = (yn * 0.5 + 0.5) * g
+        gz = (zn * 0.5 + 0.5) * g
+        cy = np.floor(gy)
+        cz = np.floor(gz)
+        fy = gy - cy
+        fz = gz - cz
+        tone = 1.0 + 0.10 * (((cy * 7.0 + cz * 13.0) % 5.0) / 4.0 - 0.5)
+        cell = base(N, _rgb(26, 40, 80)) * tone[:, None]
+        gap = np.minimum(np.minimum(fy, 1.0 - fy), np.minimum(fz, 1.0 - fz))
+        line = 1.0 - smoothstep(0.035, 0.065, gap)
+        col = mix(cell, _rgb(150, 160, 182), line * 0.9)
+        edge = np.maximum(np.abs(yn), np.abs(zn))
+        return mix(col, _rgb(176, 182, 190), smoothstep(0.90, 0.94, edge))
+    col = base(N, _rgb(176, 182, 190))
+    return mix(col, SLATE, (1.0 - smoothstep(0.0, 0.02, np.abs(p[:, 2]) / d["h"])) * 0.6)
+
+
+def gear_paint(p, n, uv, d):
+    N = p.shape[0]
+    x, y, z = p[:, 0], p[:, 1], p[:, 2]
+    ryz = np.hypot(y, z)
+    wheel = (np.abs(x) <= 0.1105) & (ryz <= 0.352)
+    rn = ryz / 0.35
+    col = base(N, _rgb(142, 148, 156))        # strut post
+    col = mix(col, SLATE, band(z, 0.255, 0.285, 0.008) * 0.6)
+    col = mix(col, SLATE, band(z, 0.60, 0.63, 0.008) * 0.6)
+    if abs(n[0]) > 0.7:                       # wheel hub caps
+        c = base(N, METAL_M)
+        c = mix(c, SLATE, band(rn, 0.62, 0.72, 0.03))
+        c = mix(c, METAL_L, 1.0 - smoothstep(0.28, 0.34, rn))
+        c = mix(c, CHAR, 1.0 - smoothstep(0.09, 0.14, rn))
+    else:                                     # tyre tread
+        th = (np.arctan2(z, y) / (2.0 * math.pi)) % 1.0
+        c = base(N, _rgb(38, 40, 44))
+        c = mix(c, _rgb(24, 25, 28),
+                vseams(th, tuple(i / 24.0 for i in range(24)), 0.005, 0.002) * 0.6)
+        c = mix(c, _rgb(52, 55, 60), band(np.abs(x) / 0.11, 0.70, 1.05, 0.08) * 0.5)
+    return np.where(wheel[:, None], c, col)
+
+
+def leg_paint(p, n, uv, d):
+    N = p.shape[0]
+    x, y, z = p[:, 0], p[:, 1], p[:, 2]
+    rxy = np.hypot(x, y)
+    pad = (z <= 0.0505) & (rxy <= 0.305)
+    col = base(N, _rgb(142, 148, 156))        # strut + mount plate
+    col = mix(col, SLATE, band(z, 1.02, 1.07, 0.02) * 0.45)
+    col = mix(col, SLATE, band(z, 2.50, 2.54, 0.02) * 0.5)
+    c = base(N, _rgb(46, 48, 52))
+    c = mix(c, _rgb(66, 70, 76), band(rxy / 0.3, 0.84, 0.99, 0.05))
+    if n[2] > 0.5:
+        c = mix(c, METAL_M, 1.0 - smoothstep(0.30, 0.40, rxy / 0.3))
+        c = mix(c, CHAR, 1.0 - smoothstep(0.10, 0.16, rxy / 0.3))
+    return np.where(pad[:, None], c, col)
+
+
+def jet_paint(p, n, uv, d):
+    N = p.shape[0]
+    x, y, z = p[:, 0], p[:, 1], p[:, 2]
+    r = np.hypot(x, y)
+    rn = r / d["rmax"]
+    zn = ((z - d["zmin"]) / d["h"]) * 2.0 - 1.0   # -1 exhaust .. +1 mouth
+    th = (np.arctan2(y, x) / (2.0 * math.pi)) % 1.0
+    col = base(N, _rgb(178, 182, 188))             # outer cowl metal
+    for h in (0.55, 0.0, -0.86):
+        col = mix(col, SLATE, seam_line(zn, h, 0.025, 0.02) * 0.55)
+    col = mix(col, AMBER, band(zn, 0.44, 0.60, 0.025) * 0.85)
+    col = mix(col, SLATE, vseams(th, FOUR) * 0.35)
+    radial = np.where(r > 1e-6, (x * n[0] + y * n[1]) / np.maximum(r, 1e-6), 0.0)
+    interior = (radial < -0.15) | ((np.abs(n[2]) > 0.7) & (n[2] < 0.0))
+    c_int = base(N, _rgb(56, 58, 62))
+    c_int = mix(c_int, _rgb(78, 70, 62), smoothstep(0.5, 1.0, zn) * 0.5)
+    col = np.where(interior[:, None], c_int, col)
+    col = mix(col, METAL_L, smoothstep(0.92, 0.97, zn) * 0.8)     # lip crest ring
+    plug = rn < 0.40                             # centrebody spinner
+    c_plug = base(N, _rgb(92, 86, 78))
+    c_plug = mix(c_plug, _rgb(60, 58, 56), band(zn, -0.9, -0.55, 0.06) * 0.6)
+    c_plug = mix(c_plug, _rgb(132, 126, 116), smoothstep(0.10, 0.28, zn) * 0.8)
+    return np.where(plug[:, None], c_plug, col)
+
+
+def pad_paint(p, n, uv, d):
+    """Space-port launch pad: hex frustum, z = 0 top deck, -10 skirt foot."""
+    N = p.shape[0]
+    r = np.hypot(p[:, 0], p[:, 1])
+    z = p[:, 2]
+    th = (np.arctan2(p[:, 1], p[:, 0]) / (2.0 * math.pi)) % 1.0
+    if n[2] > 0.9:                            # top deck
+        col = base(N, _rgb(150, 148, 142))
+        col = mix(col, _rgb(162, 160, 152), 1.0 - smoothstep(2.6, 3.2, r))
+        col = mix(col, _rgb(112, 110, 104), smoothstep(9.2, 9.7, r))
+        for rr in (5.0, 8.0):
+            col = mix(col, _rgb(112, 110, 104), seam_line(r, rr, 0.06, 0.04) * 0.55)
+        col = mix(col, _rgb(112, 110, 104),
+                  vseams(th, (0.0, 1 / 6, 2 / 6, 3 / 6, 4 / 6, 5 / 6), 0.003, 0.0015)
+                  * 0.35 * smoothstep(4.8, 5.2, r))
+        return mix(col, _rgb(198, 192, 176), band(r, 3.0, 3.25, 0.06) * 0.8)
+    if n[2] < -0.9:
+        return base(N, _rgb(92, 92, 88))
+    col = base(N, _rgb(120, 118, 112))        # sloped skirt
+    col = mix(col, _rgb(138, 136, 130), band(z, -1.4, -0.2, 0.15) * 0.5)
+    col = mix(col, AMBER, band(z, -1.05, -0.72, 0.12) * 0.8)
+    return mix(col, _rgb(92, 90, 86),
+               vseams(th, (0.0, 1 / 6, 2 / 6, 3 / 6, 4 / 6, 5 / 6), 0.004, 0.002) * 0.7)
+
+
+def runway_paint(p, n, uv, d):
+    """Top-down runway canvas: u along the length, v across the width."""
+    N = p.shape[0]
+    u, v = uv[:, 0], uv[:, 1]
+    col = base(N, _rgb(56, 59, 64))           # shoulder / underside strip
+    deck = band(v, 0.056, 0.944, 0.004)
+    dv = np.clip((v - 0.06) / 0.88, 0.0, 1.0)
+    col = mix(col, _rgb(64, 67, 72), deck)
+    tracks = np.zeros(N, np.float32)
+    for c in (0.40, 0.60):
+        tracks = np.maximum(tracks, 1.0 - smoothstep(0.0, 0.06, np.abs(dv - c)))
+    col = mix(col, _rgb(53, 56, 61), tracks * deck * 0.5)
+    edge = (1.0 - smoothstep(0.008, 0.018, np.abs(dv - 0.045))) \
+         + (1.0 - smoothstep(0.008, 0.018, np.abs(dv - 0.955)))
+    col = mix(col, _rgb(214, 212, 200), np.clip(edge, 0.0, 1.0) * deck * 0.9)
+    dash = ((np.floor(u * 26.0) % 2.0) == 0.0) & (np.abs(dv - 0.5) < 0.016)
+    col = mix(col, _rgb(220, 218, 205), dash.astype(np.float32) * deck * 0.9)
+    lane = (dv * 12.0) % 1.0
+    key = 1.0 - smoothstep(0.24, 0.32, np.abs(lane - 0.5))
+    in_mid = band(dv, 0.20, 0.80, 0.01)
+    ends = np.clip(1.0 - smoothstep(0.028, 0.036, u), 0.0, 1.0) \
+         + np.clip(smoothstep(0.964, 0.972, u), 0.0, 1.0)
+    return mix(col, _rgb(218, 216, 204), np.clip(ends * in_mid * key, 0.0, 1.0) * 0.85)
+
+
+def station_paint(p, n, uv, d):
+    N = p.shape[0]
+    x, y, z = p[:, 0], p[:, 1], p[:, 2]
+    col = base(N, _rgb(226, 223, 215))
+    arm = (np.abs(x) > 3.2) | (np.abs(y) > 3.2)
+    if arm.any():
+        along = np.where(np.abs(x) > 3.2, x, y)
+        across = np.where(np.abs(x) > 3.2, y, x)
+        if abs(n[2]) > 0.5:                   # arm faces: solar arrays
+            gx = (along + 20.0) / 1.25
+            gy = (across + 1.5) / 1.0
+            fx = gx - np.floor(gx)
+            fy = gy - np.floor(gy)
+            gap = np.minimum(np.minimum(fx, 1.0 - fx), np.minimum(fy, 1.0 - fy))
+            c = mix(base(N, _rgb(30, 46, 88)),
+                    _rgb(152, 162, 184), (1.0 - smoothstep(0.05, 0.10, gap)) * 0.9)
+        else:                                 # arm sides: panelled truss
+            c = base(N, _rgb(170, 176, 184))
+            f = (along / 4.0) % 1.0
+            c = mix(c, SLATE, (1.0 - smoothstep(0.0, 0.03, np.minimum(f, 1.0 - f))) * 0.6)
+        col = np.where(arm[:, None], c, col)
+    hub = ~arm
+    if hub.any():
+        ch = base(N, _rgb(226, 223, 215))
+        if abs(n[2]) > 0.5:                   # hub caps: hatch rings
+            r = np.hypot(x, y)
+            ch = mix(ch, METAL_M, smoothstep(2.6, 2.9, r))
+            ch = mix(ch, SLATE, band(r, 2.3, 2.55, 0.08))
+            ch = mix(ch, METAL_D, 1.0 - smoothstep(1.5, 1.8, r))
+            ch = mix(ch, CHAR, 1.0 - smoothstep(0.7, 0.95, r))
+        else:                                 # hub walls: dark window band
+            coord = np.where(abs(n[0]) > 0.5, y, x)
+            win = band(z, -0.75, 0.75, 0.10)
+            ch = mix(ch, _rgb(40, 50, 68), win)
+            f = (coord / 1.5 + 0.5) % 1.0
+            mull = 1.0 - smoothstep(0.03, 0.07, np.minimum(f, 1.0 - f))
+            ch = mix(ch, _rgb(150, 156, 166), win * mull * 0.8)
+        col = np.where(hub[:, None], ch, col)
+    return col
+
+
+def dock_paint(p, n, uv, d):
+    N = p.shape[0]
+    x, y, z = p[:, 0], p[:, 1], p[:, 2]
+    col = base(N, _rgb(130, 136, 144))
+    f = (z / 5.0) % 1.0
+    col = mix(col, SLATE, (1.0 - smoothstep(0.04, 0.12, np.minimum(f, 1.0 - f) * 5.0)) * 0.55)
+    if abs(n[2]) > 0.5:                       # end faces: bay door
+        m = np.maximum(np.abs(x), np.abs(y))
+        col = mix(col, _rgb(206, 196, 170), band(m, 6.2, 6.7, 0.15) * 0.85)
+        col = mix(col, _rgb(40, 44, 52), 1.0 - smoothstep(5.7, 6.1, m))
+        shut = ((y + 10.0) / 1.4) % 1.0
+        col = mix(col, _rgb(60, 66, 76),
+                  (1.0 - smoothstep(0.0, 0.08, np.minimum(shut, 1.0 - shut)))
+                  * (1.0 - smoothstep(5.7, 6.1, m)) * 0.8)
+        return col
+    coord = np.where(abs(n[0]) > 0.5, y, x)
+    win = band(z, -0.55, 0.55, 0.08) * (1.0 - smoothstep(8.5, 9.5, np.abs(coord)))
+    pane = band((coord / 2.4) % 1.0, 0.18, 0.82, 0.06)
+    return mix(col, _rgb(200, 208, 196), win * pane * 0.75)
+
+
+def balloon_paint(p, n, uv, d):
+    N = p.shape[0]
+    u, v = uv[:, 0], uv[:, 1]
+    col = base(N, _rgb(230, 226, 214))
+    mb = v < 0.62                              # balloon envelope: 12 gores
+    if mb.any():
+        uu = np.mod(u, 1.0)
+        lv = np.clip((v - 0.02) / 0.58, 0.0, 1.0)
+        g = uu * 12.0
+        gi = np.floor(g)
+        alt = (gi.astype(np.int32) % 2 == 0)
+        cb = np.where(alt[:, None], np.broadcast_to(_rgb(232, 228, 216), (N, 3)),
+                      np.broadcast_to(_rgb(214, 206, 190), (N, 3))).astype(np.float32)
+        ff = g - gi
+        cb = mix(cb, _rgb(150, 142, 128),
+                 (1.0 - smoothstep(0.0, 0.04, np.minimum(ff, 1.0 - ff))) * 0.5)
+        for s in (0.30, 0.62):
+            cb = mix(cb, _rgb(170, 160, 146),
+                     (1.0 - smoothstep(0.0, 0.012, np.abs(lv - s))) * 0.35)
+        col = np.where(mb[:, None], cb, col)
+    md = (v >= 0.62) & (v < 0.82)              # deck: hex landing pad
+    if md.any():
+        dx = (u - 0.5) * 2.0
+        lv = np.clip((v - 0.64) / 0.16, 0.0, 1.0)
+        dy = (lv - 0.5) * 2.0
+        hd = np.maximum(np.abs(dy), np.maximum(np.abs(0.866025 * dx + 0.5 * dy),
+                                               np.abs(0.866025 * dx - 0.5 * dy))) / 0.866025
+        th = (np.arctan2(dy, dx) / (2.0 * math.pi)) % 1.0
+        cd = base(N, _rgb(150, 155, 162))
+        cd = mix(cd, _rgb(120, 126, 134), smoothstep(0.86, 0.92, hd))
+        cd = mix(cd, SLATE, band(hd, 0.54, 0.56, 0.015) * 0.55)
+        cd = mix(cd, SLATE, vseams(th, (0.0, 1 / 6, 2 / 6, 3 / 6, 4 / 6, 5 / 6),
+                                   0.004, 0.002) * 0.35 * (1.0 - smoothstep(0.5, 0.55, hd)))
+        cd = mix(cd, AMBER, band(hd, 0.78, 0.84, 0.015) * 0.85)
+        cd = mix(cd, CHAR, 1.0 - smoothstep(0.09, 0.13, hd))
+        col = np.where(md[:, None], cd, col)
+    mt = v >= 0.82                             # tethers: dark cable
+    if mt.any():
+        lv = np.clip((v - 0.84) / 0.12, 0.0, 1.0)
+        ct = base(N, _rgb(76, 80, 88))
+        tw = 0.5 + 0.5 * np.sin(2.0 * math.pi * (6.0 * u + 8.0 * lv))
+        ct = mix(ct, _rgb(100, 104, 112), tw * 0.3)
+        col = np.where(mt[:, None], ct, col)
+    return col
+
+
 # family -> (mesh or None, output png name, painter, grain seed, size)
 FAMILIES = {
     "capsule":         ("meshes/capsule.obj", "capsule.png", capsule_paint, 101, 512),
@@ -462,7 +748,24 @@ FAMILIES = {
     "barometer":       ("meshes/barometer.obj", "barometer.png", barometer_paint, 114, 512),
     "rcs_box":         ("meshes/rcs_box.obj", "rcs_box.png", rcs_box_paint, 115, 128),
     "chute":           (None, "chute.png", chute_paint, 116, 128),
+    # Plane parts (#1774): one skin shared by every wing and control surface.
+    "wing":            ("meshes/wing_r1h1.obj", "wing.png", wing_paint, 120, 1024),
+    "gear":            ("meshes/gear.obj", "gear.png", gear_paint, 121, 512),
+    "leg":             ("meshes/leg.obj", "leg.png", leg_paint, 122, 512),
+    "jet":             ("meshes/jet.obj", "jet_engine.png", jet_paint, 123, 512),
+    "jet_small":       ("meshes/jet_r0.25h1.obj", "jet_engine_small.png", jet_paint, 124, 512),
+    "solar_panel":     ("meshes/solar_panel.obj", "solar_panel.png", solar_panel_paint, 125, 512),
+    # Buildings (#1774).
+    "space_port":      ("meshes/space_port.obj", "space_port.png", pad_paint, 126, 512),
+    "runway":          ("meshes/runway.obj", "runway.png", runway_paint, 127, 512),
+    "station":         ("meshes/station.obj", "station.png", station_paint, 128, 512),
+    "spacedock":       ("meshes/spacedock.obj", "spacedock.png", dock_paint, 129, 512),
+    "balloon_platform": ("meshes/balloon_platform.obj", "balloon_platform.png",
+                         balloon_paint, 130, 512),
 }
+
+# Families whose meshes wrap u past 1 (spherical balloons, cylindrical tethers).
+WRAP_U = {"balloon_platform"}
 
 
 # ---------------------------------------------------------------- baking
@@ -509,7 +812,7 @@ def newell(pts):
 
 def paint_tri(P, T, n, painter, d, L, seed, rgb, mask):
     H, W = mask.shape
-    x = T[:, 0] * W
+    x = T[:, 0] * H          # uv is scaled by the canvas HEIGHT: wrap canvases are 2x wide
     y = (1.0 - T[:, 1]) * H
     x0 = max(int(math.floor(x.min())) - 1, 0)
     x1 = min(int(math.ceil(x.max())) + 1, W - 1)
@@ -587,10 +890,16 @@ def bake(family):
         rmax = float(np.hypot(verts[:, 0], verts[:, 1]).max())
         d = {"zmin": zmin, "h": max(zmax - zmin, 1e-6), "rmax": max(rmax, 1e-6)}
         L = max(rmax, (zmax - zmin) * 0.5)
-        if not (uvs >= -1e-4).all() or not (uvs <= 1.0 + 1e-4).all():
-            raise ValueError("%s: UVs leave the unit canvas" % mesh)
-        rgb = np.zeros((size, size, 3), dtype=np.float32)
-        mask = np.zeros((size, size), dtype=bool)
+        wrap = family in WRAP_U
+        umax = 2.0 if wrap else 1.0
+        if not (uvs >= -1e-4).all() or not (uvs[:, 0] <= umax + 1e-4).all() \
+                or not (uvs[:, 1] <= 1.0 + 1e-4).all():
+            raise ValueError("%s: UVs leave the canvas" % mesh)
+        cw = size * 2 if wrap else size
+        rgb = np.zeros((size, cw, 3), dtype=np.float32)
+        mask = np.zeros((size, cw), dtype=bool)
+        painted_total = 0
+        zero_faces = 0
         for f in faces:
             if any(ti is None for _, ti in f):
                 continue
@@ -605,7 +914,19 @@ def bake(family):
                                      np.array([T[0], T[k], T[k + 1]]),
                                      n, painter, d, L, seed, rgb, mask) or 0
             if painted == 0:
-                raise ValueError("%s: a face rasterised to zero texels" % mesh)
+                zero_faces += 1
+            painted_total += painted
+        # A dense mesh (the balloon platform's 7848 triangles) may have a sliver under
+        # one texel; a collapsed UV collapses the whole mesh and still fails here.
+        if painted_total == 0 or zero_faces > max(2, len(faces) // 50):
+            raise ValueError("%s: %d faces rasterised to zero texels" % (mesh, zero_faces))
+        if wrap:
+            ext = mask[:, size:2 * size]
+            folded = rgb[:, :size].copy()
+            fmask = mask[:, :size].copy()
+            folded[ext] = rgb[:, size:2 * size][ext]
+            fmask |= ext
+            rgb, mask = folded, fmask
         bleed(rgb, mask)
     return np.rint(np.clip(rgb, 0.0, 255.0)).astype(np.uint8)
 
@@ -627,17 +948,18 @@ def layout_mismatches():
     Two families with different atlases (nose_cone r1h2 vs r1h3) would otherwise
     sample each other's islands, which reads as paint on the wrong faces.
     """
-    parts_path = os.path.join(REPO_RES, "data", "parts.json")
-    if not os.path.exists(parts_path):
-        return []
-    with open(parts_path) as fh:
-        parts = json.load(fh)["parts"]
+    entries = []
+    for rel, key in (("data/parts.json", "parts"), ("data/buildings.json", "buildings")):
+        path = os.path.join(REPO_RES, rel)
+        if os.path.exists(path):
+            with open(path) as fh:
+                entries.extend(json.load(fh)[key])
     out = []
     for family, (mesh, png_name, _, _, _) in sorted(FAMILIES.items()):
         if mesh is None:
             continue
         base = uv_sig(mesh)
-        users = {p["mesh"] for p in parts
+        users = {p["mesh"] for p in entries
                  if p.get("texture") == "textures/" + png_name and p.get("mesh")}
         for m in sorted(users):
             if m != mesh and uv_sig(m) != base:

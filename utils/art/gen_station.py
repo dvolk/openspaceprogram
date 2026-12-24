@@ -9,6 +9,7 @@ import trimesh
 
 from flatten_normals import flatten
 from gen_out import add_args, ship
+import repack_uv
 
 
 def station():
@@ -41,6 +42,7 @@ def main():
         # positions through untouched, which is what keeps the collision hull and the
         # volume-derived mass exactly where they were.
         text, _ = flatten(mesh.export(file_type="obj", include_normals=True))
+        text, _ = repack_uv.repack_text(text)   # per-face atlas for the baked skin (#1774)
         with open(dst, "w") as f:
             f.write(text)
         print("%s: extents %s" % (dst, np.round(mesh.extents, 2)))
