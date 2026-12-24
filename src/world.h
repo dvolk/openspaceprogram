@@ -12,7 +12,6 @@
 #include <vector>
 
 #include "guidance.h"   // AscentLaw (Band 3a ascent carry; light: orbit.h + glm, no SDL)
-#include "flightlog.h"  // FlightSummary (DiedEntry payload, Band 3c; light: science.h, no SDL)
 
 class PhysicsEngine;
 class Vehicle;    // vehicle.h -- the list + ship pointers below are non-owning
@@ -76,12 +75,10 @@ struct RecorderFile {
 };
 
 /* One hull's death (#1685 Band 3c): World::retire pushes it, Game::drainDied
-   (in sweepRetired) runs the adapter half + tail + frees v. Transient carrier,
-   not world state (P2 skips); tail = also run the endFlight adapter tail. */
+   (in sweepRetired) runs the adapter half + frees v. Transient carrier, not world
+   state (P2 skips). The endFlight tail is NOT here -- see loseVehicleToImpact. */
 struct DiedEntry {
     Vehicle *v = nullptr;        // the hull; VALID until the sweep drains it
-    FlightSummary summary;       // the endFlight tail's payload (empty otherwise)
-    bool tail = false;
 };
 
 /* The sim's world, owned. UI/scene fields are deliberately NOT at home:

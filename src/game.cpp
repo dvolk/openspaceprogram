@@ -558,7 +558,7 @@ void Game::updateImpactFlash() {
 
 /* Band 3c: the SIM half of a death (#297). The hull leaves the fleet, the focus
    pointers and the Bullet world NOW -- a registered retired ship still collides
-   on the next substep. The adapter half rides the died queue for Game::drainDied. */
+   on the next substep. */
 void World::retire(Vehicle *v) {
     /* retire() only ever gets a vehicle the list holds, and the bulk teardowns
        clear the list wholesale. A miss means list and world already disagree --
@@ -589,7 +589,7 @@ void World::retire(Vehicle *v) {
     printf("[vehicle] retired: '%s' (%zu vehicle(s) left in the world)\n",
            v->displayName().c_str(), vehicles.size());
     fflush(stdout);
-    died.push_back(DiedEntry{v, FlightSummary{}, false});
+    died.push_back(DiedEntry{v});
 }
 
 /* Band 3c: the ADAPTER half of a death, drained by Game (it touches the planner
@@ -2471,14 +2471,15 @@ void Game::cullFarDebris() {
         toast("Cut loose %d distant stages", (int)loose.size());
     }
     /* Retire AFTER the walk above: retire() erases from `vehicles`, which would
-       void the iterators that walk is holding. */
+       void the iterators that walk is holding. Mid-tick caller: the sim half runs
+       now, the adapter half defers to the frame-top sweep (#1685 Band 3c). */
     for(auto &[v, d] : loose) {
         const double alt = v->m_parent
             ? glm::length(v->posInBodyRot(v->comPos())) - v->m_parent->seaLevelRadius()
             : 0.0;
         printf("[cull] t=%.1f '%s' cut loose (d=%.0f m, alt=%.0f m, %zu parts)\n",
                simWorld().time, v->displayName().c_str(), d, alt, v->parts.size());
-        retire(v);
+        simWorld().retire(v);
     }
 }
 
@@ -2551,8 +2552,9 @@ void Game::updateDocking() {
     simWorld().dock_go_at = 0.001 * (double)logClockMs();   // the log clock: ticks under --sim-steps
     /* b's parts are already a's, so this frees the empty vessel -- and its hull
        leaves the Bullet world here, not at the sweep, or the ship that just
-       swallowed it spends the next substep colliding with a ghost. */
-    retire(b);
+       swallowed it spends the next substep colliding with a ghost. Mid-tick
+       caller: the sim half runs now, the adapter half defers (#1685 Band 3c). */
+    simWorld().retire(b);
     toast("Docked with %s", bName.c_str());
     /* cap= is the gate's own capture distance for this pair (#1152). snap=/turn= are how
        far #1153's weld pulled the DONOR's mated port. postgap=/postkink= are a fresh
@@ -3037,11 +3039,9 @@ EndingTally Game::endFlight(Vehicle *v, FlightSummary &fs, bool bankScience) {
         // returnCrew unowns the suit and whatever its pockets hold.
         returnCrew(sys, suit);
     }
-    // Part windows on the ship would dangle with it, and the crew are already
-    // home: out of the list, out of every reference, out of the world.
-    retire(v);
-    // No handoff to a neighbour: the flight is over.
-    syncShipFocus();
+    /* Retirement + the focus sweep are the CALLERS': recoverActive and
+       loseVehicleToImpact each do them (the latter's scene switch mid-tick -- the
+       flight scene cannot draw shipless). endFlight ends the flight, not buries it. */
     EndingTally t;
     t.crewHome = (int)afoot.size();
     t.carried = carried;
@@ -3082,6 +3082,10 @@ void Game::recoverActive() {
         return;
     }
     endFlight(v, flightSummary, true);
+    // Adapter-side ending: retire + re-focus run synchronously here (Game::retire
+    // drains the adapter half inline), as they always have -- no deferral.
+    retire(v);
+    syncShipFocus();   // no handoff to a neighbour: the flight is over
     takeHubFloor();
 
     printf("[recover] t=%.1f '%s' recovered\n", simWorld().time, name.c_str());
@@ -3124,6 +3128,14 @@ void Game::loseVehicleToImpact(Vehicle *v, double speed) {
     const EndingTally t = endFlight(v, fs, false);
     fs.lostCrew = t.crewHome;
 
+    /* Retire NOW: the sim half and its "[vehicle] retired" row stay mid-tick, in
+       today's order ahead of the [lost]/[science] rows. The uniform adapter half
+       (part windows, planner, latches) defers to the frame-top sweep (#1685 3c). */
+    simWorld().retire(v);
+    // The focus sweep is NOT deferred: render.cpp's invariant (#208) reads the
+    // focus this same frame, and the "ship" entry only lives while a ship does.
+    syncShipFocus();
+
     if(t.crewHome > 0) {
         // `carried` is 0 for a wreck because endFlight empties the pockets -- if that clear
         // ever goes missing, this row says 1 and #1553-e goes red with it.
@@ -3142,12 +3154,11 @@ void Game::loseVehicleToImpact(Vehicle *v, double speed) {
                    measured(e).c_str());
         }
     }
+    /* Only the hull you were FLYING takes the floor: the summary, the hub (#1557).
+       The tail runs mid-tick -- the scene switch cannot lag a frame, or the flight
+       scene draws shipless. cancelAscent's rule: the clock comes back, never up. */
     if(wasActive) {
-        /* Only the hull you were FLYING takes the floor away: the summary, the hub, the
-           clock. A discarded stage slamming downrange is a loss the log records, not a
-           window for a ship nobody is looking at -- #1557 asks what it should cost. */
         flightSummary = fs;
-        // cancelAscent's rule: the clock comes back with the hull, never upward.
         if(simWorld().time_accel > 1) { simWorld().time_accel = 1; }
         takeHubFloor();
         printFlightJournal(*this, flightSummary);

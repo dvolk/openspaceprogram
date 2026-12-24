@@ -1158,9 +1158,9 @@ struct Game {
        is NOT banked, the crew still come home, the summary reads as a loss. Called from
        tick.cpp's impact seam, after the substep's victims are collected. */
     void loseVehicleToImpact(Vehicle *v, double speed);
-    /* The steps both endings share (#1558): summary header, findings, crew, retirement,
-       focus sweep. bankScience=false is a wreck -- findings counted against the flight, not
-       banked, pockets emptied. Callers re-observe the hull first and print their own piece. */
+    /* The steps both endings share (#1558): summary header, findings, crew.
+       bankScience=false is a wreck -- findings counted against the flight, not banked.
+       Retirement + focus sweep are the callers'; they re-observe and print first. */
     EndingTally endFlight(Vehicle *v, FlightSummary &fs, bool bankScience);
     void takeHubFloor();
     /* #1276: a launch pad or runway tops the hull up: every tank the hull was BUILT
