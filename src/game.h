@@ -1120,14 +1120,6 @@ struct Game {
     void syncShipFocus();
     // False + keeps the accel if any ship is not rail-eligible.
     bool enter_rails_warp();
-    /* Cut loose a hull the sim can neither park nor keep any reason to run
-       (#939): airborne, uncrewed, not docked, not the active ship, and beyond
-       --cull-radius. Collects the victims first and retires after the walk,
-       because retire() erases from `vehicles`. */
-    void cullFarDebris();
-    /* The active ship's port against every other live ship's port -- close, aligned
-       and slow enough, merge. */
-    void updateDocking();
     /* Did `a` mate with another hull within the last kDockGoLife wall seconds? If so
        the name it joined comes back in `mate`. The Docking panel's only way to say
        GO (#1039): the verdict lives for one physics tick and the panel draws after

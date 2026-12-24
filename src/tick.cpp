@@ -717,7 +717,7 @@ void tick(Game &g) {
             // against last tick's frame transforms. Cull rides the same pass: a hull
             // it retires is out of the list before anything else walks it this tick.
             simWorld().updateProximity(g.inputs, g.sink, g.view);
-            g.cullFarDebris();
+            simWorld().cullFarDebris(g.inputs, g.sink, g.view);
 
             g.sun->frame->UpdateOrbitRails(simWorld().time);
 
@@ -849,7 +849,7 @@ void tick(Game &g) {
             }
 
             // Docking: once per tick, after the substeps.
-            g.updateDocking();
+            simWorld().updateDocking(g.inputs, g.sink, g.view);
             // #1559 too: an excursion lasts seconds, so the substep rate buys nothing
             // here and costs a frame conversion per hull per substep (docs/terrain.md).
             reportMissingGround(g, simWorld().time);

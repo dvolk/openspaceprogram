@@ -2436,8 +2436,8 @@ void World::updateProximity(const Inputs &in, Sink &sink, View &view) {
    parked, so today a dropped booster stays live at ANY distance (#938). The rule
    here is "airborne, unflyable, worthless, and out of sight". #938's residency
    proposal is the other half; the guards below are ui_remove_vehicle's plus one more. */
-void Game::cullFarDebris() {
-    if(args.cull_radius <= 0.0 || simWorld().ship == nullptr) { return; }
+void World::cullFarDebris(const Inputs &in, Sink &sink, View &view) {
+    if(in.tuning.cull_radius <= 0.0 || simWorld().ship == nullptr) { return; }
     /* The distance comes from this tick's proximity walk (#943): tick.cpp runs the two
        passes back to back; asserted, because a stale record would cull on last tick's
        distance in silence. prox_ never holds the active ship, so that guard is gone
@@ -2460,7 +2460,7 @@ void Game::cullFarDebris() {
            proximity pass and the ship switch ask #1162's guard, and
            ui_remove_vehicle refuses). The suit itself was skipped above. */
         if(simWorld().anySuitHangsOn(v)) { continue; }
-        if(n.dist <= args.cull_radius) { continue; }
+        if(n.dist <= in.tuning.cull_radius) { continue; }
         loose.push_back({v, n.dist});
     }
     /* Deleting a hull the player could see is a destructive verb, so it says so in
@@ -2468,10 +2468,11 @@ void Game::cullFarDebris() {
        before the retire loop: retire() only frees on the frame's sweep, but a name
        read is not worth borrowing that lifetime. */
     if(loose.size() == 1) {
-        toast("Cut loose '%s' -- %.0f km away and nothing left to fly it",
-              loose[0].first->displayName().c_str(), loose[0].second / 1000.0);
+        simToast(sink, view, in.clock.logNowMs() * 0.001,
+                 "Cut loose '%s' -- %.0f km away and nothing left to fly it",
+                 loose[0].first->displayName().c_str(), loose[0].second / 1000.0);
     } else if(loose.size() > 1) {
-        toast("Cut loose %d distant stages", (int)loose.size());
+        simToast(sink, view, in.clock.logNowMs() * 0.001, "Cut loose %d distant stages", (int)loose.size());
     }
     /* Retire AFTER the walk above: retire() erases from `vehicles`, which would
        void the iterators that walk is holding. Mid-tick caller: the sim half runs
@@ -2480,7 +2481,7 @@ void Game::cullFarDebris() {
         const double alt = v->m_parent
             ? glm::length(v->posInBodyRot(v->comPos())) - v->m_parent->seaLevelRadius()
             : 0.0;
-        printf("[cull] t=%.1f '%s' cut loose (d=%.0f m, alt=%.0f m, %zu parts)\n",
+        sink.printf("[cull] t=%.1f '%s' cut loose (d=%.0f m, alt=%.0f m, %zu parts)\n",
                simWorld().time, v->displayName().c_str(), d, alt, v->parts.size());
         simWorld().retire(v);
     }
@@ -2490,7 +2491,7 @@ void Game::cullFarDebris() {
    one of its own ports AND targeted a port on another ship. The intent is consumed
    on success, so an undock cannot immediately re-dock. The decision lives in
    Vehicle::dockSituation(); what stays here is what to DO with the answer. */
-void Game::updateDocking() {
+void World::updateDocking(const Inputs &in, Sink &sink, View &view) {
     Vehicle *a = simWorld().ship;
     if(a == nullptr || a->isEva()) { return; }
     const Vehicle::DockSit s = a->dockSituation();
@@ -2518,8 +2519,8 @@ void Game::updateDocking() {
             a->dockTargetShip = nullptr;
             a->dockTargetPort = nullptr;
             a->dockArmPort = nullptr;
-            toast("%s", s.massWhy.c_str());
-            printf("[dock] t=%.3f a=\"%s\" b=\"%s\" REFUSED: %s\n",
+            simToast(sink, view, in.clock.logNowMs() * 0.001, "%s", s.massWhy.c_str());
+            sink.printf("[dock] t=%.3f a=\"%s\" b=\"%s\" REFUSED: %s\n",
                    simWorld().time, a->displayName().c_str(), bName.c_str(), s.massWhy.c_str());
             return;
         }
@@ -2552,18 +2553,18 @@ void Game::updateDocking() {
        below, so there is nothing left to point at. */
     simWorld().dock_go_a = a->displayName();
     simWorld().dock_go_b = bName;
-    simWorld().dock_go_at = 0.001 * (double)logClockMs();   // the log clock: ticks under --sim-steps
+    simWorld().dock_go_at = 0.001 * (double)in.clock.logNowMs();   // the log clock: ticks under --sim-steps
     /* b's parts are already a's, so this frees the empty vessel -- and its hull
        leaves the Bullet world HERE, not at the sweep, or the ship that just
        swallowed it spends the next substep colliding with a ghost. */
     simWorld().retire(b);
-    toast("Docked with %s", bName.c_str());
+    simToast(sink, view, in.clock.logNowMs() * 0.001, "Docked with %s", bName.c_str());
     /* cap= is the gate's own capture distance for this pair (#1152). snap=/turn= are how
        far #1153's weld pulled the DONOR's mated port. postgap=/postkink= are a fresh
        dockRead of the merged hull -- they catch the merge failing to deliver the motion
        it computed; -1 when the port centres coincide (no line to measure against). */
     const Vehicle::DockRead post = a->dockRead(s.arm, a, s.target);
-    printf("[dock] t=%.3f a=\"%s\" b=\"%s\" d=%.3f m cap=%.3f m v=%.3f m/s "
+    sink.printf("[dock] t=%.3f a=\"%s\" b=\"%s\" d=%.3f m cap=%.3f m v=%.3f m/s "
            "snap=%.3f m turn=%.2f deg postgap=%.3f m postkink=%.2f deg\n",
            simWorld().time, a->displayName().c_str(), bName.c_str(),
            s.read.faceGap, s.read.captureRange, s.read.relSpeed,

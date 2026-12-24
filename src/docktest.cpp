@@ -239,7 +239,7 @@ DockTestShips build_dock_test_ships(const std::string &mode,
         SetAngVelocity(probe->hull, faceDir * (spinDeg * std::numbers::pi / 180.0));
     }
 
-    /* Docking is intent-driven (Game::updateDocking needs BOTH halves): the
+    /* Docking is intent-driven (World::updateDocking needs BOTH halves): the
        probe's port is armed, the station's port targeted -- what the player
        does with "Arm for docking" / "Target for docking". In stale-arm the armed
        one is the tail port on the decoupler (#1040); in stale-target the TARGETED

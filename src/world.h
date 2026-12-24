@@ -202,6 +202,11 @@ struct World {
     const char *railRefusalReason(const Vehicle *v) const;
     void dropPartWindowsFor(Vehicle *ship);
 
+    /* B2: the two clean mid-tick verbs (cull + dock), off Game so the step reads no
+       Game -- neither loses the active ship, so neither needs a Game-state tail. */
+    void cullFarDebris(const Inputs &in, Sink &sink, View &view);
+    void updateDocking(const Inputs &in, Sink &sink, View &view);
+
     /* Band 3c: the one door a live hull dies by (#297). The SIM half runs now --
        out of the fleet, out of the focus pointers, out of the Bullet world -- and
        pushes a DiedEntry; Game::drainDied runs the adapter half + frees. */

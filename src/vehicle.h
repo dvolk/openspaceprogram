@@ -2335,7 +2335,7 @@ public:
 
     /* Docking capture thresholds (#1152). They live here rather than in Game because
        Vehicle::dockRead is the pass that measures what they judge, and the two readers
-       of that measurement -- the dock gate in Game::updateDocking and the Docking window
+       of that measurement -- the dock gate in World::updateDocking and the Docking window
        (#1026) -- must quote the same numbers.
 
        WHAT THEY WERE: 1.5 m, cos 15 deg, 2 m/s, none of which anyone derived. A docking
@@ -2483,7 +2483,7 @@ public:
 
     /* The whole docking situation of THIS ship's intent (#1026): which half of the
        intent is missing or stale, whether the two hulls are even in a state to mate,
-       and what the three gates measure. Game::updateDocking() acts on `why` and the
+       and what the three gates measure. World::updateDocking() acts on `why` and the
        Docking window says it out loud. The enum order IS the gate's order -- it
        matters, because a stale intent half is DROPPED where a rails state is merely
        waited out. */

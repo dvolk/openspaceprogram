@@ -7576,7 +7576,7 @@ Vehicle::DockRead Vehicle::dockRead(const Part *pa, const Vehicle *b,
     return r;
 }
 
-/* The situation of THIS ship's docking intent (#1026). Game::updateDocking() acts on
+/* The situation of THIS ship's docking intent (#1026). World::updateDocking() acts on
    the answer and the Docking window reads it out, so a refusal that has neither sound
    nor toast is at least nameable somewhere. The order is the gate's order and is not
    arbitrary: a stale intent half gets DROPPED where a rails state is merely waited
@@ -7645,7 +7645,7 @@ static const struct { const char *token; const char *sentence; bool guide; } kDo
 };
 static_assert(sizeof kDockWhy / sizeof kDockWhy[0] == (size_t)Vehicle::DockSit::Go + 1,
               "Vehicle::DockSit::Why changed: add a row here, in the enum's order, and a "
-              "case in Game::updateDocking");
+              "case in World::updateDocking");
 
 const char *Vehicle::dockWhyToken(DockSit::Why w) { return kDockWhy[(size_t)w].token; }
 const char *Vehicle::dockWhySentence(DockSit::Why w) { return kDockWhy[(size_t)w].sentence; }

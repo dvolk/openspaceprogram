@@ -3460,7 +3460,7 @@ void drawPartWindows(Game &g) {
                     uiText("%s", live.formWattsRow);
                 }
             }
-            /* Docking is intent-driven (Game::updateDocking): the active ship docks only with BOTH
+            /* Docking is intent-driven (World::updateDocking): the active ship docks only with BOTH
                an armed port of its own AND a targeted port on another ship; the dock consumes both,
                so undocking cannot immediately re-dock. */
             if(def->docking_port) {
