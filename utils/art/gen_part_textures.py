@@ -105,6 +105,23 @@ def vseams(th, angles, half=0.0022, f=0.0012):
 
 FOUR = (0.125, 0.375, 0.625, 0.875)
 
+# The old flat skins (#1774 art before the bake): dark hulls with white stripes,
+# light structural parts. HULL_DARK matches the pre-bake #292929.
+HULL_DARK = _rgb(41, 41, 41)
+OFFWHITE_HI = _rgb(235, 235, 233)
+YELLOW = _rgb(226, 178, 52)
+ACCENT_GREEN = _rgb(70, 156, 84)
+ACCENT_BLUE = _rgb(56, 112, 190)
+
+
+def vstripes(th, centres, half, f=0.003):
+    """Angular stripes at fraction centres, half-width half (soft edge f)."""
+    out = np.zeros_like(th, dtype=np.float32)
+    for c in centres:
+        d = np.abs(((th - c + 0.5) % 1.0) - 0.5)
+        out = np.maximum(out, 1.0 - smoothstep(half - f, half + f, d))
+    return out
+
 
 def seam_line(h, at, half=0.004, f=0.002):
     return 1.0 - smoothstep(half - f, half + f, np.abs(h - at))
@@ -162,18 +179,17 @@ def tank_paint(p, n, uv, d):
     if n[2] < -0.98:
         col = base(N, METAL_D)
         return mix(col, CHAR, band(rn, 0.74, 0.79, 0.02))
-    col = base(N, _rgb(208, 211, 213))
-    rim = np.clip(band(h, -0.1, 0.055, 0.006) + band(h, 0.945, 1.1, 0.006), 0.0, 1.0)
-    col = mix(col, METAL_M, rim)
-    edge = np.clip(band(h, 0.055, 0.067, 0.003) + band(h, 0.933, 0.945, 0.003), 0.0, 1.0)
-    col = mix(col, SLATE, edge * 0.85)
-    col = mix(col, SLATE, seam_line(h, 0.5, 0.005, 0.002) * 0.55)
+    col = base(N, HULL_DARK)
+    col = mix(col, WHITE, vstripes(th, (0.0, 0.25, 0.5, 0.75), 0.0625))  # 4 x 45deg
+    # No horizontal bands or seams: stacked tanks must read as one continuous hull.
     col = mix(col, SLATE, vseams(th, FOUR) * 0.42)
     return col
 
 
-def capsule_wall(col, th, h):
-    col = mix(col, CHAR, 1.0 - smoothstep(0.095, 0.105, h))
+def capsule_wall(col, th, h, stripe=True):
+    if stripe:
+        col = mix(col, WHITE, vstripes(th, (0.25,), 0.0315))  # one ~23deg stripe
+    col = mix(col, HEAT, 1.0 - smoothstep(0.095, 0.105, h))
     col = mix(col, AMBER, band(h, 0.105, 0.118, 0.003))
     col = mix(col, SLATE, band(h, 0.888, 0.905, 0.004))
     col = mix(col, METAL_M, smoothstep(0.905, 0.915, h))
@@ -193,7 +209,7 @@ def capsule_paint(p, n, uv, d):
         col = base(N, METAL_M)
         col = mix(col, SLATE, band(rn, 0.62, 0.74, 0.03))
         return mix(col, CHAR, 1.0 - smoothstep(0.38, 0.42, rn))
-    return capsule_wall(base(N, WHITE), th, h)
+    return capsule_wall(base(N, HULL_DARK), th, h, True)
 
 
 def capsule_cyl_paint(p, n, uv, d):
@@ -207,7 +223,8 @@ def capsule_cyl_paint(p, n, uv, d):
         col = base(N, METAL_M)
         col = mix(col, SLATE, band(rn, 0.62, 0.74, 0.03))
         return mix(col, CHAR, 1.0 - smoothstep(0.38, 0.42, rn))
-    return capsule_wall(base(N, WHITE), th, h)
+    # The old cylinder capsule was flat dark: no stripe on this one.
+    return capsule_wall(base(N, HULL_DARK), th, h, False)
 
 
 def nose_cone_paint(p, n, uv, d):
@@ -250,9 +267,9 @@ def adapter_paint(p, n, uv, d):
     if n[2] < -0.98:
         col = base(N, METAL_D)
         return mix(col, CHAR, band(rn, 0.78, 0.84, 0.02) * 0.8)
-    col = base(N, METAL_L)
+    col = base(N, OFFWHITE_HI)
     rim = np.clip(band(h, -0.1, 0.075, 0.006) + band(h, 0.925, 1.1, 0.006), 0.0, 1.0)
-    col = mix(col, METAL_M, rim)
+    col = mix(col, OFFWHITE, rim)
     edge = np.clip(band(h, 0.075, 0.09, 0.003) + band(h, 0.91, 0.925, 0.003), 0.0, 1.0)
     col = mix(col, SLATE, edge * 0.8)
     col = mix(col, SLATE, seam_line(h, 0.5, 0.005, 0.002) * 0.55)
@@ -275,7 +292,7 @@ def engine_paint(p, n, uv, d):
         col = base(N, METAL_D)            # mount plate underside (z = 0)
         return mix(col, CHAR, band(rn, 0.55, 0.75, 0.03) * 0.7)
     if float(p[:, 2].mean()) > 0.0:       # mount collar (bell ends at z = 0)
-        col = base(N, METAL_M)
+        col = base(N, CHAR)
         col = mix(col, SLATE, band(h, 0.555, 0.575, 0.004) * 0.7)
         col = mix(col, SLATE, smoothstep(0.94, 0.97, h))
         col = mix(col, SLATE, vseams(th, FOUR) * 0.35)
@@ -340,7 +357,8 @@ def docking_port_paint(p, n, uv, d):
     return col
 
 
-def reaction_wheel_paint(p, n, uv, d):
+def battery_paint(p, n, uv, d):
+    """The original off-white puck, kept for the battery (#1776)."""
     N = p.shape[0]
     r, th, h, rn = coords(p, d)
     if n[2] > 0.98:
@@ -355,6 +373,60 @@ def reaction_wheel_paint(p, n, uv, d):
     col = mix(col, SLATE, rim)
     col = mix(col, SLATE, seam_line(h, 0.5, 0.005, 0.002) * 0.45)
     col = mix(col, SLATE, vseams(th, FOUR) * 0.35 * (1.0 - rim))
+    return col
+
+
+def striped_puck(p, n, uv, d, alt):
+    """Puck wall with slanted hazard stripes alternating alt / YELLOW (#1776)."""
+    N = p.shape[0]
+    r, th, h, rn = coords(p, d)
+    if n[2] > 0.98:
+        col = base(N, METAL_M)
+        col = mix(col, SLATE, band(rn, 0.72, 0.79, 0.02))
+        return mix(col, METAL_L, 1.0 - smoothstep(0.28, 0.33, rn))
+    if n[2] < -0.98:
+        col = base(N, METAL_D)
+        return mix(col, CHAR, band(rn, 0.72, 0.79, 0.02))
+    col = base(N, HULL_DARK)
+    rim = np.clip(band(h, -0.1, 0.12, 0.006) + band(h, 0.88, 1.1, 0.006), 0.0, 1.0)
+    col = mix(col, METAL_D, rim)
+    stripe = th * 12.0 + h * 2.5
+    idx = np.floor(stripe)
+    f = stripe - idx
+    a = (idx.astype(np.int32) % 2) == 0
+    hz = np.where(a[:, None], np.broadcast_to(alt, (N, 3)),
+                  np.broadcast_to(YELLOW, (N, 3))).astype(np.float32)
+    hz = mix(hz, SLATE, (1.0 - smoothstep(0.0, 0.08, np.minimum(f, 1.0 - f))) * 0.35)
+    col = mix(col, hz, band(h, 0.16, 0.84, 0.02))
+    col = mix(col, SLATE, vseams(th, FOUR) * 0.35)
+    return col
+
+
+def reaction_wheel_paint(p, n, uv, d):
+    """Charcoal/yellow slanted hazard stripes; the RTG uses the same with red (#1776)."""
+    return striped_puck(p, n, uv, d, CHAR)
+
+
+def rtg_paint(p, n, uv, d):
+    """Dark puck with slanted red/yellow hazard stripes (#1776)."""
+    return striped_puck(p, n, uv, d, RED)
+
+
+def mono_tank_paint(p, n, uv, d):
+    """Dark monopropellant tank (#1776): plain charcoal with metal rims."""
+    N = p.shape[0]
+    r, th, h, rn = coords(p, d)
+    if n[2] > 0.98:
+        col = base(N, METAL_M)
+        col = mix(col, SLATE, band(rn, 0.72, 0.79, 0.02))
+        return mix(col, METAL_L, 1.0 - smoothstep(0.28, 0.33, rn))
+    if n[2] < -0.98:
+        col = base(N, METAL_D)
+        return mix(col, CHAR, band(rn, 0.72, 0.79, 0.02))
+    col = base(N, HULL_DARK)
+    rim = np.clip(band(h, -0.1, 0.12, 0.006) + band(h, 0.88, 1.1, 0.006), 0.0, 1.0)
+    col = mix(col, METAL_D, rim)
+    col = mix(col, SLATE, vseams(th, FOUR) * 0.4 * (1.0 - rim))
     return col
 
 
@@ -414,20 +486,22 @@ def barometer_paint(p, n, uv, d):
 
 
 def rcs_box_paint(p, n, uv, d):
+    """One nozzle per face: the RCS box is a cube with a bell on each side (#1776)."""
     N = p.shape[0]
     u, v = uv[:, 0], uv[:, 1]
     edge = np.minimum(np.minimum(u, 1.0 - u), np.minimum(v, 1.0 - v))
     frame = 1.0 - smoothstep(0.10, 0.115, edge)
     col = base(N, METAL_M)
     col = mix(col, SLATE, frame)
-    for cx, cy in ((0.26, 0.26), (0.74, 0.26), (0.26, 0.74), (0.74, 0.74)):
-        rr = np.hypot(u - cx, v - cy)
-        col = mix(col, METAL_D, band(rr, 0.055, 0.085, 0.01))
-        col = mix(col, CHAR, 1.0 - smoothstep(0.045, 0.055, rr))
+    rr = np.hypot(u - 0.5, v - 0.5)
+    col = mix(col, METAL_D, band(rr, 0.27, 0.32, 0.012))
+    col = mix(col, CHAR, 1.0 - smoothstep(0.23, 0.27, rr))
+    col = mix(col, _rgb(28, 30, 34), 1.0 - smoothstep(0.12, 0.16, rr))
     return col
 
 
 def chute_paint(p, n, uv, d):
+    """Canopy dome skin: 8 red/cream gores around u, rim hem and apex vent (#1776)."""
     N = p.shape[0]
     u, v = uv[:, 0], uv[:, 1]
     g = u * 8.0
@@ -435,16 +509,45 @@ def chute_paint(p, n, uv, d):
     f = g - idx
     col = np.where((idx.astype(np.int32) % 2)[:, None] == 0,
                    np.broadcast_to(RED, (N, 3)), np.broadcast_to(CREAM, (N, 3))).astype(np.float32)
-    seam = 1.0 - smoothstep(0.0, 0.06, np.minimum(f, 1.0 - f))
+    seam = 1.0 - smoothstep(0.0, 0.05, np.minimum(f, 1.0 - f))
     col = mix(col, SLATE, seam * 0.45)
-    hem = np.clip(1.0 - smoothstep(0.0, 0.10, v) + smoothstep(0.90, 1.0, v), 0.0, 1.0)
-    return mix(col, SLATE, hem * 0.5)
+    col = col * (0.88 + 0.12 * np.sin(math.pi * np.clip(f, 0.0, 1.0)))[:, None]
+    col = mix(col, SLATE, smoothstep(0.86, 0.97, v) * 0.55)
+    col = mix(col, _rgb(58, 32, 28), (1.0 - smoothstep(0.045, 0.075, v)) * 0.85)
+    return col
+
+
+def chute_cap_paint(p, n, uv, d):
+    """Stowed chute cap: cream drum with a red band, shallow cone above (#1776)."""
+    N = p.shape[0]
+    r, th, h, rn = coords(p, d)
+    if n[2] < -0.98:
+        col = base(N, METAL_D)
+        return mix(col, CHAR, band(rn, 0.72, 0.79, 0.02))
+    col = base(N, WHITE)
+    col = mix(col, RED, band(h, 0.08, 0.33, 0.008))
+    col = mix(col, SLATE, band(h, 0.405, 0.445, 0.006) * 0.75)
+    col = mix(col, SLATE, band(h, 0.90, 0.93, 0.004) * 0.6)
+    col = mix(col, SLATE, vseams(th, FOUR) * 0.35 * (1.0 - smoothstep(0.42, 0.45, h)))
+    return col
+
+
+def chute_radial_paint(p, n, uv, d):
+    """Radial chute pack: cream face with a red band and slate frame (#1776)."""
+    N = p.shape[0]
+    u, v = uv[:, 0], uv[:, 1]
+    edge = np.minimum(np.minimum(u, 1.0 - u), np.minimum(v, 1.0 - v))
+    frame = 1.0 - smoothstep(0.075, 0.09, edge)
+    col = base(N, WHITE)
+    col = mix(col, RED, band(v, 0.36, 0.64, 0.015))
+    col = mix(col, SLATE, frame)
+    return col
 
 
 # ---------------------------------------------------------------- plane & building skins
 
-def wing_paint(p, n, uv, d):
-    """Wing/control-surface skin, painted in the WING_UV slots (#1774)."""
+def surface_paint(p, n, uv, d, accent):
+    """Wing/control-surface skin in WING_UV slots; accent is the painted tip band."""
     N = p.shape[0]
     u, v = uv[:, 0], uv[:, 1]
     col = base(N, _rgb(214, 214, 210))
@@ -463,8 +566,8 @@ def wing_paint(p, n, uv, d):
             for sx in (0.25, 0.5, 0.75):
                 c = mix(c, SLATE, (1.0 - smoothstep(0.0, 0.006, np.abs(lu - sx))) * 0.42)
             c = mix(c, SLATE, (1.0 - smoothstep(0.0, 0.007, np.abs(lv - 0.5))) * 0.32)
-            c = mix(c, SLATE, band(lu, 0.855, 0.87, 0.003) * 0.6)
-            c = mix(c, AMBER, band(lu, 0.90, 0.955, 0.004) * 0.85)
+            c = mix(c, SLATE, band(lu, 0.825, 0.84, 0.003) * 0.6)
+            c = mix(c, accent, band(lu, 0.865, 0.975, 0.004) * 0.85)
         elif kind == "edge_pos":
             c = base(N, METAL_M)
             c = mix(c, SLATE, (1.0 - smoothstep(0.0, 0.012, np.abs(lu - 0.5))) * 0.45)
@@ -476,9 +579,25 @@ def wing_paint(p, n, uv, d):
             c = mix(c, SLATE, (1.0 - smoothstep(0.0, 0.012, np.abs(lu - 0.5))) * 0.45)
         else:
             c = base(N, METAL_M)
-            c = mix(c, AMBER, band(lu, 0.40, 0.60, 0.03) * 0.8)
+            c = mix(c, accent, band(lu, 0.32, 0.68, 0.03) * 0.8)
         col = np.where(m[:, None], c, col)
     return col
+
+
+def wing_paint(p, n, uv, d):
+    return surface_paint(p, n, uv, d, AMBER)
+
+
+def aileron_paint(p, n, uv, d):
+    return surface_paint(p, n, uv, d, ACCENT_GREEN)
+
+
+def elevator_paint(p, n, uv, d):
+    return surface_paint(p, n, uv, d, RED)
+
+
+def rudder_paint(p, n, uv, d):
+    return surface_paint(p, n, uv, d, ACCENT_BLUE)
 
 
 def solar_panel_paint(p, n, uv, d):
@@ -784,14 +903,23 @@ FAMILIES = {
     "docking_port":    ("meshes/docking_port_r1.obj", "docking_port.png", docking_port_paint, 111, 512),
     "reaction_wheel":  ("meshes/reaction_wheel_r1h0.25.obj", "reaction_wheel.png",
                         reaction_wheel_paint, 112, 512),
+    # The four pucks share one mesh/UV; battery/rtg/mono_tank get their own skins (#1776).
+    "battery":         ("meshes/reaction_wheel_r1h0.25.obj", "battery.png", battery_paint, 132, 512),
+    "rtg":             ("meshes/reaction_wheel_r1h0.25.obj", "rtg.png", rtg_paint, 133, 512),
+    "mono_tank":       ("meshes/reaction_wheel_r1h0.25.obj", "mono_tank.png", mono_tank_paint, 134, 512),
     "materials_pod":   ("meshes/materials_pod.obj", "materials_pod.png", materials_pod_paint, 113, 512),
     "barometer":       ("meshes/barometer.obj", "barometer.png", barometer_paint, 114, 512),
     "rcs_box":         ("meshes/rcs_box.obj", "rcs_box.png", rcs_box_paint, 115, 128),
-    "chute":           (None, "chute.png", chute_paint, 116, 128),
+    "chute":           (None, "chute.png", chute_paint, 116, 256),
+    "chute_cap":       ("meshes/chute_cap.obj", "chute_cap.png", chute_cap_paint, 138, 512),
+    "chute_radial":    ("meshes/chute_radial.obj", "chute_radial.png", chute_radial_paint, 139, 256),
     # The EVA kerbal: the v1 sentient gherkin (KERBAL_RGB base so the roster tint applies).
     "kerbal":          ("meshes/kerbal.obj", "kerbal.png", kerbal_paint, 131, 512),
     # Plane parts (#1774): one skin shared by every wing and control surface.
     "wing":            ("meshes/wing_r1h1.obj", "wing.png", wing_paint, 120, 1024),
+    "aileron":         ("meshes/fin_r1h2.obj", "aileron.png", aileron_paint, 135, 1024),
+    "elevator":        ("meshes/fin_r1h2.obj", "elevator.png", elevator_paint, 136, 1024),
+    "rudder":          ("meshes/fin_r1h2.obj", "rudder.png", rudder_paint, 137, 1024),
     "gear":            ("meshes/gear.obj", "gear.png", gear_paint, 121, 512),
     "leg":             ("meshes/leg.obj", "leg.png", leg_paint, 122, 512),
     "jet":             ("meshes/jet.obj", "jet_engine.png", jet_paint, 123, 512),

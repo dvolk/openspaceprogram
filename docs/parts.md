@@ -76,7 +76,7 @@ would make one cold engine steer every other one.
 ## Which parts could answer a switch
 
 #1554 asked for "a list of parts and what toggles they would have". Census of the shipped
-catalog (`res/data/parts.json`, 88 entries, counted 2026-12-16), family by family:
+catalog (`res/data/parts.json`, 89 entries, counted 2026-12-24), family by family:
 
 | family (count) | what it does in the sim | what a switch or zero health would cost | status |
 |---|---|---|---|
@@ -87,7 +87,7 @@ catalog (`res/data/parts.json`, 88 entries, counted 2026-12-16), family by famil
 | `wing` 5, `aileron` 2, `elevator` 2, `rudder` 2, `liftbody` 2 | `max_deflection`, `cl_control`, the aero levers | a jammed surface: control authority gone, lift still there | #1555 |
 | `gear` 2 (`gear`, `gear_nose` at `wheel_steer` 20 deg), `leg` 1 | the suspension spring/damp, steering, the ground law | a crushed leg: no support on that corner, no steer, no brake | #1555 |
 | `rcs` 1 (`rcs_box`, `rcs_thrust` 60 N through `rcs_nozzle_dirs`) | attitude thrust | a dead block: its torque, and only its torque, is gone | #1555 |
-| `chute` 1 (`chute_area` 25 m²) | deployment | a torn chute: it never opens | #1555 |
+| `chute` 2 (`chute_area` 25 m² stacked cap, 10 m² radial pack) | deployment | a torn chute: it never opens | #1555 |
 | `rtg` 3, `solar_panel` 1, `battery` 3 | `power_gen`, `solar_area`, stored Wh | a dead generator; a store that will not charge | #1555 |
 | `fuel_tank` 11, `jet_tank` 4, `mono_tank` 3 | carry propellant, `fuel_barrier`/`fuel_link` | damage means a LEAK, which is not a switch — a different law | #1555 |
 | `capsule` 5 | seats crew, `experiment_storage` | a command law would be "no attitude law while broken"; none exists | #1555 |

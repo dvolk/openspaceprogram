@@ -1,7 +1,7 @@
 // Skylight (#1498): the air column lights from the whole dome; airless bodies get
 // only ground bounce, and twilight reaches below the horizon by skyParams.y. One
-// law for terrain and parts so a hull's shadow side cannot be brighter than the
-// ground under it. Expects daylight.glsl first; docs/terrain.md owns the numbers.
+// law for terrain and parts; partsShader.fs scales the fill for standing hulls (#1776).
+// Expects daylight.glsl first; docs/terrain.md owns the numbers.
 vec3 skyAmbient(vec3 N, vec3 up, vec3 sunDir, vec3 hazeColor, vec3 skyParams) {
     float sunAlt = dot(up, sunDir);
     float sky = dot(N, up) * 0.5 + 0.5;

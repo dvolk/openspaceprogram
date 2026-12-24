@@ -75,7 +75,13 @@ whoever includes it, so the uniform declarations stay in the programs.
 skylight, haze, murk and cloud shadow, and its material response (#1772) shares
 the ground's GGX lobe and the sea's sky mirror; per-part finish (`paint`/`gloss`/
 `metal`/`matte` in `parts.json`, resolved in `shipdef.cpp`) sets roughness/metal.
-The VAB/ghost branch (`flatLight > 0`) stays the old studio look. The cloud deck
+The presets are satin/matte since #1776 (`paint` 0.82/0, `gloss` 0.42/0,
+`metal` 0.62/0.35, `matte` 0.95/0) and the parts sky mirror falls off as
+`(1 - rough)^2`; `DrawOpts`/`PartDef` default to `paint` so site buildings match.
+Parts also soften the daylight split (#1776): direct ×0.8 and the skylight fill ×5
+(capped at 0.6) so a vertical hull's shadow side does not read near-black at noon;
+terrain keeps the raw #1498 law. The VAB/ghost branch (`flatLight > 0`) stays the
+old studio look. The cloud deck
 itself is still unfogged (#1502) and the ocean keeps its own light law (#1499).
 
 ### Part albedo (#1774)
@@ -90,12 +96,18 @@ cap bands, heat shields and the engine's throat/bronze-exit gradient are
 `common/specular.glsl` and `skylaw.glsl` then give those albedos their highlight
 and sheen. The nose caps and adapters had a shared-vertex UV projection that
 overlapped itself, so `utils/art/repack_uv.py` gave their faces a flat per-face
-atlas before baking; the decoupler-radial/barometer/rcs-box boxes and the chute
-quad map the whole 0..1 square per face, so their canvases are designed in UV
-space (the chute has no mesh to rasterise). Plane parts follow the same model:
+atlas before baking; the decoupler-radial/barometer/rcs-box/chute_radial boxes
+map the whole 0..1 square per face, so their canvases are designed in UV space.
+The deployed canopy is a double-sided dome from `gen_chute_canopy.py` with
+cylindrical gore UVs, painted procedurally into `chute.png` (u around, v 0 apex
+to 1 rim; still no mesh to rasterise). Hulls are dark with white stripes (tanks
+4 x 45 deg, the cone capsule one stripe) and adapters off-white; the four pucks
+share one mesh with separate canvases (battery, dark/yellow reaction wheel,
+red/yellow hazard RTG, dark mono tank). Plane parts follow the same model:
 `gen_wing.py` lays one normalised slot atlas for every wing and control surface
-(`wing.png`), while gear/leg/jet/solar-panel canvases are baked from their own
-repacked or existing islands. Building skins are baked too: the space-port pad
+(`wing.png` amber accent; aileron green, elevator red, rudder blue), while
+gear/leg/jet/solar-panel canvases are baked from their own repacked or existing
+islands. Building skins are baked too: the space-port pad
 (space_port.obj UVs repacked by repack_uv.py), runway (gen_runway.py maps the
 deck to the full canvas, u along the 2 km and v across, with the banked
 shoulders on a dark strip below the edge line), station and dock (gen_station.py
@@ -105,7 +117,7 @@ by the baker; deck planar). The EVA kerbal is a baked cucumber skin too
 (`kerbal.png`: ribbed green gherkin, pale warts, stem/blossom scars, base colour
 `KERBAL_RGB` so the roster complexion tint still applies). What stays flat: the
 ladder fill (one grey on the now-repacked box) and the engine shrouds' 4x4
-fills. All 29 canvases are pinned in `check_mesh_pins.py`, and the baker refuses
+fills. All 37 canvases are pinned in `check_mesh_pins.py`, and the baker refuses
 a family whose parts or buildings do not share the source mesh's UV layout.
 
 ## 2 · What is still positional, and where the traps are

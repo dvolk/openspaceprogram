@@ -28,7 +28,7 @@ through argv. `python3 utils/art/inspect_mesh_blender.py` cannot import `bpy` at
   weigh the bytes, then weigh the shipped catalogue against the house rules (crease-aware
   normals, a file-face budget, uv paintability, texel density). The gate itself is stdlib, but the generators
   it runs need `trimesh`/`numpy`/`PIL`, so the regeneration half only runs under `make test`
-  (test-art says so out loud when the modules are missing). 63 assets from 15 generators, ~5 s.
+  (test-art says so out loud when the modules are missing). 74 assets from 16 generators, ~5 s.
   **Advisory by default** (owner's call, 2026-11-25): drift prints `caveat:` and `make test`
   stays green; `--strict` reddens it. Warts — how the shelved hand art shades, #1191's corner
   normals and #1173's zero-uv-area shroud walls — are advisory in *every* mode, because they
@@ -39,7 +39,7 @@ through argv. `python3 utils/art/inspect_mesh_blender.py` cannot import `bpy` at
   save-fixture stamp sweep red; they are red today by design (the #153 attach pile, the stamp
   pile), so they are a pile to read, not a build.
 - `python3 utils/art/check_mesh_pins.py --committed` — the same rules over the shipped text, no
-  generators, stdlib only, 0.13 s over the 82 shipped meshes. This is the half CI runs
+  generators, stdlib only, 0.13 s over the 88 shipped meshes. This is the half CI runs
   (`.gitea/workflows/lint.yml`).
 - `python3 utils/check_ship_skin.py` — #153: does a `surface` attach land on its parent's skin,
   or float beside it. Advisory too, same reasoning: the offender pile is the attach rule itself,
@@ -64,7 +64,11 @@ atlas via `gen_wing.py`'s normalised slots (`wing.png` serves wings and control 
 `gen_gear.py`, `gen_leg.py`, `gen_ladder.py` (solar panel), `gen_station.py` and
 `gen_runway.py` write their own UVs (per-face islands via `repack_uv.py`, or a top-down
 layout for the runway), and `gen_platform.py` maps its balloons/tethers with a u-wrapping
-spherical/cylindrical band layout. The family's mesh is the source of truth; re-run
+spherical/cylindrical band layout. Control surfaces (aileron/elevator/rudder) share the
+fin mesh and atlas but have their own accent colours, the four pucks (reaction wheel,
+battery, RTG, mono tank) share a mesh with one canvas each, and the deployed canopy is
+a double-sided dome from `gen_chute_canopy.py` with cylindrical gore UVs. The family's
+mesh is the source of truth; re-run
 `python3 utils/art/gen_part_textures.py --force` after changing one, and the baker refuses a
 family whose parts do not share the source mesh's UV layout. `repack_uv.py` also gave the
 nose caps and adapters a non-overlapping per-face atlas (their old shared-vertex projection

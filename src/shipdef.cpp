@@ -48,11 +48,13 @@ const PartDef *PartsCatalog::find(const std::string &name) const {
     return nullptr;
 }
 
+/* Satin/matte by design: hull paint, brushed metal, not chrome. The old 0.38/
+   0.85 metal read as polished mirrors under the sky mirror (#1776). */
 static bool finish_params(const std::string &name, float &roughness, float &metal) {
-    if(name == "paint" || name.empty()) { roughness = 0.55f; metal = 0.0f; return true; }
-    if(name == "gloss") { roughness = 0.28f; metal = 0.0f; return true; }
-    if(name == "metal") { roughness = 0.38f; metal = 0.85f; return true; }
-    if(name == "matte") { roughness = 0.88f; metal = 0.0f; return true; }
+    if(name == "paint" || name.empty()) { roughness = 0.82f; metal = 0.0f; return true; }
+    if(name == "gloss") { roughness = 0.42f; metal = 0.0f; return true; }
+    if(name == "metal") { roughness = 0.62f; metal = 0.35f; return true; }
+    if(name == "matte") { roughness = 0.95f; metal = 0.0f; return true; }
     return false;
 }
 

@@ -76,8 +76,11 @@ void main()
         float NoL = max(dot(sunDir, N), 0.0);
         float directVis = shadow * cloudVis;
         vec3 F0 = mix(vec3(0.04), tex_color.rgb, metal);
-        vec3 lit = vec3(NoL * directVis)
-                 + skyAmbient(N, up, sunDir, hazeColor, skyParams);
+        /* Softer hull light (#1776): fill x5, direct x0.8, capped so a thick-atmosphere
+           body (skyParams.x saturates) cannot blow a white hull out over the terrain. */
+        vec3 hullFill = min(skyAmbient(N, up, sunDir, hazeColor, skyParams) * 5.0,
+                            vec3(0.6));
+        vec3 lit = vec3(NoL * directVis * 0.8) + hullFill;
         color = tex_color.rgb * (1.0 - metal) * lit;
 
         /* World env present (editor/plume draws pass camRel = 0): add GGX sun
@@ -90,8 +93,10 @@ void main()
                    * ggxSunLobe(N, Vview, sunDir, rough, F0) * directVis;
             vec3 Fenv = F0 + (1.0 - F0) * pow(1.0 - NoV, 5.0);
             vec3 refl = reflect(-Vview, N);
+            /* Roughness in squares: the sky mirror is a sharp reflect() with no
+               blurred env, so a rough hull needs it gone, not just dimmed. */
             color += skyReflect(refl, up, sunDir, hazeColor, atmos)
-                   * Fenv * (1.0 - 0.55 * rough);
+                   * Fenv * (1.0 - rough) * (1.0 - rough);
         }
     }
     color *= tint;

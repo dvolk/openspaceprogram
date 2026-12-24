@@ -284,9 +284,9 @@ DRAG_CD = {
                        "drag_backward": 0.010},
     "aileron":        {"drag": 0.1, "drag_forward": 0.010, "drag_side": 1.0,
                        "drag_backward": 0.010},
-    # parachute: stowed it is the nose-cap silhouette, but the deployed canopy
-    # dominates the aero pass (the Cd.A figure lives in EXTRA_FIELDS.chute_area,
-    # not here), so it gets its own Cd family rather than nose_cap's.
+    # parachute: the stowed hull is small (cap drum or side pack), but the deployed
+    # canopy dominates the aero pass (Cd.A in EXTRA_FIELDS.chute_area, not here), so
+    # it gets its own Cd family rather than the capsule/nose-cap one.
     "chute":          {"drag": 0.9, "drag_forward": 0.6, "drag_side": 0.9,
                        "drag_backward": 1.2},
     # landing gear: a small bluff body tucked under the hull (a wheel + strut).
@@ -502,7 +502,7 @@ BODY_LIFT_REFUSAL = {
     # A panel's broadside is a brake, not a wing: 6 cm thick, mounted off-axis on a hull
     # that would roll from any lift it did make, and it wants to face the sky, not the flow.
     "solar_panel":    "#1050; bluff flat box, no lifting surface claimed",
-    "chute":          "#559: a deployed chute bills its own chute_area CdA, not hull lift; -1.185/rad folded flat",
+    "chute":          "#559: a deployed chute bills its own chute_area CdA, not hull lift; -1.185/rad measured on the old nose-cap cap (inherited)",
     "fuel_link":      "virtual: no mesh, so the silhouette law has nothing to project",
 }
 
@@ -528,12 +528,12 @@ PARTS = [
     ("reaction_wheel",   "reaction_wheel", "meshes/reaction_wheel_r1h0.25.obj",   "textures/reaction_wheel.png"),
     ("reaction_wheel_r1.5h0.375",  "reaction_wheel", "meshes/reaction_wheel_r1.5h0.375.obj",  "textures/reaction_wheel.png"),
     ("reaction_wheel_r2.25h0.5625","reaction_wheel", "meshes/reaction_wheel_r2.25h0.5625.obj","textures/reaction_wheel.png"),
-    ("battery",          "battery",        "meshes/reaction_wheel_r1h0.25.obj",   "textures/reaction_wheel.png"),
-    ("battery_r1.5h0.375","battery",       "meshes/reaction_wheel_r1.5h0.375.obj","textures/reaction_wheel.png"),
-    ("battery_r2.25h0.5625","battery",     "meshes/reaction_wheel_r2.25h0.5625.obj","textures/reaction_wheel.png"),
-    ("rtg",              "rtg",            "meshes/reaction_wheel_r1h0.25.obj",   "textures/reaction_wheel.png"),
-    ("rtg_r1.5h0.375",   "rtg",            "meshes/reaction_wheel_r1.5h0.375.obj","textures/reaction_wheel.png"),
-    ("rtg_r2.25h0.5625", "rtg",            "meshes/reaction_wheel_r2.25h0.5625.obj","textures/reaction_wheel.png"),
+    ("battery",          "battery",        "meshes/reaction_wheel_r1h0.25.obj",   "textures/battery.png"),
+    ("battery_r1.5h0.375","battery",       "meshes/reaction_wheel_r1.5h0.375.obj","textures/battery.png"),
+    ("battery_r2.25h0.5625","battery",     "meshes/reaction_wheel_r2.25h0.5625.obj","textures/battery.png"),
+    ("rtg",              "rtg",            "meshes/reaction_wheel_r1h0.25.obj",   "textures/rtg.png"),
+    ("rtg_r1.5h0.375",   "rtg",            "meshes/reaction_wheel_r1.5h0.375.obj","textures/rtg.png"),
+    ("rtg_r2.25h0.5625", "rtg",            "meshes/reaction_wheel_r2.25h0.5625.obj","textures/rtg.png"),
     ("engine",           "engine",         "meshes/engine.obj",                   "textures/engine.png"),
     ("engine_r1.5h3",    "engine",         "meshes/engine_r1.5h3.obj",            "textures/engine.png"),
     ("engine_r2.25h4.5", "engine",         "meshes/engine_r2.25h4.5.obj",         "textures/engine.png"),
@@ -568,9 +568,9 @@ PARTS = [
     ("tank_r2.25h1",     "fuel_tank",      "meshes/tank_r2.25h1.obj",             "textures/fuel_tank.png"),
     ("tank_r2.25h3",     "fuel_tank",      "meshes/tank_r2.25h3.obj",             "textures/fuel_tank.png"),
     ("tank_r2.25h5",     "fuel_tank",      "meshes/tank_r2.25h5.obj",             "textures/fuel_tank.png"),
-    ("mono_tank_r1",     "mono_tank",      "meshes/reaction_wheel_r1h0.25.obj",   "textures/reaction_wheel.png"),
-    ("mono_tank_r1.5",   "mono_tank",      "meshes/reaction_wheel_r1.5h0.375.obj","textures/reaction_wheel.png"),
-    ("mono_tank_r2.25",  "mono_tank",      "meshes/reaction_wheel_r2.25h0.5625.obj","textures/reaction_wheel.png"),
+    ("mono_tank_r1",     "mono_tank",      "meshes/reaction_wheel_r1h0.25.obj",   "textures/mono_tank.png"),
+    ("mono_tank_r1.5",   "mono_tank",      "meshes/reaction_wheel_r1.5h0.375.obj","textures/mono_tank.png"),
+    ("mono_tank_r2.25",  "mono_tank",      "meshes/reaction_wheel_r2.25h0.5625.obj","textures/mono_tank.png"),
     # rcs_box is the only RCS hardware: a surface-mounted cube with authored
     # bells, so it cannot claim a face its mount occupies (#1120).
     ("rcs_box",          "rcs",            "meshes/rcs_box.obj",                  "textures/rcs_box.png"),
@@ -626,16 +626,18 @@ PARTS = [
     ("wing_r4h1.5",      "wing",           "meshes/wing_r4h1.5.obj",              "textures/wing.png"),
     ("wing_r1h1",        "wing",           "meshes/wing_r1h1.obj",                "textures/wing.png"),
     ("wing_r0.7h1",      "wing",           "meshes/wing_r0.7h1.obj",              "textures/wing.png"),
-    # Control surfaces wear the same baked skin as the wings: gen_wing lays one shared
-    # atlas for every wing/fin (#1774), so there is no per-surface colour any more.
-    ("rudder",           "rudder",         "meshes/fin_r1h2.obj",                 "textures/wing.png"),
-    ("rudder_r0.6h0.8",  "rudder",         "meshes/fin_r0.6h0.8.obj",             "textures/wing.png"),
-    ("elevator",         "elevator",       "meshes/fin_r1h2.obj",                 "textures/wing.png"),
-    ("elevator_r0.8h0.7","elevator",       "meshes/fin_r0.8h0.7.obj",             "textures/wing.png"),
-    ("aileron",          "aileron",        "meshes/fin_r1h2.obj",                 "textures/wing.png"),
-    ("aileron_r0.8h0.7", "aileron",        "meshes/fin_r0.8h0.7.obj",            "textures/wing.png"),
-    # the parachute rides the nose-cap hull; the canopy is an overlay mesh
-    ("chute",            "chute",          "meshes/nose_cap.obj",                 "textures/nose_cap.png"),
+    # Control surfaces share the fin mesh and UV atlas but get their own accent
+    # colour per axis (#1776): aileron green, elevator red, rudder blue.
+    ("rudder",           "rudder",         "meshes/fin_r1h2.obj",                 "textures/rudder.png"),
+    ("rudder_r0.6h0.8",  "rudder",         "meshes/fin_r0.6h0.8.obj",             "textures/rudder.png"),
+    ("elevator",         "elevator",       "meshes/fin_r1h2.obj",                 "textures/elevator.png"),
+    ("elevator_r0.8h0.7","elevator",       "meshes/fin_r0.8h0.7.obj",             "textures/elevator.png"),
+    ("aileron",          "aileron",        "meshes/fin_r1h2.obj",                 "textures/aileron.png"),
+    ("aileron_r0.8h0.7", "aileron",        "meshes/fin_r0.8h0.7.obj",            "textures/aileron.png"),
+    # the parachutes (#1776): the stacked cap seats on the conic capsule's 0.5 m top,
+    # the radial pack bolts to a hull side. Both draw the shared canopy overlay.
+    ("chute",            "chute",          "meshes/chute_cap.obj",                "textures/chute_cap.png"),
+    ("chute_radial",     "chute",          "meshes/chute_radial.obj",             "textures/chute_radial.png"),
     # landing gear (utils/art/gen_gear.py): a wheel on a strut, surface-mounted under
     # the hull. The ground law (src/wheel.h) rolls it; one size for v1. gear_nose
     # is the same wheel with steering (the nose wheel); the mains stay fixed.
@@ -743,13 +745,18 @@ EXTRA_FIELDS = {
     "docking_port_r1.5": {"mass": 75, "docking_port": True, "fuel_barrier": True},
     "docking_port_r2.25":{"mass": 110, "docking_port": True, "fuel_barrier": True,
                          "height": 0.5625},
-    # chute: rides the nose-cap hull. Mass is DECLARED (like the decouplers and
-    # the barometer) because a stowed canopy's mass is not hull volume;
-    # chute_area is the deployed canopy's Cd.A (m^2, src/drag.h) and the canopy
-    # art is an overlay, so neither derives from the mesh.
+    # chutes (#1776): masses and canopy areas are DECLARED (like the decouplers and
+    # the barometer) because a stowed canopy's mass is not hull volume; chute_area is
+    # the deployed Cd.A (m^2, src/drag.h) and the canopy art is an overlay.
     "chute":             {"mass": 150.0, "chute_area": 25.0,
                           "chute_mesh": "meshes/chute_canopy.obj",
                           "chute_texture": "textures/chute.png"},
+    # the radial pack: a side-mounted box, surface-only node on its -X hull face.
+    "chute_radial":      {"mass": 50.0, "chute_area": 10.0,
+                          "chute_mesh": "meshes/chute_canopy.obj",
+                          "chute_texture": "textures/chute.png",
+                          "nodes": [{"id": "srf", "pos": [-0.06, 0.0, 0.0],
+                                     "dir": [-1.0, 0.0, 0.0], "surface": True}]},
     # gear: mass + suspension declared (one size for v1). wheel_radius is derived
     # from the mesh in generate(). The surface node is the strut top (+Z), so the
     # wheel hangs below the belly it is bolted to; the rolling direction is the
@@ -919,8 +926,8 @@ def mesh_geom(mesh_file):
         # A watertight mesh wound inside-out has a NEGATIVE volume, and volume
         # is what every mass below is minted from. A zero-volume watertight mesh is
         # the other half of the trap: merging the corners of a shell with no
-        # thickness -- chute_canopy.obj is a canopy of flat quads -- closes it into
-        # something trimesh calls watertight enclosing nothing. It is only ever
+        # thickness -- chute_canopy.obj is a zero-thickness double-sided dome --
+        # closes it into something trimesh calls watertight enclosing nothing. It is only ever
         # referenced as chute_mesh, so mesh_geom never sees it today; if it ever
         # becomes a part's own mesh, this fires instead of minting a massless part.
         assert volume > 0.0, mesh_file
@@ -1064,6 +1071,8 @@ def display_name_for(name, ptype, radius, height):
         return "%s (%sm)" % (base, clean(height))
     if name == "decoupler_radial":
         return "Radial Decoupler"
+    if name == "chute_radial":
+        return "Radial Parachute"
     if name == "rcs_box":
         # the count comes from the authored bells, so the label cannot rot
         return "RCS box (%d-dir)" % len(EXTRA_FIELDS[name]["rcs_nozzle_dirs"])
@@ -1096,9 +1105,10 @@ def display_name_for(name, ptype, radius, height):
 
 # Surface finish (#1772): named table in src/shipdef.cpp; "paint" is omitted.
 GLOSS_FINISH = {"capsule", "nose_cap", "nose_cone", "solar_panel"}
+# Bare metal only (#1776): tanks, adapters, decouplers and RTG are painted, so their
+# hull paint does not take the metal preset's diffuse fade and read near-black.
 METAL_FINISH = {"engine", "orbital_engine", "nuclear_engine", "jet", "propeller",
-                "fuel_tank", "jet_tank", "mono_tank", "adapter", "decoupler",
-                "docking_port", "rcs", "rtg", "gear", "leg", "ladder", "barometer"}
+                "docking_port", "rcs", "gear", "leg", "ladder", "barometer"}
 MATTE_FINISH = {"chute", "kerbal"}
 
 

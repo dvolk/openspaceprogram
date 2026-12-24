@@ -277,7 +277,7 @@
       "type": "battery",
       "display_name": "Battery (2m)",
       "mesh": "meshes/reaction_wheel_r1h0.25.obj",
-      "texture": "textures/reaction_wheel.png",
+      "texture": "textures/battery.png",
       "mass": 858.4,
       "radius": 1.0,
       "height": 0.25,
@@ -297,7 +297,7 @@
       "type": "battery",
       "display_name": "Battery (3m)",
       "mesh": "meshes/reaction_wheel_r1.5h0.375.obj",
-      "texture": "textures/reaction_wheel.png",
+      "texture": "textures/battery.png",
       "mass": 2897.09,
       "radius": 1.5,
       "height": 0.375,
@@ -317,7 +317,7 @@
       "type": "battery",
       "display_name": "Battery (4.5m)",
       "mesh": "meshes/reaction_wheel_r2.25h0.5625.obj",
-      "texture": "textures/reaction_wheel.png",
+      "texture": "textures/battery.png",
       "mass": 9777.68,
       "radius": 2.25,
       "height": 0.562,
@@ -335,10 +335,9 @@
     {
       "name": "rtg",
       "type": "rtg",
-      "finish": "metal",
       "display_name": "RTG (2m)",
       "mesh": "meshes/reaction_wheel_r1h0.25.obj",
-      "texture": "textures/reaction_wheel.png",
+      "texture": "textures/rtg.png",
       "mass": 117.05,
       "radius": 1.0,
       "height": 0.25,
@@ -354,10 +353,9 @@
     {
       "name": "rtg_r1.5h0.375",
       "type": "rtg",
-      "finish": "metal",
       "display_name": "RTG (3m)",
       "mesh": "meshes/reaction_wheel_r1.5h0.375.obj",
-      "texture": "textures/reaction_wheel.png",
+      "texture": "textures/rtg.png",
       "mass": 395.06,
       "radius": 1.5,
       "height": 0.375,
@@ -373,10 +371,9 @@
     {
       "name": "rtg_r2.25h0.5625",
       "type": "rtg",
-      "finish": "metal",
       "display_name": "RTG (4.5m)",
       "mesh": "meshes/reaction_wheel_r2.25h0.5625.obj",
-      "texture": "textures/reaction_wheel.png",
+      "texture": "textures/rtg.png",
       "mass": 1333.32,
       "radius": 2.25,
       "height": 0.562,
@@ -650,7 +647,6 @@
     {
       "name": "jet_tank_r0.4h2",
       "type": "jet_tank",
-      "finish": "metal",
       "display_name": "Jet Fuel Tank (0.8m x 2m)",
       "mesh": "meshes/tank_r0.4h2.obj",
       "texture": "textures/fuel_tank.png",
@@ -671,7 +667,6 @@
     {
       "name": "jet_tank_r1h1",
       "type": "jet_tank",
-      "finish": "metal",
       "display_name": "Jet Fuel Tank (2m x 1m)",
       "mesh": "meshes/tank_r1h1.obj",
       "texture": "textures/fuel_tank.png",
@@ -692,7 +687,6 @@
     {
       "name": "jet_tank_r1h3",
       "type": "jet_tank",
-      "finish": "metal",
       "display_name": "Jet Fuel Tank (2m x 3m)",
       "mesh": "meshes/tank_r1h3.obj",
       "texture": "textures/fuel_tank.png",
@@ -713,7 +707,6 @@
     {
       "name": "jet_tank_r1h5",
       "type": "jet_tank",
-      "finish": "metal",
       "display_name": "Jet Fuel Tank (2m x 5m)",
       "mesh": "meshes/tank_r1h5.obj",
       "texture": "textures/fuel_tank.png",
@@ -734,7 +727,6 @@
     {
       "name": "fuel_tank",
       "type": "fuel_tank",
-      "finish": "metal",
       "display_name": "Fuel Tank (2m x 2m)",
       "mesh": "meshes/fuel_tank.obj",
       "texture": "textures/fuel_tank.png",
@@ -756,7 +748,6 @@
     {
       "name": "tank_r1h1",
       "type": "fuel_tank",
-      "finish": "metal",
       "display_name": "Fuel Tank (2m x 1m)",
       "mesh": "meshes/tank_r1h1.obj",
       "texture": "textures/fuel_tank.png",
@@ -778,7 +769,6 @@
     {
       "name": "tank_r1h3",
       "type": "fuel_tank",
-      "finish": "metal",
       "display_name": "Fuel Tank (2m x 3m)",
       "mesh": "meshes/tank_r1h3.obj",
       "texture": "textures/fuel_tank.png",
@@ -800,7 +790,6 @@
     {
       "name": "tank_r1h5",
       "type": "fuel_tank",
-      "finish": "metal",
       "display_name": "Fuel Tank (2m x 5m)",
       "mesh": "meshes/tank_r1h5.obj",
       "texture": "textures/fuel_tank.png",
@@ -822,7 +811,6 @@
     {
       "name": "tank_r1.5h1",
       "type": "fuel_tank",
-      "finish": "metal",
       "display_name": "Fuel Tank (3m x 1m)",
       "mesh": "meshes/tank_r1.5h1.obj",
       "texture": "textures/fuel_tank.png",
@@ -844,7 +832,6 @@
     {
       "name": "tank_r1.5h2",
       "type": "fuel_tank",
-      "finish": "metal",
       "display_name": "Fuel Tank (3m x 2m)",
       "mesh": "meshes/tank_r1.5h2.obj",
       "texture": "textures/fuel_tank.png",
@@ -866,7 +853,6 @@
     {
       "name": "tank_r1.5h3",
       "type": "fuel_tank",
-      "finish": "metal",
       "display_name": "Fuel Tank (3m x 3m)",
       "mesh": "meshes/tank_r1.5h3.obj",
       "texture": "textures/fuel_tank.png",
@@ -888,7 +874,6 @@
     {
       "name": "tank_r1.5h5",
       "type": "fuel_tank",
-      "finish": "metal",
       "display_name": "Fuel Tank (3m x 5m)",
       "mesh": "meshes/tank_r1.5h5.obj",
       "texture": "textures/fuel_tank.png",
@@ -910,7 +895,6 @@
     {
       "name": "tank_r2.25h1",
       "type": "fuel_tank",
-      "finish": "metal",
       "display_name": "Fuel Tank (4.5m x 1m)",
       "mesh": "meshes/tank_r2.25h1.obj",
       "texture": "textures/fuel_tank.png",
@@ -932,7 +916,6 @@
     {
       "name": "tank_r2.25h3",
       "type": "fuel_tank",
-      "finish": "metal",
       "display_name": "Fuel Tank (4.5m x 3m)",
       "mesh": "meshes/tank_r2.25h3.obj",
       "texture": "textures/fuel_tank.png",
@@ -954,7 +937,6 @@
     {
       "name": "tank_r2.25h5",
       "type": "fuel_tank",
-      "finish": "metal",
       "display_name": "Fuel Tank (4.5m x 5m)",
       "mesh": "meshes/tank_r2.25h5.obj",
       "texture": "textures/fuel_tank.png",
@@ -976,10 +958,9 @@
     {
       "name": "mono_tank_r1",
       "type": "mono_tank",
-      "finish": "metal",
       "display_name": "Mono Tank (2m)",
       "mesh": "meshes/reaction_wheel_r1h0.25.obj",
-      "texture": "textures/reaction_wheel.png",
+      "texture": "textures/mono_tank.png",
       "mass": 10.38,
       "radius": 1.0,
       "height": 0.25,
@@ -997,10 +978,9 @@
     {
       "name": "mono_tank_r1.5",
       "type": "mono_tank",
-      "finish": "metal",
       "display_name": "Mono Tank (3m)",
       "mesh": "meshes/reaction_wheel_r1.5h0.375.obj",
-      "texture": "textures/reaction_wheel.png",
+      "texture": "textures/mono_tank.png",
       "mass": 35.03,
       "radius": 1.5,
       "height": 0.375,
@@ -1018,10 +998,9 @@
     {
       "name": "mono_tank_r2.25",
       "type": "mono_tank",
-      "finish": "metal",
       "display_name": "Mono Tank (4.5m)",
       "mesh": "meshes/reaction_wheel_r2.25h0.5625.obj",
-      "texture": "textures/reaction_wheel.png",
+      "texture": "textures/mono_tank.png",
       "mass": 118.22,
       "radius": 2.25,
       "height": 0.562,
@@ -1062,7 +1041,6 @@
     {
       "name": "adapter_r1to1.5",
       "type": "adapter",
-      "finish": "metal",
       "display_name": "Adapter 1 to 1.5",
       "mesh": "meshes/adapter_r1to1.5.obj",
       "texture": "textures/adapter.png",
@@ -1080,7 +1058,6 @@
     {
       "name": "adapter_r1to2.25",
       "type": "adapter",
-      "finish": "metal",
       "display_name": "Adapter 1 to 2.25",
       "mesh": "meshes/adapter_r1to2.25.obj",
       "texture": "textures/adapter.png",
@@ -1098,7 +1075,6 @@
     {
       "name": "adapter_r1.5to1",
       "type": "adapter",
-      "finish": "metal",
       "display_name": "Adapter 1.5 to 1",
       "mesh": "meshes/adapter_r1.5to1.obj",
       "texture": "textures/adapter.png",
@@ -1116,7 +1092,6 @@
     {
       "name": "adapter_r1.5to2.25",
       "type": "adapter",
-      "finish": "metal",
       "display_name": "Adapter 1.5 to 2.25",
       "mesh": "meshes/adapter_r1.5to2.25.obj",
       "texture": "textures/adapter.png",
@@ -1134,7 +1109,6 @@
     {
       "name": "adapter_r2.25to1",
       "type": "adapter",
-      "finish": "metal",
       "display_name": "Adapter 2.25 to 1",
       "mesh": "meshes/adapter_r2.25to1.obj",
       "texture": "textures/adapter.png",
@@ -1152,7 +1126,6 @@
     {
       "name": "adapter_r2.25to1.5",
       "type": "adapter",
-      "finish": "metal",
       "display_name": "Adapter 2.25 to 1.5",
       "mesh": "meshes/adapter_r2.25to1.5.obj",
       "texture": "textures/adapter.png",
@@ -1170,7 +1143,6 @@
     {
       "name": "decoupler_r1",
       "type": "decoupler",
-      "finish": "metal",
       "display_name": "Decoupler (2m)",
       "mesh": "meshes/decoupler_r1.obj",
       "texture": "textures/decoupler.png",
@@ -1190,7 +1162,6 @@
     {
       "name": "decoupler_r1.5",
       "type": "decoupler",
-      "finish": "metal",
       "display_name": "Decoupler (3m)",
       "mesh": "meshes/decoupler_r1.5.obj",
       "texture": "textures/decoupler.png",
@@ -1210,7 +1181,6 @@
     {
       "name": "decoupler_r2.25",
       "type": "decoupler",
-      "finish": "metal",
       "display_name": "Decoupler (4.5m)",
       "mesh": "meshes/decoupler_r2.25.obj",
       "texture": "textures/decoupler.png",
@@ -1230,7 +1200,6 @@
     {
       "name": "decoupler_radial",
       "type": "decoupler",
-      "finish": "metal",
       "display_name": "Radial Decoupler",
       "mesh": "meshes/decoupler_radial.obj",
       "texture": "textures/decoupler_radial.png",
@@ -1706,7 +1675,7 @@
       "type": "rudder",
       "display_name": "Rudder (2m)",
       "mesh": "meshes/fin_r1h2.obj",
-      "texture": "textures/wing.png",
+      "texture": "textures/rudder.png",
       "mass": 20,
       "radius": 1.0,
       "height": 2.0,
@@ -1725,7 +1694,7 @@
       "type": "rudder",
       "display_name": "Rudder (1.2m)",
       "mesh": "meshes/fin_r0.6h0.8.obj",
-      "texture": "textures/wing.png",
+      "texture": "textures/rudder.png",
       "mass": 2.88,
       "radius": 0.6,
       "height": 0.8,
@@ -1744,7 +1713,7 @@
       "type": "elevator",
       "display_name": "Elevator (2m)",
       "mesh": "meshes/fin_r1h2.obj",
-      "texture": "textures/wing.png",
+      "texture": "textures/elevator.png",
       "mass": 20,
       "radius": 1.0,
       "height": 2.0,
@@ -1763,7 +1732,7 @@
       "type": "elevator",
       "display_name": "Elevator (1.6m)",
       "mesh": "meshes/fin_r0.8h0.7.obj",
-      "texture": "textures/wing.png",
+      "texture": "textures/elevator.png",
       "mass": 3.36,
       "radius": 0.8,
       "height": 0.7,
@@ -1782,7 +1751,7 @@
       "type": "aileron",
       "display_name": "Aileron (2m)",
       "mesh": "meshes/fin_r1h2.obj",
-      "texture": "textures/wing.png",
+      "texture": "textures/aileron.png",
       "mass": 20,
       "radius": 1.0,
       "height": 2.0,
@@ -1801,7 +1770,7 @@
       "type": "aileron",
       "display_name": "Aileron (1.6m)",
       "mesh": "meshes/fin_r0.8h0.7.obj",
-      "texture": "textures/wing.png",
+      "texture": "textures/aileron.png",
       "mass": 3.36,
       "radius": 0.8,
       "height": 0.7,
@@ -1819,15 +1788,49 @@
       "name": "chute",
       "type": "chute",
       "finish": "matte",
-      "display_name": "Parachute (2m)",
-      "mesh": "meshes/nose_cap.obj",
-      "texture": "textures/nose_cap.png",
+      "display_name": "Parachute (0.5m)",
+      "mesh": "meshes/chute_cap.obj",
+      "texture": "textures/chute_cap.png",
       "mass": 150.0,
-      "radius": 1.0,
-      "height": 0.5,
+      "radius": 0.25,
+      "height": 0.28,
       "chute_area": 25.0,
       "chute_mesh": "meshes/chute_canopy.obj",
       "chute_texture": "textures/chute.png",
+      "drag": 0.9,
+      "drag_forward": 0.6,
+      "drag_side": 0.9,
+      "drag_backward": 1.2
+    },
+    {
+      "name": "chute_radial",
+      "type": "chute",
+      "finish": "matte",
+      "display_name": "Radial Parachute",
+      "mesh": "meshes/chute_radial.obj",
+      "texture": "textures/chute_radial.png",
+      "mass": 50.0,
+      "radius": 0.11,
+      "height": 0.36,
+      "chute_area": 10.0,
+      "chute_mesh": "meshes/chute_canopy.obj",
+      "chute_texture": "textures/chute.png",
+      "nodes": [
+        {
+          "id": "srf",
+          "pos": [
+            -0.06,
+            0.0,
+            0.0
+          ],
+          "dir": [
+            -1.0,
+            0.0,
+            0.0
+          ],
+          "surface": true
+        }
+      ],
       "drag": 0.9,
       "drag_forward": 0.6,
       "drag_side": 0.9,

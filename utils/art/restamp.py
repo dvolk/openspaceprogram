@@ -136,7 +136,7 @@ def main():
             # report assumed (a hand edit in between, or a hex written bare).
             print("note: %s reported %d stale stamp(s) but %d matched here -- check the file"
                   % (path, expected, n))
-        if dry:
+        if args.dry_run:
             print("would rewrite %d stamp(s) in %s" % (n, path))
         else:
             # Write-then-rename: a Ctrl-C mid-write must not leave a truncated fixture, which
@@ -148,7 +148,7 @@ def main():
             print("re-stamped %d in %s" % (n, path))
         changed[path] = n
 
-    if dry:
+    if args.dry_run:
         return 0
     # Prove it: re-run the sweep. Reporting a fix that did not take is worse than reporting
     # nothing.

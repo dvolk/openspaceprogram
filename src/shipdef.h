@@ -200,7 +200,7 @@ struct PartDef {
     std::string sleeve;
     std::string sleeve_texture;
     /* Surface finish (#1772): named table in shipdef.cpp; "paint" is the default. */
-    float roughness = 0.55f;
+    float roughness = 0.82f;
     float metal = 0.0f;
     double mass;          // kg
 

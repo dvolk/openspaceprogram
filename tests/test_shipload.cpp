@@ -130,10 +130,16 @@ int main() {
         const PartDef *cap = cat.find("capsule");
         const PartDef *wing = cat.find("wing");
         const PartDef *chute = cat.find("chute");
-        CHECK(tank != nullptr && tank->metal > 0.5f && tank->roughness < 0.5f);
-        CHECK(cap != nullptr && cap->metal == 0.0f && cap->roughness < 0.4f);
-        CHECK(wing != nullptr && wing->metal == 0.0f && wing->roughness > 0.5f);
-        CHECK(chute != nullptr && chute->roughness > 0.8f);
+        const PartDef *engine = cat.find("engine");
+        // Exact #1776 presets: paint 0.82/0 (hulls, buildings), gloss 0.42/0 (capsules),
+        // metal 0.62/0.35 (engines), matte 0.95/0 (chutes).
+        auto near1 = [](float a, float b) { return std::fabs(a - b) < 1e-6f; };
+        CHECK(tank != nullptr && tank->metal == 0.0f && near1(tank->roughness, 0.82f));
+        CHECK(engine != nullptr && near1(engine->metal, 0.35f)
+              && near1(engine->roughness, 0.62f));
+        CHECK(cap != nullptr && cap->metal == 0.0f && near1(cap->roughness, 0.42f));
+        CHECK(wing != nullptr && wing->metal == 0.0f && near1(wing->roughness, 0.82f));
+        CHECK(chute != nullptr && chute->metal == 0.0f && near1(chute->roughness, 0.95f));
     }
 
     // Every shipped ship def loads against the live catalog (#1542): the e2e bed

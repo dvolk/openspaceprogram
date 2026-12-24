@@ -109,6 +109,8 @@ PINS = [
     ("gen_kerbal.py",   [], ["meshes/kerbal.obj"]),
     ("gen_platform.py", [], ["meshes/balloon_platform.obj",
                              "meshes/balloon_platform_deck.obj"]),
+    # The deployed canopy dome (#1776): double-sided, unit diameter, cylindrical gore UVs.
+    ("gen_chute_canopy.py", [], ["meshes/chute_canopy.obj"]),
     ("gen_station.py",  [], ["meshes/station.obj", "meshes/spacedock.obj"]),
     ("gen_runway.py",   [], ["meshes/runway.obj"]),
     ("gen_decoupler_radial.py", ["--width", "0.1", "--depth", "0.1", "--length", "0.5"],
@@ -118,6 +120,9 @@ PINS = [
     # one -- gen_* takes one destination path per call.
     ("gen_decoupler_radial.py", ["--width", "0.1", "--depth", "0.1", "--length", "0.5"],
      ["meshes/barometer.obj"]),
+    # The radial parachute pack (#1776): the same flat-normal box, sized for a hull side.
+    ("gen_decoupler_radial.py", ["--width", "0.12", "--depth", "0.22", "--length", "0.36"],
+     ["meshes/chute_radial.obj"]),
     # The lofted family (#1173, #1176) is one shape read three ways -- a frustum between two
     # stack radii, a frustum that closes to the axis, an open tube -- so it is one generator.
     # Only the flat-topped capsule is pinned here. The adapters, nose caps and engine shrouds
@@ -142,6 +147,10 @@ PINS = [
                       "--name", "NoseCone"], ["meshes/nose_cone_r1h2.obj"]),
     ("gen_lathe.py", ["--r1", "1", "--r2", "0", "--height", "3", "--caps", "base",
                       "--name", "NoseCone"], ["meshes/nose_cone_r1h3.obj"]),
+    # The stacked chute cap (#1776): a 0.25 m-radius drum closing into a shallow cone,
+    # sized to seat on the conic capsule's 0.5 m top.
+    ("gen_lathe.py", ["--profile", "0.25@-0.14,0.25@-0.02,0@0.14", "--caps", "base",
+                      "--segments", "32", "--name", "ChuteCap"], ["meshes/chute_cap.obj"]),
     # The two cones' texture moved to gen_part_textures.py's row in #1774 (baked, not a
     # flat fill). Engine bodies are NOT pinned (SHELVED below); their shared texture is
     # baked by gen_part_textures.py. gen_engine.py
@@ -200,9 +209,12 @@ PINS = [
         "textures/decoupler_radial.png", "textures/docking_port.png",
         "textures/reaction_wheel.png", "textures/materials_pod.png",
         "textures/barometer.png", "textures/rcs_box.png", "textures/chute.png",
-        "textures/kerbal.png",
+        "textures/chute_cap.png", "textures/chute_radial.png", "textures/kerbal.png",
+        # puck skins (#1776): the shared mesh, one canvas per distinct part
+        "textures/battery.png", "textures/rtg.png", "textures/mono_tank.png",
         # plane skins (#1774)
-        "textures/wing.png", "textures/gear.png", "textures/leg.png",
+        "textures/wing.png", "textures/aileron.png", "textures/elevator.png",
+        "textures/rudder.png", "textures/gear.png", "textures/leg.png",
         "textures/jet_engine.png", "textures/jet_engine_small.png",
         "textures/solar_panel.png",
         # building skins (#1774)

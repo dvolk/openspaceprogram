@@ -21,7 +21,7 @@ struct DrawOpts {
     float alpha = 1.0f;                 // 1 = opaque, <1 = translucent ghost
     glm::vec3 tint = glm::vec3(1.0f);   // multiplies the lit color (selection)
     float flat = 0.0f;                  // 1 = uniform studio light (the VAB look)
-    float roughness = 0.55f;            // finish: 0 mirror .. 1 matte (#1772)
+    float roughness = 0.82f;            // finish: 0 mirror .. 1 matte (#1772, #1776)
     float metal = 0.0f;                 // 0 dielectric .. 1 metal
 };
 

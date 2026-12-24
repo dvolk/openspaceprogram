@@ -8208,8 +8208,8 @@ void Vehicle::Draw(const Camera* camera, Frame *renderFrame, double frameDt,
             p->sleeveDrawn = -1.0;
         }
 
-        /* Deployed canopy (PartDef.chute_mesh): a quad at the canopy anchor. Placeholder
-           visual -- the analytic physics acts at this SAME anchor. */
+        /* Deployed canopy (PartDef.chute_mesh): the domed canopy at the canopy anchor.
+           The analytic physics acts at this SAME anchor (#1776). */
         if(p->chute == ChuteDeployed && p->chute_mesh != nullptr) {
             const double side = std::sqrt(p->def->chute_area);
             const glm::dmat4 cmodel = model
