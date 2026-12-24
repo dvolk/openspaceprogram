@@ -1705,15 +1705,25 @@ Vehicle *build_start_vehicles(Game &g, const std::vector<DebugStartShip> &entrie
             if(ps->orbital) {
                 snprintf(deck, sizeof deck, "-");
                 snprintf(hsite, sizeof hsite, "-");
-                snprintf(gasl, sizeof gasl, "-");
-                snprintf(wet, sizeof wet, "-");
             } else {
                 snprintf(deck, sizeof deck, "%.2f", ps->height_m);
                 snprintf(hsite, sizeof hsite, "%+.1f", ps->heading_deg);
-                /* The ground under the stand, metres above the datum (#1685 P0):
-                   what a pad's height answers to, and what reddens when the world
-                   moves it under the sea. Only the BUILT world has ground to measure. */
-                assert(hb->measureStamp() != 0);
+            }
+            /* The ground under the stand, metres above the datum (#1685 P0): what reddens
+               when the world moves it under the sea. Dashed on a DRIVEN site (orbital or
+               air): it has no fixed surface position -- surfmap counts the same way. */
+            if(ps->driven()) {
+                snprintf(gasl, sizeof gasl, "-");
+                snprintf(wet, sizeof wet, "-");
+            } else {
+                /* measureStamp 0 = terrain not built: a deferred body, so the hull would
+                   stand on ground Bullet cannot see until the build lands (#1682). */
+                if(hb->measureStamp() == 0) {
+                    throw std::runtime_error("start ships: entry " + std::to_string(i)
+                                             + ": body '" + hb->name
+                                             + "' terrain is deferred at spawn: only the"
+                                               " star and two planets build at load");
+                }
                 const double ground_asl =
                     hb->GetTerrainHeight(glm::vec3(ps->dir)) - hb->seaLevelRadius();
                 snprintf(gasl, sizeof gasl, "%+.1f", ground_asl);

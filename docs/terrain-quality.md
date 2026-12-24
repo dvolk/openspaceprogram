@@ -2400,16 +2400,16 @@ that never needed the measurements:
 ```
 
 Hence `surfmapReadsBuild(kind, body)`, one helper for both the re-take and the on-screen line:
-`this sheet predates the terrain measurements`. Both halves read
-`TerrainBody::measureStamp()` -- the attach stamp at the request instant, or 0 when there was
-nothing measured to answer to yet -- and the label additionally requires that the sheet on screen
-is this body's (a body pick keeps drawing the old pixels, #1226) and is not a biome bake that
-already refused in its own words.
+`this sheet predates the terrain measurements`. Both halves compare the body's `WorldStamp`
+(#1685 P0 -- seed + built generation, which replaced the bare attach int) -- the stamp at the
+request instant, or built=0 when there was nothing measured to answer to yet -- and the label
+additionally requires that the sheet on screen is this body's (a body pick keeps drawing the old
+pixels, #1226) and is not a biome bake that already refused in its own words.
 
 That 0 is a trap worth keeping. Stamping unbaked pixels as 0 while the re-take still compared
 `baked_attach != body->attach_seq` left the condition permanently true for a deferred body: the
 window re-baked every frame -- **384 sweeps** in a 20 s held-Mars run on this box, the count
-scaling with frame rate. Comparing `measureStamp()` on both sides gives 0 == 0 pre-build (no
+scaling with frame rate. Comparing the stamp on both sides gives built 0 == 0 pre-build (no
 spin) and 0 against a real stamp once the walk lands (exactly one re-take).
 
 Beds: `render/1641-a` holds Mars's build to `t=20 s`, dumps the live UI registry at 11.0 s (label

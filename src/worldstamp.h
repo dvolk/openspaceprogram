@@ -12,8 +12,9 @@
 #pragma once
 
 struct WorldStamp {
-    /* WHICH generator: the body's noise-domain seed (0 = the legacy pattern).
-       Two bodies sharing a seed share a generator; a re-sited world does not. */
+    /* WHICH generator: the body's authored noise-domain seed, finite by the loader's law
+       (system.cpp refuses non-finite). 0 is the shared default for a body that authors
+       none, so identity rests on `built` (unique per body), not on the seed alone. */
     double seed = 0.0;
     /* WHETHER the world was measured: the body's measure generation, 0 until
        AttachRoot has run (#1641). A derived value from an unbuilt world is not

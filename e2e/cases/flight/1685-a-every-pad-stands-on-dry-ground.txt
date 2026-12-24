@@ -1,6 +1,6 @@
 # Every pad a bed stands on must be above the sea: [bedpad] (src/vehicle.cpp,
 # #1685 P0) reports ground_asl= -- the ground under the stand, metres above the
-# datum -- and wet= whether that is below sea. This bed spawns a racer on every
+# datum -- and wet= whether that sits below it. This bed spawns a racer on every
 # Kerbin fixture pad and asks the row, not a survey figure: move a pad under its
 # own sea (a re-site, or a seed change that moves the ground -- #1683 left
 # main_space_port ~295 m under the datum) and wet=1 reddens it. No tolerance:
@@ -8,9 +8,9 @@
 # pinned. Blind to: moho_pad/duna_pad (other bodies; the two-planet sync cap
 # defers Duna, so this bed does not spawn there), deck-wet (only the ground's
 # wet is asked -- #1683's failure was ground-below-datum), and unbuilt worlds
-# (the printer asserts a built world, so an unbaked spawn aborts instead of
-# passing silently). The orbital site dashes both fields: no ground there, and
-# wet=None is not wet.
+# (the printer refuses a deferred body at the door, so an unbaked spawn exits 1
+# instead of passing silently). The orbital dock dashes both fields -- a driven
+# site has no fixed surface position -- and wet=None is not wet.
 NAME every-pad-stands-on-dry-ground
 CLAIM Every Kerbin fixture pad a bed stands on is above the sea: [bedpad]'s wet row is dry, or dashed on an orbital site.
 KIND invariant
@@ -28,9 +28,12 @@ ARGS --startship p10,res/ships/racer.json,Kerbin,pad,site=north_pad
 ARGS --startship p11,res/ships/racer.json,Kerbin,pad,site=far_pad
 ARGS --startship p12,res/ships/racer.json,Kerbin,pad,site=kerbin_dock
 EXPECT [bedpad]
-# Every row printed, and none of them under the sea: a dropped row would leave
-# all() over an empty list quietly green, so the count is pinned too.
+# Every row printed, and none under the sea: a dropped row would leave all() over
+# an empty list quietly green, so the count is pinned. Ground rows must be NUMBERED
+# and dry -- a printer that dashed a ground site would keep every wet None and stay
+# green -- while the orbital dock stays dashed (no ground there).
 CHECK len(bedpad) == 12
-CHECK all(b["wet"] is not True for b in bedpad)
+CHECK all(b["wet"] is False and b["ground_asl"] is not None for b in bedpad if b["site"] != "kerbin_dock")
+CHECK len([b for b in bedpad if b["site"] == "kerbin_dock" and b["wet"] is None]) == 1
 FORBID error:
 FORBID FAILED

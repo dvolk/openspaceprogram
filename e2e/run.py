@@ -627,7 +627,8 @@ LOST_ROSTER_RE = rowRE(
 # is what that site lifts everything standing on it, so a bed bounds a height against its own
 # stand instead of the survey figure the site carries this month; "-" = an orbiting site's.
 # ground_asl=/wet= (#1685 P0) are the ground UNDER the stand, metres above the datum and
-# whether that is below sea: "-" on an orbiting site, which has no ground to stand on.
+# whether that sits below it -- below sea where a body authors one; "-" on a DRIVEN site
+# (orbital or air), which has no fixed surface position to stand on.
 BEDPAD_RE = rowRE(
     r'\[bedpad\]\s+ship="([^"]*)"\s+body=(\S+)\s+site=(\S+)\s+'
     r"deck_m=([-+\d.]+)\s+hdg_site=([-+\d.]+)\s+hdg_asked=([-+\d.]+)"
