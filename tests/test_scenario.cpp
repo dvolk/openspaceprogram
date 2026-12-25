@@ -10,6 +10,7 @@
 
 #include <cstdio>
 #include <exception>
+#include <set>
 #include <string>
 
 #include "scenario.h"
@@ -41,11 +42,14 @@ int main() {
     CHECK(threw, "an unknown scenario throws");
 
     printf("== the enumerate accessors read one table ==\n");
-    // name_at(i) resolved back through by_name must agree with dev_only_at(i) on
-    // every row -- which also reddens if two rows ever share a name.
+    // Names are unique, and name_at(i) resolved back through by_name agrees with
+    // dev_only_at(i) on every row -- all four accessors read the one table.
+    std::set<std::string> seen;
     for(size_t i = 0; i < scenario_count(); i++) {
         const char *n = scenario_name_at(i);
         CHECK(n != nullptr, "every row has a name");
+        if(n == nullptr) { continue; }   // std::string(nullptr) below would be UB
+        CHECK(seen.insert(n).second, "scenario names are unique");
         CHECK(scenario_by_name(n)->dev_only == scenario_dev_only_at(i),
               "name_at, dev_only_at and by_name agree on every row");
     }

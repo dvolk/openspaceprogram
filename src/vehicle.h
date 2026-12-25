@@ -31,7 +31,7 @@
 #include "body.h"
 #include "physics.h"
 #include "drag.h"     // SilhouetteMemo (the rest of the drag law: vehicle.cpp)
-#include "equirect.h" // kNoCoord (SpawnPlace's lat/lon pair); the law itself: vehicle.cpp
+#include "equirect.h" // kNoCoord: unasked alt/heading sentinels; law in vehicle.cpp
 #include "scenario.h"  // ScenarioDef + SpawnPlace + the table's pure lookups (#1685 P3)
 #include "spawn_bed.h" // the bed's pure orientation geometry (faceAlong/bedTurnTo et al)
 #include "rcs.h"      // the RCS nozzle allocator + per-substep Scratch

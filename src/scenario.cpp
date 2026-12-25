@@ -4,6 +4,7 @@
 // ScenarioDef + constants.h -- no world, no Game, no Bullet.
 #include "scenario.h"
 
+#include <cassert>     // the enumerate accessors assert their index
 #include <stdexcept>   // scenario_by_name throws on an unknown name
 
 #include "constants.h"  // kInertialOrbitFrac: the inertial bed's shell fraction
@@ -103,9 +104,11 @@ size_t scenario_count() {
 }
 
 const char *scenario_name_at(size_t i) {
-    return kScenarios[i].name;   // caller bounds-checks against scenario_count()
+    assert(i < scenario_count());
+    return kScenarios[i].name;
 }
 
 bool scenario_dev_only_at(size_t i) {
+    assert(i < scenario_count());
     return kScenarios[i].dev_only;
 }
