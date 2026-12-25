@@ -16,6 +16,7 @@
 #include <utility>
 
 #include "body.h"
+#include "consumables.h"   // the fuel slice's capture/refuse/apply trio (#1685 P2)
 #include "datadir.h"
 #include "eva.h"
 #include "game.h"
@@ -81,22 +82,9 @@ static std::string refuseVirtualPartDef(const PartDef &pd, const std::string &wh
            + "', which has no body to build";
 }
 
-/* What a part HOLDS is save data, what it CAN hold is catalog data (#383) --
-   but a negative amount is neither: it drives effectiveMass below the part's
-   own structure and rebuildCompound asserts on it, so a hand-edited file would
-   abort instead of being refused (#389). Over-capacity is deliberately NOT
-   refused: the catalog is authoritative for mass, so rebalances reach old
-   saves on purpose. */
-static std::string refuseBadContents(const std::vector<double> &fuel,
-                                     const std::string &who) {
-    for(size_t r = 0; r < fuel.size(); r++) {
-        if(fuel[r] >= 0.0) { continue; }
-        return "load: " + who + " holds " + std::to_string(fuel[r])
-               + " kg in resource slot " + std::to_string(r)
-               + ", which is not an amount a tank can hold";
-    }
-    return "";
-}
+/* The fuel slice's validity rule (negative amount, #389; short array, #1782) lives
+   in the module now: consumables::refuse. Over-capacity is still NOT refused -- the
+   catalog is authoritative for mass, so rebalances reach old saves on purpose. */
 
 nlohmann::json readJsonFile(const std::string &path) {
     std::ifstream f(path.c_str());
@@ -149,9 +137,7 @@ SavePart saveItemPart(const Part *c) {
     si.uid = c->uid;
     si.id = c->id;
     si.hull_margin = c->body->hull_margin;
-    for(int r = 0; r < (int)ResourceType::Num; r++) {
-        si.fuel.push_back(c->resources.current[r]);
-    }
+    si.fuel = consumables::capture(c->resources);
     si.experiments = c->experiments;
     for(Part *n : c->contents) {
         si.inventory.push_back(saveItemPart(n));
@@ -246,7 +232,7 @@ static std::string validateSeatArray(const PartsCatalog &cat,
            !why.empty()) {
             return why;
         }
-        if(std::string why = refuseBadContents(
+        if(std::string why = consumables::refuse(
                sp.fuel, "'" + shipName + "' seat part '" + sp.part + "'");
            !why.empty()) {
             return why;
@@ -302,7 +288,7 @@ static std::string validateInventoryArray(const PartsCatalog &cat,
            !why.empty()) {
             return why;
         }
-        if(std::string why = refuseBadContents(
+        if(std::string why = consumables::refuse(
                si.fuel, "'" + shipName + "' inventory item '" + si.part + "'");
            !why.empty()) {
             return why;
@@ -451,9 +437,7 @@ SaveShip saveShipFromVehicle(Vehicle *v,
         s.ladder_uid = k->ladderGrip();
         // part 0 is the suit; without this a partly-burned tank re-seeds full
         if(!v->parts.empty()) {
-            for(int r = 0; r < (int)ResourceType::Num; r++) {
-                s.suit_fuel.push_back(v->parts[0]->resources.current[r]);
-            }
+            s.suit_fuel = consumables::capture(v->parts[0]->resources);
             for(Part *c : v->parts[0]->contents) {
                 s.suit_inventory.push_back(saveItemPart(c));
             }
@@ -483,9 +467,7 @@ SaveShip saveShipFromVehicle(Vehicle *v,
            solved against its PARENT's shape, and the parent's own entry is the
            only place that records it. */
         sp.geom = geomFingerprintHex(p->def->geom_fingerprint);
-        for(int r = 0; r < (int)ResourceType::Num; r++) {
-            sp.fuel.push_back(p->resources.current[r]);
-        }
+        sp.fuel = consumables::capture(p->resources);
         sp.experiments = p->experiments;
         for(Part *c : p->contents) {
             sp.inventory.push_back(saveItemPart(c));
@@ -712,7 +694,7 @@ static std::string validateShipParts(const SaveShip &s, const PartsCatalog &cat,
                 }
             }
         }
-        if(std::string why = refuseBadContents(
+        if(std::string why = consumables::refuse(
                sp.fuel, "saved ship '" + s.name + "' part '" + sp.part + "'");
            !why.empty()) {
             return why;
@@ -810,13 +792,15 @@ static std::string validateShipParts(const SaveShip &s, const PartsCatalog &cat,
    teardown, which cost the career (#302). "" = fine. */
 static std::string validateKerbalDef(const SaveShip &s, const PartsCatalog &cat,
                                      ShipDef *def) {
-    /* The suit's own tanks: buildKerbalFromSave copies suit_fuel straight into
-       resources.current, so a negative amount is a negative-mass vehicle
-       standing in the world (#389). */
-    if(std::string why = refuseBadContents(s.suit_fuel,
-                                           "saved kerbal '" + s.name + "'");
-       !why.empty()) {
-        return why;
+    /* The suit's tanks (#389): a negative amount is a negative-mass vehicle. Empty is
+       the accepted "no saved tank state" the writer and apply both skip; a short
+       non-empty array (#1782) is refused. */
+    if(!s.suit_fuel.empty()) {
+        if(std::string why = consumables::refuse(s.suit_fuel,
+                                                 "saved kerbal '" + s.name + "'");
+           !why.empty()) {
+            return why;
+        }
     }
     ShipDef parsed;
     try {
@@ -872,7 +856,7 @@ static std::string validateCrewPool(const std::vector<SavePart> &pool,
             return "load: crew pool entry '" + sp.part + "' is a '" + pd->type
                    + "' part, not a kerbal";
         }
-        if(std::string why = refuseBadContents(sp.fuel,
+        if(std::string why = consumables::refuse(sp.fuel,
                                                "crew pool entry '" + sp.part + "'");
            !why.empty()) {
             return why;
@@ -1165,10 +1149,8 @@ Kerbal *buildKerbalFromSave(Game &g, const LoadWorld &w, const SaveShip &s) {
     }
     // Only the contents -- effectiveMass() reads them from resources.current.
     if(!s.suit_fuel.empty() && !k->parts.empty()) {
-        Part *suit = k->parts[0];
-        for(size_t r = 0; r < s.suit_fuel.size() && r < (size_t)ResourceType::Num; r++) {
-            suit->resources.current[r] = s.suit_fuel[r];
-        }
+        // Refused upstream (validateKerbalDef), so the slice is exactly Num wide.
+        consumables::apply(s.suit_fuel, k->parts[0]->resources);
     }
     if(!s.suit_experiments.empty() && !k->parts.empty()) {
         k->parts[0]->experiments = s.suit_experiments;

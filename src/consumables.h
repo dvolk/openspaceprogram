@@ -25,7 +25,10 @@
 //     are re-minted (save.md §8), so uid-keying breaks save/load equality.
 #pragma once
 
+#include <cassert>
 #include <cstdint>
+#include <string>
+#include <vector>
 
 #include "hash.h"     // fnv::start / mix / mixDouble
 #include "shipdef.h"  // ResourceType, ResourceContent
@@ -65,6 +68,43 @@ inline uint64_t contentHash(const ResourceContent &rc) {
     uint64_t h = beginHash();
     mixContent(h, rc);
     return h;
+}
+
+/* The module's save/load trio (#1685 P2, design §5): the slice owns how it is
+   captured, refused and restored, so the central envelope (save.cpp/save.h) calls
+   these instead of hand-rolling the loop. A new resource type touches only here. */
+
+// Capture: the positional fuel array the save writes -- one entry per resource,
+// in ResourceType order (the shape save.h emits and test_statehash round-trips).
+inline std::vector<double> capture(const ResourceContent &rc) {
+    std::vector<double> out;
+    out.reserve((size_t)(int)ResourceType::Num);
+    for(int r = 0; r < (int)ResourceType::Num; r++) { out.push_back(rc.current[r]); }
+    return out;
+}
+
+// Refuse: the slice's validity rule -- exactly Num entries, none negative. "" when
+// the array is loadable, else the reason. A short array (#1782) is refused here, so
+// the zero-fill in the old readers never runs and the hash never sees a truncation.
+inline std::string refuse(const std::vector<double> &fuel, const std::string &who) {
+    if(fuel.size() != (size_t)(int)ResourceType::Num) {
+        return "load: " + who + " holds " + std::to_string(fuel.size())
+               + " resource slots, expected " + std::to_string((int)ResourceType::Num);
+    }
+    for(size_t r = 0; r < fuel.size(); r++) {
+        if(fuel[r] >= 0.0) { continue; }
+        return "load: " + who + " holds " + std::to_string(fuel[r])
+               + " kg in resource slot " + std::to_string(r)
+               + ", which is not an amount a tank can hold";
+    }
+    return "";
+}
+
+// Restore: write a refused (so exactly-Num) slice back into contents. The assert is
+// the invariant: refuse() ran upstream, so a short array never reaches a live tank.
+inline void apply(const std::vector<double> &fuel, ResourceContent &rc) {
+    assert(fuel.size() == (size_t)(int)ResourceType::Num);
+    for(int r = 0; r < (int)ResourceType::Num; r++) { rc.current[r] = fuel[r]; }
 }
 
 }   // namespace consumables

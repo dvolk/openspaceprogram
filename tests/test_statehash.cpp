@@ -4,14 +4,18 @@
 // Pins, per tmp/1685/p2-classification-design.md §6:
 //   - sentinel round-trip: every resource survives a dump/parse of the save's
 //     positional fuel array (the shape save.h writes) with its hash unchanged --
-//     the hash against the TEXT format. It does not touch save.cpp/save.h: the
-//     real "forgot to save a field" guard lands with the slice's reader/writer
-//     (memo §5), and this loop over Num is the shape it extends.
+//     the hash against the TEXT format.
 //   - signed zero: -0.0 hashes equal to +0.0 (canon works; drain lands on either).
 //   - stability: the same content hashes identically twice (no pointer/order).
 //   - sensitivity: perturbing ANY one resource position moves the hash -- a loop
 //     over Num, so a dropped or misindexed resource 1..7 reddens here (a single
 //     index-0 probe would not catch it).
+//   - capture/apply round-trip (memo §5): the module's own trio reproduces the
+//     content hash -- the "forgot to save a field" guard, now that the slice owns
+//     its reader/writer and save.cpp/save.h call them.
+//   - refuse rules: a short (#1782) or empty (#1782) or negative (#389) array is
+//     refused, so a truncated slice never reaches a live tank (the old readers
+//     zero-filled the missing slots silently).
 // The Num mix and the epoch are by construction, not by test: one TU cannot add
 // an enum value or span a rule version, so no check reddens if they go. The hash
 // rule itself is memo §4; these checks guard it.
@@ -72,6 +76,30 @@ int main() {
         changed.current[r] += 1.0;
         CHECK(consumables::contentHash(changed) != h1, "each resource position moves the hash");
     }
+
+    printf("== capture/apply sentinel round-trip ==\n");
+    // The module's own trio (memo §5): capture produces the positional array, apply
+    // writes it back into a fresh content. The sentinels mean a dropped or misindexed
+    // slot reddens the module's own test -- the "forgot to save a field" guard.
+    std::vector<double> slice = consumables::capture(rc);
+    ResourceContent rc3;
+    consumables::apply(slice, rc3);
+    CHECK(consumables::contentHash(rc3) == h1, "capture then apply reproduces the content hash");
+
+    printf("== refuse: the slice's validity rule ==\n");
+    CHECK(consumables::refuse(slice, "tank").empty(), "a full non-negative slice is loadable");
+    // Short (#1782): the old readers zero-filled the missing slots silently; refuse
+    // now reddens, so a truncated array never reaches a live tank.
+    std::vector<double> shortSlice(slice.begin(), slice.end() - 1);
+    CHECK(!consumables::refuse(shortSlice, "tank").empty(), "a short fuel array is refused (#1782)");
+    std::vector<double> emptySlice;
+    CHECK(!consumables::refuse(emptySlice, "tank").empty(), "an empty fuel array is refused");
+    // Negative (#389): a tank cannot hold a negative amount.
+    ResourceContent negRc;
+    for(int r = 0; r < (int)ResourceType::Num; r++) { negRc.current[r] = r * 1000.0 + r; }
+    negRc.current[1] = -5.0;
+    std::vector<double> negSlice = consumables::capture(negRc);
+    CHECK(!consumables::refuse(negSlice, "tank").empty(), "a negative amount is refused (#389)");
 
     printf("test_statehash: %d checks, %d red\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;

@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "body.h"     // create_part_body
+#include "consumables.h"  // the fuel slice's apply (#1685 P2)
 #include "mesh.h"     // get_mesh
 #include "resdir.h"   // resdir::path
 #include "shader.h"   // Shader
@@ -41,10 +42,10 @@ Part *make_part(const PartDef &pd, double hull_margin,
         p->sleeve = get_mesh(std::string("res/") + pd.sleeve);
         p->sleeve_texture = get_texture(std::string("res/") + pd.sleeve_texture);
     }
-    for(int r = 0; r < (int)ResourceType::Num; r++) {
-        // No narrowing cast: this was the last one on the fuel load path (#379).
-        p->resources.current[r] = (fuel != nullptr && r < (int)fuel->size())
-            ? (*fuel)[r] : 0.0;
+    if(fuel != nullptr) {
+        // Refused upstream (consumables::refuse), so the slice is exactly Num wide;
+        // a spawn part passes nullptr and starts with empty tanks (init() fills them).
+        consumables::apply(*fuel, p->resources);
     }
     if(experiments != nullptr) { p->experiments = *experiments; }
     return p;
