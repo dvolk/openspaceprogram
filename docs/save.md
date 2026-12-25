@@ -137,7 +137,8 @@ first), `stage` (1..`kMaxStage` = 10000, `shipdef.h`), `chute`, `trim` (#492),
 `funcs_off` + `health` (#1554), `pos`/`rot` (ship-local, frame-S),
 `hull_margin` (-1 absent — the save is the only record of the per-ship
 choice), `geom` (the def's 16-hex geometry fingerprint as this build saved
-it, #456), `fuel` (one entry per ResourceType), `experiments`, `inventory`
+it, #456), `fuel` (one entry per ResourceType; the slice's trio in `consumables.h`
+refuses anything not exactly Num wide and non-negative, #1782), `experiments`, `inventory`
 (serialized depth-first), `seats` (the seated people), `seat_profile` (roster
 id, #394), `seat_slot` (-1 = fill free slots in write order).
 

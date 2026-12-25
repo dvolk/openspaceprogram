@@ -40,7 +40,7 @@ namespace consumables {
 inline constexpr uint64_t kEpoch = 1;
 
 // -0.0 == 0.0 but differs in bits; drain lands on either, so hash by value. NaN
-// rides through as its pattern (deterministic; refuseBadContents keeps it out of saves).
+// rides through as its pattern (deterministic; refuse keeps it out of saves).
 inline double canon(double d) { return d == 0.0 ? 0.0 : d; }
 
 /* Mix one part's contents into h: ResourceType::Num first (so a new type reddens),

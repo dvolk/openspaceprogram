@@ -1030,12 +1030,9 @@ double seatOccupantMass(const ShipDef &suitDef);
    Part::effectiveMass then reports (minus whatever gets burned). */
 double partLoadMass(const PartDef &def);
 
-/* The same for a part a SAVE builds: dry mass plus the contents the file names --
-   a part naming fewer slots than the game has leaves the rest empty (what
-   make_part fills them with), so an old save weighs what it says. EC stays
-   massless. Split from partLoadMass because #547's ship-total door must sum what
-   the load will actually build. Takes the dry mass so the rule stays testable
-   from a header (test_save links nothing). */
+/* The saved version of partLoadMass (#547's ship-total door sums what the load
+   actually builds): dry mass plus the contents the file names, size-tolerant so an
+   empty suit or a pre-refuse read weighs what it says. EC stays massless. */
 inline double partSavedMass(double dryMass, const std::vector<double> &fuel) {
     double m = dryMass;
     for(size_t r = 0; r < fuel.size() && r < (size_t)ResourceType::Num; r++) {
