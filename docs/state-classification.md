@@ -66,7 +66,7 @@ the recomputed value is identical anyway.
 
 1. `time_accel` -- persisted, but the load starts PAUSED (commit sets 0, save.md §3). WORLD, but excluded from the save/load hash (it does not round-trip identically); fine for the replay hash (a replay never loads).
 2. `ascent` law + `ascent_ship` -- the tick reads it, deliberately NOT saved (#612: restoring a latch without its context steers forever off rails). DERIVED-EPHEMERAL: re-arm deterministically from the persisted `ascent_ask`.
-3. `drag_cd` -- tick-read, synced from args, NOT in SaveMeta while the exhaust/hull-lift scales are. WORLD-config with a persistence gap -- a mid-flight save silently reverts the drag dial (candidate issue).
+3. `drag_cd` -- tick-read, synced from args every substep, NOT in SaveMeta. Resolved, NOT a gap: nothing mutates it mid-career (boot CLI only -- `args.drag_cd` is never reassigned, no UI/sim setter), so a load cannot revert a dial the player cannot move. The exhaust/hull-lift scales ride the save BECAUSE they are per-career adjustable (new-game picker, game.cpp); `drag_cd` and `sas_policy` (8) are boot config -- settings parity, not career state.
 4. `thrust_latched` -- the tick reads it ambiently; input-derived. EPHEMERAL input state (the input stream reproduces it).
 5. `map.plane` -- "NOT just chrome: ShipView's Inc/LAN/LPe are measured in it". PRESENTATION bleeding into a sim-side readout struct; harmless for hashing (ShipView is presentation) but a trap for HUD laws (architecture.md §2).
 6. `dock_go_a/b/at` -- carries a world fact (two hulls just joined) but lives in wall-clock seconds for the Docking panel (#1039). PRESENTATION, same leak class as impactFlash/toasts.
