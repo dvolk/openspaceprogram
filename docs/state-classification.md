@@ -116,3 +116,12 @@ half) and the canonical hash (`poseHash`), with the roundtrip test
 and `save.cpp` keeps the Bullet-coupled capture/restore -- the slice is pure over
 `SavePose`, so the hash is a unit. `poseHash` is not yet printed or pinned in an
 e2e bed; that wiring is a separate increment.
+
+The **orders** slice landed next: `orders.h` owns `SavedOrders` -- the eight
+persisted control-order fields (four enable masks, the SAS ceiling, the two RCS
+dials, the gear latch) that previously rode loose on both `SaveShip` and
+`SaveDock` -- plus the dial verdicts `main.cpp` reuses for the CLI dials, and
+`ordersHash`, with the roundtrip test `tests/test_ordershash.cpp`. One definition
+now serves the ship and every seam, so the two cannot drift; the JSON keys and the
+absent-reads-default rule are unchanged, so the save format is untouched. Like
+`poseHash`, `ordersHash` is not yet printed or pinned in an e2e bed.

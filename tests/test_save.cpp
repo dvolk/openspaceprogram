@@ -101,21 +101,21 @@ int main() {
     ship.active_stage = 2;
     ship.total_stages = 3;
     ship.slew_request = 1;   // SlewMode SlewPrograde (vehicle.h); the int is what saves
-    ship.wheels_enabled = false;   // the wheels' enable mask travels with the vessel (#425 D-2)
-    ship.surfaces_enabled = false;  // and so does the aero one (#649)
-    ship.tvc_enabled = false;       // and the nozzle door (#768)
-    ship.rcs_thrust_frac = 0.75;    // #1067's RCS-authority dial
-    ship.rcs_attitude_frac = 0.3;   // #1124's second dial, a different figure so a
-                                    // field swapped for its neighbour cannot pass
+    ship.orders.wheels_enabled = false;   // the wheels' enable mask travels with the vessel (#425 D-2)
+    ship.orders.surfaces_enabled = false;  // and so does the aero one (#649)
+    ship.orders.tvc_enabled = false;       // and the nozzle door (#768)
+    ship.orders.rcs_thrust_frac = 0.75;    // #1067's RCS-authority dial
+    ship.orders.rcs_attitude_frac = 0.3;   // #1124's second dial, a different figure so a
+                                           // field swapped for its neighbour cannot pass
     SaveDock seam; seam.port = 101; seam.root = 101; seam.name = "station";
     /* A seam carries the absorbed vessel's ORDERS (#657), so a save between the dock
        and the undock must not reset what the undock hands back. Non-defaults here, and
        the all-default case is checked below as an old save. */
-    seam.wheels_enabled = false; seam.surfaces_enabled = false;
-    seam.rcs_attitude_enabled = false; seam.tvc_enabled = false;
-    seam.sas_turn_rate = 1.25;
-    seam.rcs_thrust_frac = 0.4;   // #1067's dial, a non-default on the same rail
-    seam.rcs_attitude_frac = 0.15;   // #1124's second dial, a different figure again
+    seam.orders.wheels_enabled = false; seam.orders.surfaces_enabled = false;
+    seam.orders.rcs_attitude_enabled = false; seam.orders.tvc_enabled = false;
+    seam.orders.sas_turn_rate = 1.25;
+    seam.orders.rcs_thrust_frac = 0.4;   // #1067's dial, a non-default on the same rail
+    seam.orders.rcs_attitude_frac = 0.15;   // #1124's second dial, a different figure again
     ship.docks.push_back(seam);   // the seam is still a LABEL, not a key
     ship.dock_target_ship = "v1";   // a SAVE SLUG, not a display name (#266)
     ship.dock_target_port = 103;   // a part uid on the TARGET ship
@@ -166,25 +166,25 @@ int main() {
     CHECK(out.active_stage == ship.active_stage);
     CHECK(out.total_stages == ship.total_stages);
     CHECK(out.slew_request == ship.slew_request);
-    CHECK(out.wheels_enabled == false);
-    CHECK(out.surfaces_enabled == false);
-    CHECK(out.tvc_enabled == false);
-    CHECK(near(out.rcs_thrust_frac, 0.75));   // #1067: the dial survives the round trip
-    CHECK(near(out.rcs_attitude_frac, 0.3));  // #1124: and so does the pointing dial
+    CHECK(out.orders.wheels_enabled == false);
+    CHECK(out.orders.surfaces_enabled == false);
+    CHECK(out.orders.tvc_enabled == false);
+    CHECK(near(out.orders.rcs_thrust_frac, 0.75));   // #1067: the dial survives the round trip
+    CHECK(near(out.orders.rcs_attitude_frac, 0.3));  // #1124: and so does the pointing dial
     /* A seam whose ONLY exception is the dial: switches all open, ceiling capped. The
        writer groups the five keys behind one "anything non-default?" gate, so a gate that
        forgets the dial drops it here while every check above stays green -- and the dial
        is the figure a hull commands its laws with after the undock. */
     {
         SaveDock d; d.port = 7; d.root = 8; d.name = "probe";
-        d.sas_turn_rate = 1.25;
+        d.orders.sas_turn_rate = 1.25;
         SaveShip s2; s2.name = "host"; s2.docks.push_back(d);
         SaveShip o2 = saveShipFromJson(saveShipToJson(s2));
         CHECK(o2.docks.size() == 1);
         if(o2.docks.size() == 1) {
-            CHECK(o2.docks[0].wheels_enabled && o2.docks[0].surfaces_enabled
-                  && o2.docks[0].rcs_attitude_enabled && o2.docks[0].tvc_enabled);
-            CHECK(near(o2.docks[0].sas_turn_rate, 1.25));
+            CHECK(o2.docks[0].orders.wheels_enabled && o2.docks[0].orders.surfaces_enabled
+                  && o2.docks[0].orders.rcs_attitude_enabled && o2.docks[0].orders.tvc_enabled);
+            CHECK(near(o2.docks[0].orders.sas_turn_rate, 1.25));
         }
     }
     /* Same gate test one dial over (#1067): a seam whose ONLY exception is its RCS
@@ -192,14 +192,14 @@ int main() {
        so a condition that never looks at rcs_thrust_frac loses the dial silently. */
     {
         SaveDock d; d.port = 7; d.root = 8; d.name = "tug";
-        d.rcs_thrust_frac = 0.4;
+        d.orders.rcs_thrust_frac = 0.4;
         SaveShip s2; s2.name = "host"; s2.docks.push_back(d);
         nlohmann::json j = saveShipToJson(s2);
         SaveShip o2 = saveShipFromJson(j);
         CHECK(o2.docks.size() == 1);
         if(o2.docks.size() == 1) {
-            CHECK(near(o2.docks[0].rcs_thrust_frac, 0.4));
-            CHECK(near(o2.docks[0].sas_turn_rate, 0.0));   // the rest stays default
+            CHECK(near(o2.docks[0].orders.rcs_thrust_frac, 0.4));
+            CHECK(near(o2.docks[0].orders.sas_turn_rate, 0.0));   // the rest stays default
         }
     }
     /* And one dial further (#1124): the pointing dial has its OWN write condition on the
@@ -207,14 +207,14 @@ int main() {
        probe. Nothing else about the seam is non-default here. */
     {
         SaveDock d; d.port = 7; d.root = 8; d.name = "tug";
-        d.rcs_attitude_frac = 0.25;
+        d.orders.rcs_attitude_frac = 0.25;
         SaveShip s2; s2.name = "host"; s2.docks.push_back(d);
         nlohmann::json j = saveShipToJson(s2);
         SaveShip o2 = saveShipFromJson(j);
         CHECK(o2.docks.size() == 1);
         if(o2.docks.size() == 1) {
-            CHECK(near(o2.docks[0].rcs_attitude_frac, 0.25));
-            CHECK(near(o2.docks[0].rcs_thrust_frac, 1.0));   // the keys' dial stays default
+            CHECK(near(o2.docks[0].orders.rcs_attitude_frac, 0.25));
+            CHECK(near(o2.docks[0].orders.rcs_thrust_frac, 1.0));   // the keys' dial stays default
         }
     }
     /* Wrong-typed seam keys are ignored, exactly as on the ship: a quoted "false" must
@@ -230,10 +230,10 @@ int main() {
         SaveShip o = saveShipFromJson(j);
         CHECK(o.docks.size() == 1);
         if(o.docks.size() == 1) {
-            CHECK(o.docks[0].wheels_enabled);   // the bad value did not land
-            CHECK(near(o.docks[0].sas_turn_rate, 0.0));
-            CHECK(near(o.docks[0].rcs_thrust_frac, 1.0));   // #1067: quoted "0.5" ignored
-            CHECK(near(o.docks[0].rcs_attitude_frac, 1.0)); // #1124: same on the second dial
+            CHECK(o.docks[0].orders.wheels_enabled);   // the bad value did not land
+            CHECK(near(o.docks[0].orders.sas_turn_rate, 0.0));
+            CHECK(near(o.docks[0].orders.rcs_thrust_frac, 1.0));   // #1067: quoted "0.5" ignored
+            CHECK(near(o.docks[0].orders.rcs_attitude_frac, 1.0)); // #1124: same on the second dial
         }
     }
     /* And the sentences the loader says for a bad ceiling (#678, #657). The check runs
@@ -274,13 +274,13 @@ int main() {
         CHECK(out.docks[0].port == ship.docks[0].port);
         CHECK(out.docks[0].root == ship.docks[0].root);
         CHECK(out.docks[0].name == ship.docks[0].name);
-        CHECK(out.docks[0].wheels_enabled == false);
-        CHECK(out.docks[0].surfaces_enabled == false);
-        CHECK(out.docks[0].rcs_attitude_enabled == false);
-        CHECK(out.docks[0].tvc_enabled == false);
-        CHECK(near(out.docks[0].sas_turn_rate, 1.25));
-        CHECK(near(out.docks[0].rcs_thrust_frac, 0.4));
-        CHECK(near(out.docks[0].rcs_attitude_frac, 0.15));   // #1124
+        CHECK(out.docks[0].orders.wheels_enabled == false);
+        CHECK(out.docks[0].orders.surfaces_enabled == false);
+        CHECK(out.docks[0].orders.rcs_attitude_enabled == false);
+        CHECK(out.docks[0].orders.tvc_enabled == false);
+        CHECK(near(out.docks[0].orders.sas_turn_rate, 1.25));
+        CHECK(near(out.docks[0].orders.rcs_thrust_frac, 0.4));
+        CHECK(near(out.docks[0].orders.rcs_attitude_frac, 0.15));   // #1124
     }
     /* And the other direction of the same optional-field rule: a save written before
        #657 has no order keys on its seams at all. They must read as the defaults --
@@ -293,9 +293,9 @@ int main() {
         SaveShip old = saveShipFromJson(oldj);
         CHECK(old.docks.size() == 1);
         if(old.docks.size() == 1) {
-            CHECK(old.docks[0].wheels_enabled && old.docks[0].surfaces_enabled
-                  && old.docks[0].rcs_attitude_enabled && old.docks[0].tvc_enabled);
-            CHECK(near(old.docks[0].sas_turn_rate, 0.0));
+            CHECK(old.docks[0].orders.wheels_enabled && old.docks[0].orders.surfaces_enabled
+                  && old.docks[0].orders.rcs_attitude_enabled && old.docks[0].orders.tvc_enabled);
+            CHECK(near(old.docks[0].orders.sas_turn_rate, 0.0));
         }
     }
     CHECK(out.dock_target_ship == ship.dock_target_ship);
@@ -1342,9 +1342,9 @@ int main() {
     CHECK(emptyShip.is_crew == false);
     CHECK(emptyShip.parts.empty());
     CHECK(emptyShip.active_stage == 1);      // the default stage bookkeeping
-    CHECK(emptyShip.wheels_enabled == true);  // an absent mask means the drums are on
-    CHECK(emptyShip.surfaces_enabled == true);  // and the same for the fins (#649)
-    CHECK(emptyShip.tvc_enabled == true);       // ...and for the nozzles (#768)
+    CHECK(emptyShip.orders.wheels_enabled == true);  // an absent mask means the drums are on
+    CHECK(emptyShip.orders.surfaces_enabled == true);  // and the same for the fins (#649)
+    CHECK(emptyShip.orders.tvc_enabled == true);       // ...and for the nozzles (#768)
 
     // a ship that mentions a key with the wrong type keeps the default
     nlohmann::json bad = nlohmann::json::object();
@@ -1356,9 +1356,9 @@ int main() {
     SaveShip badShip = saveShipFromJson(bad);
     CHECK(badShip.active_stage == 1);
     CHECK(badShip.throttle == 0.0f);
-    CHECK(badShip.wheels_enabled == true);
-    CHECK(badShip.surfaces_enabled == true);
-    CHECK(badShip.tvc_enabled == true);
+    CHECK(badShip.orders.wheels_enabled == true);
+    CHECK(badShip.orders.surfaces_enabled == true);
+    CHECK(badShip.orders.tvc_enabled == true);
 
     // "slot" is retired (nothing reads a loaded ship's slot: placement
     // recomputes it), but saves written before it went away still carry it --

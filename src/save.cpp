@@ -504,14 +504,14 @@ SaveShip saveShipFromVehicle(Vehicle *v,
     s.slew_request = (int)v->slewRequestMode();
     s.slew_free_dir = v->slewFreeDir();   // the aim travels with a SlewFree latch (#606)
     s.brakes_on = v->brakesOn;
-    s.gear_stowed = v->gearStowed;   // #1305
-    s.wheels_enabled = v->wheels_enabled;
-    s.surfaces_enabled = v->surfaces_enabled;
-    s.rcs_attitude_enabled = v->rcs_attitude_enabled;   // #595
-    s.tvc_enabled = v->tvc_enabled;   // #768
-    s.sas_turn_rate = v->sas_turn_rate;                 // #678
-    s.rcs_thrust_frac = v->rcs_thrust_frac;             // #1067
-    s.rcs_attitude_frac = v->rcs_attitude_frac;         // #1124
+    s.orders.gear_stowed = v->gearStowed;   // #1305
+    s.orders.wheels_enabled = v->wheels_enabled;
+    s.orders.surfaces_enabled = v->surfaces_enabled;
+    s.orders.rcs_attitude_enabled = v->rcs_attitude_enabled;   // #595
+    s.orders.tvc_enabled = v->tvc_enabled;   // #768
+    s.orders.sas_turn_rate = v->sas_turn_rate;                 // #678
+    s.orders.rcs_thrust_frac = v->rcs_thrust_frac;             // #1067
+    s.orders.rcs_attitude_frac = v->rcs_attitude_frac;         // #1124
 
     for(size_t k = 0; k < v->seams.size(); k++) {
         SaveDock dk;
@@ -520,14 +520,14 @@ SaveShip saveShipFromVehicle(Vehicle *v,
         dk.name = v->seams[k].name;
         /* The docked vessel's orders ride the seam (#657), so a save between the
            dock and the undock does not silently reset what comes back. */
-        dk.wheels_enabled = v->seams[k].wheels_enabled;
-        dk.surfaces_enabled = v->seams[k].surfaces_enabled;
-        dk.rcs_attitude_enabled = v->seams[k].rcs_attitude_enabled;
-        dk.tvc_enabled = v->seams[k].tvc_enabled;
-        dk.sas_turn_rate = v->seams[k].sas_turn_rate;
-        dk.rcs_thrust_frac = v->seams[k].rcs_thrust_frac;   // #1067
-        dk.rcs_attitude_frac = v->seams[k].rcs_attitude_frac;   // #1124
-        dk.gear_stowed = v->seams[k].gear_stowed;               // #1305
+        dk.orders.wheels_enabled = v->seams[k].wheels_enabled;
+        dk.orders.surfaces_enabled = v->seams[k].surfaces_enabled;
+        dk.orders.rcs_attitude_enabled = v->seams[k].rcs_attitude_enabled;
+        dk.orders.tvc_enabled = v->seams[k].tvc_enabled;
+        dk.orders.sas_turn_rate = v->seams[k].sas_turn_rate;
+        dk.orders.rcs_thrust_frac = v->seams[k].rcs_thrust_frac;   // #1067
+        dk.orders.rcs_attitude_frac = v->seams[k].rcs_attitude_frac;   // #1124
+        dk.orders.gear_stowed = v->seams[k].gear_stowed;               // #1305
         s.docks.push_back(dk);
     }
     /* Every ship delete clears the other ships' dock intents first (game.cpp),
@@ -742,14 +742,14 @@ static std::string validateShipParts(const SaveShip &s, const PartsCatalog &cat,
                + std::to_string(s.slew_request) + ", which is not a mode";
     }
     /* #678's dial, from the same hand-editable source. The why and its NaN test live
-       in refuseSavedSasRate (save.h) so a test can pin the sentence. */
-    if(std::string why = refuseSavedSasRate(s.sas_turn_rate); !why.empty()) {
+       in refuseSavedSasRate (orders.h) so a test can pin the sentence. */
+    if(std::string why = refuseSavedSasRate(s.orders.sas_turn_rate); !why.empty()) {
         return "load: saved ship '" + s.name + "' has " + why;
     }
-    if(std::string why = refuseSavedRcsFrac(s.rcs_thrust_frac); !why.empty()) {
+    if(std::string why = refuseSavedRcsFrac(s.orders.rcs_thrust_frac); !why.empty()) {
         return "load: saved ship '" + s.name + "' has " + why;   // #1067
     }
-    if(std::string why = refuseSavedRcsAttFrac(s.rcs_attitude_frac); !why.empty()) {
+    if(std::string why = refuseSavedRcsAttFrac(s.orders.rcs_attitude_frac); !why.empty()) {
         return "load: saved ship '" + s.name + "' has " + why;   // #1124
     }
     for(const SaveFuelLink &fl : s.fuel_links) {
@@ -769,15 +769,15 @@ static std::string validateShipParts(const SaveShip &s, const PartsCatalog &cat,
            the ship's above: the figure is copied onto the hull that leaves, and a
            poisoned one would poison that hull's laws from then on. Named by the same
            two uids as the check above -- a three-seam ship needs to say WHICH seam. */
-        if(std::string why = refuseSavedSasRate(d.sas_turn_rate); !why.empty()) {
+        if(std::string why = refuseSavedSasRate(d.orders.sas_turn_rate); !why.empty()) {
             return "load: saved ship '" + s.name + "' has a dock seam ("
                    + std::to_string(d.port) + ", " + std::to_string(d.root) + ") with " + why;
         }
-        if(std::string why = refuseSavedRcsFrac(d.rcs_thrust_frac); !why.empty()) {
+        if(std::string why = refuseSavedRcsFrac(d.orders.rcs_thrust_frac); !why.empty()) {
             return "load: saved ship '" + s.name + "' has a dock seam ("
                    + std::to_string(d.port) + ", " + std::to_string(d.root) + ") with " + why;
         }
-        if(std::string why = refuseSavedRcsAttFrac(d.rcs_attitude_frac); !why.empty()) {
+        if(std::string why = refuseSavedRcsAttFrac(d.orders.rcs_attitude_frac); !why.empty()) {
             return "load: saved ship '" + s.name + "' has a dock seam ("
                    + std::to_string(d.port) + ", " + std::to_string(d.root) + ") with " + why;
         }
@@ -1051,7 +1051,7 @@ Vehicle *buildShipFromSaveParts(Game &g, const LoadWorld &w, const SaveShip &s,
        compound must be built WITHOUT the wheel shapes and with their mass folded onto
        the parts that carry them, so assigning the bit after finalize() would leave a
        hull that weighs the ship but still bumps on wheels nobody draws. */
-    v->setGearStowed(s.gear_stowed);
+    v->setGearStowed(s.orders.gear_stowed);
     /* A SlewFree latch belongs to a mission law, and no law survives a load --
        Game::clearEphemeralState drops it (#612) -- so restoring the latch gives
        the hull a steering target with nothing behind it: it turns forever and
@@ -1062,13 +1062,13 @@ Vehicle *buildShipFromSaveParts(Game &g, const LoadWorld &w, const SaveShip &s,
     v->restoreSlewRequest(latched == SlewFree ? SlewNone : latched);
     v->restoreSlewFreeDir(latched == SlewFree ? glm::dvec3(0.0)
                                               : s.slew_free_dir);   // #606
-    v->wheels_enabled = s.wheels_enabled;
-    v->surfaces_enabled = s.surfaces_enabled;   // #649's second door
-    v->rcs_attitude_enabled = s.rcs_attitude_enabled;   // #595's third
-    v->tvc_enabled = s.tvc_enabled;                     // #768's fourth
-    v->sas_turn_rate = s.sas_turn_rate;                 // #678's dial
-    v->rcs_thrust_frac = s.rcs_thrust_frac;             // #1067's
-    v->rcs_attitude_frac = s.rcs_attitude_frac;         // #1124's
+    v->wheels_enabled = s.orders.wheels_enabled;
+    v->surfaces_enabled = s.orders.surfaces_enabled;   // #649's second door
+    v->rcs_attitude_enabled = s.orders.rcs_attitude_enabled;   // #595's third
+    v->tvc_enabled = s.orders.tvc_enabled;                     // #768's fourth
+    v->sas_turn_rate = s.orders.sas_turn_rate;                 // #678's dial
+    v->rcs_thrust_frac = s.orders.rcs_thrust_frac;             // #1067's
+    v->rcs_attitude_frac = s.orders.rcs_attitude_frac;         // #1124's
 
     /* Both parts of a seam must be present: skipping an unresolvable seam
        leaves the joint physically docked with no undock record, so the ship
@@ -1089,14 +1089,14 @@ Vehicle *buildShipFromSaveParts(Game &g, const LoadWorld &w, const SaveShip &s,
            scene.cpp set the precedent. */
         v->seams.push_back(Vehicle::DockSeam{ .port = portIt->second, .root = rootIt->second,
                                               .name = s.docks[k].name,
-                                              .wheels_enabled = s.docks[k].wheels_enabled,
-                                              .surfaces_enabled = s.docks[k].surfaces_enabled,
-                                              .rcs_attitude_enabled = s.docks[k].rcs_attitude_enabled,
-                                              .tvc_enabled = s.docks[k].tvc_enabled,
-                                              .sas_turn_rate = s.docks[k].sas_turn_rate,
-                                              .rcs_thrust_frac = s.docks[k].rcs_thrust_frac,
-                                              .rcs_attitude_frac = s.docks[k].rcs_attitude_frac,
-                                              .gear_stowed = s.docks[k].gear_stowed });   // #1305
+                                              .wheels_enabled = s.docks[k].orders.wheels_enabled,
+                                              .surfaces_enabled = s.docks[k].orders.surfaces_enabled,
+                                              .rcs_attitude_enabled = s.docks[k].orders.rcs_attitude_enabled,
+                                              .tvc_enabled = s.docks[k].orders.tvc_enabled,
+                                              .sas_turn_rate = s.docks[k].orders.sas_turn_rate,
+                                              .rcs_thrust_frac = s.docks[k].orders.rcs_thrust_frac,
+                                              .rcs_attitude_frac = s.docks[k].orders.rcs_attitude_frac,
+                                              .gear_stowed = s.docks[k].orders.gear_stowed });   // #1305
     }
     return v;
 }

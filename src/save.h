@@ -26,6 +26,7 @@
 #include "shipdef.h"   // kPartHealthFull: one source for a part's undamaged default (#1554)
 
 #include "pose.h"       // SavePose, the pose slice's data + verdict + hash (#1685 P2)
+#include "orders.h"     // SavedOrders, the control-orders slice's data + verdict + hash (#1685 P2)
 #include "crew.h"      // NumSkills (SaveKerbal mirrors a roster entry, see below)
 #include "flightlog.h"   // FlightLog / FlightEvent (pure containers, no game types)
 #include "guidance.h"    // AscentAsk (the Guidance window's fields, #612 stage 2)
@@ -122,21 +123,9 @@ struct SaveDock {
        it names nothing in the save, so it needs no slug (#266). */
     std::string name;
     /* The absorbed vessel's orders, frozen at the dock (#657): they wait for the
-       hull that leaves when this seam is cut, not the merged hull. All optional --
-       absent reads as default. For a pre-#657 save that is a FALLBACK, not a
-       restore: the probe's own figures were never recorded to recover. */
-    bool wheels_enabled = true;
-    bool surfaces_enabled = true;
-    bool rcs_attitude_enabled = true;
-    bool tvc_enabled = true;
-    double sas_turn_rate = 0.0;   // 0 = unlimited, exactly as on the ship
-    double rcs_thrust_frac = 1.0; // #1067's dial; absent = full authority
-    double rcs_attitude_frac = 1.0; // #1124's second dial; absent = full authority
-    /* The gear latch the absorbed hull was flying with (#1305). Same rule as the
-       orders above: it does not apply to the merged hull, it waits for the hull that
-       leaves when this seam is cut. Absent = down, which is also every save written
-       before this row existed. */
-    bool gear_stowed = false;
+       hull that leaves when this seam is cut, not the merged hull. Absent reads as
+       default -- for a pre-#657 save a FALLBACK, not a restore. */
+    SavedOrders orders;
 };
 
 /* One roster entry as saved (save.json's "roster"). Identity only: WHO is where
@@ -182,36 +171,10 @@ struct SaveShip {
        rotating frame) yet is parked, and a runway ship can roll with brakes on.
        Absent = on (every spawn starts braked). */
     bool brakes_on = true;
-    /* The landing-gear latch (#1305): a hull flying with its wheels folded into the
-       hull keeps doing so across a save -- its drag and its mass distribution depend
-       on the answer. Absent = gear down, which is what every save written before
-       this row existed means. */
-    bool gear_stowed = false;
-    /* The wheels' enable mask (#425 D-2): a vessel that has been told not to spend
-       its drums keeps that choice across a save, because it is a property of the
-       vessel and not a control preference like the pilot-vs-SAS rule. Absent = on. */
-    bool wheels_enabled = true;
-    /* The control surfaces' same mask (#649), for the same reason: a vessel whose fins
-       are switched off keeps that choice across a save. Absent = on. */
-    bool surfaces_enabled = true;
-    /* And the RCS ring's attitude door (#595): pointing the hull on hydrazine is the
-       pilot's order, not the stage's, so it survives a save like the other two.
-       Absent = on -- including for every save written before this row existed. */
-    bool rcs_attitude_enabled = true;
-    /* And the nozzle door (#768): telling the engines to stop steering is the pilot's
-       order for THIS vessel, so it survives a save like the other three.
-       Absent = on, including for every save written before this row existed. */
-    bool tvc_enabled = true;
-    /* #678's dial: the ceiling on how fast an attitude law may swing this hull, rad/s.
-       0 = unlimited, which is also what a save from before this row existed means. */
-    double sas_turn_rate = 0.0;
-    /* #1067's dial: how hard this vessel's RCS keys may push, as a fraction of its
-       ring. Absent = 1.0 (full authority), the pre-row save reading unchanged. */
-    double rcs_thrust_frac = 1.0;
-    /* #1124's dial: how much of the ring's leftover the hull may spend on POINTING,
-       as a fraction. The other door on the same hardware -- #425's switch is on/off,
-       this is the dimmer. Absent = 1.0, same reading rule as the keys' dial. */
-    double rcs_attitude_frac = 1.0;
+    /* The vessel's persisted control orders -- enable masks, SAS ceiling, RCS dials,
+       gear latch. Absent reads as each field's default, so a save from before a row
+       existed loads as "that vessel changed nothing". See orders.h. */
+    SavedOrders orders;
     std::vector<SaveDock> docks;
     /* The dock target is a SLUG (its own save file), its port a uid -- the
        load's uid->Part map spans every file. */
@@ -611,36 +574,6 @@ inline std::string refuseSavedStage(int stage, int maxStage) {
     return "";
 }
 
-/* The turn-rate verdict (#678), tested for the ship AND every seam (#657): a
-   seam's figure is copied onto the hull that undocks and commands its laws from
-   then on. `!(rate >= 0.0)` catches NaN as well as negative. Refused, not
-   clamped -- a ceiling above the hardware simply never binds. */
-inline std::string refuseSavedSasRate(double rate) {
-    if(!(rate >= 0.0)) {
-        return "SAS turn rate " + std::to_string(rate) + ", which is not a rate";
-    }
-    return "";
-}
-
-/* #1067's dial, refused the same way: !(...) catches NaN too. Outside [0,1] the
-   save lies about what the ship can do (above 1) or reads as "off" in rcsPlan's
-   early-out while printing the negative (below). The verdict takes a noun because
-   #1124's dial shares it: a bad value has to NAME THE DOOR. */
-inline std::string refuseSavedFraction(double frac, const char *what) {
-    if(!(frac >= 0.0 && frac <= 1.0)) {
-        return std::string(what) + " " + std::to_string(frac) + ", not a 0..1 fraction";
-    }
-    return "";
-}
-
-inline std::string refuseSavedRcsFrac(double frac) {
-    return refuseSavedFraction(frac, "RCS thrust fraction");
-}
-
-inline std::string refuseSavedRcsAttFrac(double frac) {
-    return refuseSavedFraction(frac, "RCS attitude fraction");
-}
-
 /* The ship-TOTAL verdict (#547). The catalog refuses one part whose capacities
    overflow (#530), but a ship is the level where parts ADD: an infinite compound
    mass makes Bullet answer with a NaN inertia tensor and centre, so the ship
@@ -764,22 +697,22 @@ inline nlohmann::json saveShipToJson(const SaveShip &s) {
                                                   s.slew_free_dir.z});
     }
     j["brakes_on"] = s.brakes_on;
-    j["gear_stowed"] = s.gear_stowed;   // #1305
-    j["wheels_enabled"] = s.wheels_enabled;
-    j["surfaces_enabled"] = s.surfaces_enabled;
-    j["rcs_attitude_enabled"] = s.rcs_attitude_enabled;   // #595
-    j["tvc_enabled"] = s.tvc_enabled;   // #768
-    if(s.sas_turn_rate > 0.0) {
+    j["gear_stowed"] = s.orders.gear_stowed;   // #1305
+    j["wheels_enabled"] = s.orders.wheels_enabled;
+    j["surfaces_enabled"] = s.orders.surfaces_enabled;
+    j["rcs_attitude_enabled"] = s.orders.rcs_attitude_enabled;   // #595
+    j["tvc_enabled"] = s.orders.tvc_enabled;   // #768
+    if(s.orders.sas_turn_rate > 0.0) {
         // Absent = unlimited, so the common case costs nothing (#678).
-        j["sas_turn_rate"] = s.sas_turn_rate;
+        j["sas_turn_rate"] = s.orders.sas_turn_rate;
     }
-    if(s.rcs_thrust_frac != 1.0) {
+    if(s.orders.rcs_thrust_frac != 1.0) {
         // Absent = full authority, same economy (#1067).
-        j["rcs_thrust_frac"] = s.rcs_thrust_frac;
+        j["rcs_thrust_frac"] = s.orders.rcs_thrust_frac;
     }
-    if(s.rcs_attitude_frac != 1.0) {
+    if(s.orders.rcs_attitude_frac != 1.0) {
         // The pointing dial the same way (#1124).
-        j["rcs_attitude_frac"] = s.rcs_attitude_frac;
+        j["rcs_attitude_frac"] = s.orders.rcs_attitude_frac;
     }
     if(!s.docks.empty()) {
         nlohmann::json docks = nlohmann::json::array();
@@ -788,17 +721,17 @@ inline nlohmann::json saveShipToJson(const SaveShip &s) {
             /* The orders frozen at the dock (#657), written only when they are not the
                defaults: an ordinary seam stays three keys, and the exceptions are what
                a reader (and a hand-edit) sees. */
-            if(!d.wheels_enabled || !d.surfaces_enabled || !d.rcs_attitude_enabled
-               || !d.tvc_enabled || d.sas_turn_rate > 0.0 || d.rcs_thrust_frac != 1.0
-               || d.rcs_attitude_frac != 1.0 || d.gear_stowed) {
-                dj["wheels_enabled"] = d.wheels_enabled;
-                dj["surfaces_enabled"] = d.surfaces_enabled;
-                dj["rcs_attitude_enabled"] = d.rcs_attitude_enabled;
-                dj["tvc_enabled"] = d.tvc_enabled;
-                dj["sas_turn_rate"] = d.sas_turn_rate;
-                dj["rcs_thrust_frac"] = d.rcs_thrust_frac;   // #1067
-                dj["rcs_attitude_frac"] = d.rcs_attitude_frac;   // #1124
-                dj["gear_stowed"] = d.gear_stowed;   // #1305
+            if(!d.orders.wheels_enabled || !d.orders.surfaces_enabled || !d.orders.rcs_attitude_enabled
+               || !d.orders.tvc_enabled || d.orders.sas_turn_rate > 0.0 || d.orders.rcs_thrust_frac != 1.0
+               || d.orders.rcs_attitude_frac != 1.0 || d.orders.gear_stowed) {
+                dj["wheels_enabled"] = d.orders.wheels_enabled;
+                dj["surfaces_enabled"] = d.orders.surfaces_enabled;
+                dj["rcs_attitude_enabled"] = d.orders.rcs_attitude_enabled;
+                dj["tvc_enabled"] = d.orders.tvc_enabled;
+                dj["sas_turn_rate"] = d.orders.sas_turn_rate;
+                dj["rcs_thrust_frac"] = d.orders.rcs_thrust_frac;   // #1067
+                dj["rcs_attitude_frac"] = d.orders.rcs_attitude_frac;   // #1124
+                dj["gear_stowed"] = d.orders.gear_stowed;   // #1305
             }
             docks.push_back(dj);
         }
@@ -885,14 +818,14 @@ inline SaveShip saveShipFromJson(const nlohmann::json &j) {
     if(j.contains("slew_request") && j["slew_request"].is_number()) { s.slew_request = j["slew_request"].get<int>(); }
     if(j.contains("slew_free_dir") && j["slew_free_dir"].is_array()) { s.slew_free_dir = vec3FromJson(j["slew_free_dir"]); }
     if(j.contains("brakes_on") && j["brakes_on"].is_boolean()) { s.brakes_on = j["brakes_on"].get<bool>(); }
-    if(j.contains("gear_stowed") && j["gear_stowed"].is_boolean()) { s.gear_stowed = j["gear_stowed"].get<bool>(); }
-    if(j.contains("wheels_enabled") && j["wheels_enabled"].is_boolean()) { s.wheels_enabled = j["wheels_enabled"].get<bool>(); }
-    if(j.contains("surfaces_enabled") && j["surfaces_enabled"].is_boolean()) { s.surfaces_enabled = j["surfaces_enabled"].get<bool>(); }
-    if(j.contains("rcs_attitude_enabled") && j["rcs_attitude_enabled"].is_boolean()) { s.rcs_attitude_enabled = j["rcs_attitude_enabled"].get<bool>(); }
-    if(j.contains("tvc_enabled") && j["tvc_enabled"].is_boolean()) { s.tvc_enabled = j["tvc_enabled"].get<bool>(); }
-    if(j.contains("sas_turn_rate") && j["sas_turn_rate"].is_number()) { s.sas_turn_rate = j["sas_turn_rate"].get<double>(); }
-    if(j.contains("rcs_thrust_frac") && j["rcs_thrust_frac"].is_number()) { s.rcs_thrust_frac = j["rcs_thrust_frac"].get<double>(); }   // #1067
-    if(j.contains("rcs_attitude_frac") && j["rcs_attitude_frac"].is_number()) { s.rcs_attitude_frac = j["rcs_attitude_frac"].get<double>(); }   // #1124
+    if(j.contains("gear_stowed") && j["gear_stowed"].is_boolean()) { s.orders.gear_stowed = j["gear_stowed"].get<bool>(); }
+    if(j.contains("wheels_enabled") && j["wheels_enabled"].is_boolean()) { s.orders.wheels_enabled = j["wheels_enabled"].get<bool>(); }
+    if(j.contains("surfaces_enabled") && j["surfaces_enabled"].is_boolean()) { s.orders.surfaces_enabled = j["surfaces_enabled"].get<bool>(); }
+    if(j.contains("rcs_attitude_enabled") && j["rcs_attitude_enabled"].is_boolean()) { s.orders.rcs_attitude_enabled = j["rcs_attitude_enabled"].get<bool>(); }
+    if(j.contains("tvc_enabled") && j["tvc_enabled"].is_boolean()) { s.orders.tvc_enabled = j["tvc_enabled"].get<bool>(); }
+    if(j.contains("sas_turn_rate") && j["sas_turn_rate"].is_number()) { s.orders.sas_turn_rate = j["sas_turn_rate"].get<double>(); }
+    if(j.contains("rcs_thrust_frac") && j["rcs_thrust_frac"].is_number()) { s.orders.rcs_thrust_frac = j["rcs_thrust_frac"].get<double>(); }   // #1067
+    if(j.contains("rcs_attitude_frac") && j["rcs_attitude_frac"].is_number()) { s.orders.rcs_attitude_frac = j["rcs_attitude_frac"].get<double>(); }   // #1124
     if(j.contains("docks") && j["docks"].is_array()) {
         for(auto &&d : j["docks"]) {
             if(!d.is_object()) { continue; }
@@ -903,14 +836,14 @@ inline SaveShip saveShipFromJson(const nlohmann::json &j) {
             /* The orders frozen at the dock (#657). Same optional-field rule as on the
                ship: absent or wrong-typed keeps the default, so a save from before
                #657 loads as "that seam changed nothing", which is what it did. */
-            if(d.contains("wheels_enabled") && d["wheels_enabled"].is_boolean()) { dk.wheels_enabled = d["wheels_enabled"].get<bool>(); }
-            if(d.contains("surfaces_enabled") && d["surfaces_enabled"].is_boolean()) { dk.surfaces_enabled = d["surfaces_enabled"].get<bool>(); }
-            if(d.contains("rcs_attitude_enabled") && d["rcs_attitude_enabled"].is_boolean()) { dk.rcs_attitude_enabled = d["rcs_attitude_enabled"].get<bool>(); }
-            if(d.contains("tvc_enabled") && d["tvc_enabled"].is_boolean()) { dk.tvc_enabled = d["tvc_enabled"].get<bool>(); }
-            if(d.contains("sas_turn_rate") && d["sas_turn_rate"].is_number()) { dk.sas_turn_rate = d["sas_turn_rate"].get<double>(); }
-            if(d.contains("rcs_thrust_frac") && d["rcs_thrust_frac"].is_number()) { dk.rcs_thrust_frac = d["rcs_thrust_frac"].get<double>(); }   // #1067
-            if(d.contains("rcs_attitude_frac") && d["rcs_attitude_frac"].is_number()) { dk.rcs_attitude_frac = d["rcs_attitude_frac"].get<double>(); }   // #1124
-            if(d.contains("gear_stowed") && d["gear_stowed"].is_boolean()) { dk.gear_stowed = d["gear_stowed"].get<bool>(); }   // #1305
+            if(d.contains("wheels_enabled") && d["wheels_enabled"].is_boolean()) { dk.orders.wheels_enabled = d["wheels_enabled"].get<bool>(); }
+            if(d.contains("surfaces_enabled") && d["surfaces_enabled"].is_boolean()) { dk.orders.surfaces_enabled = d["surfaces_enabled"].get<bool>(); }
+            if(d.contains("rcs_attitude_enabled") && d["rcs_attitude_enabled"].is_boolean()) { dk.orders.rcs_attitude_enabled = d["rcs_attitude_enabled"].get<bool>(); }
+            if(d.contains("tvc_enabled") && d["tvc_enabled"].is_boolean()) { dk.orders.tvc_enabled = d["tvc_enabled"].get<bool>(); }
+            if(d.contains("sas_turn_rate") && d["sas_turn_rate"].is_number()) { dk.orders.sas_turn_rate = d["sas_turn_rate"].get<double>(); }
+            if(d.contains("rcs_thrust_frac") && d["rcs_thrust_frac"].is_number()) { dk.orders.rcs_thrust_frac = d["rcs_thrust_frac"].get<double>(); }   // #1067
+            if(d.contains("rcs_attitude_frac") && d["rcs_attitude_frac"].is_number()) { dk.orders.rcs_attitude_frac = d["rcs_attitude_frac"].get<double>(); }   // #1124
+            if(d.contains("gear_stowed") && d["gear_stowed"].is_boolean()) { dk.orders.gear_stowed = d["gear_stowed"].get<bool>(); }   // #1305
             s.docks.push_back(dk);
         }
     }
