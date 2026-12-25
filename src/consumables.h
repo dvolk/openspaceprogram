@@ -5,7 +5,7 @@
 // Game, no Bullet, no GL -- so tests/test_statehash.cpp pins it alone (the
 // worldstamp.h / hash.h pattern).
 //
-// The rule (tmp/1685/p2-classification-design.md §4), and why each piece earns
+// The rule (docs/state-classification.md §3), and why each piece earns
 // its place:
 //   - FNV-1a 64 from hash.h, byte at a time: already written to disk for geometry
 //     fingerprints (#456). Like #456 it mixes a double's bytes in address order,
@@ -70,9 +70,9 @@ inline uint64_t contentHash(const ResourceContent &rc) {
     return h;
 }
 
-/* The module's save/load trio (#1685 P2, design §5): the slice owns how it is
-   captured, refused and restored, so the central envelope (save.cpp/save.h) calls
-   these instead of hand-rolling the loop. A new resource type touches only here. */
+/* The module's save/load trio (#1685 P2): the slice owns how it is captured,
+   refused and restored, so the central envelope (save.cpp/save.h) calls these
+   instead of hand-rolling the loop. A new resource type touches only here. */
 
 // Capture: the positional fuel array the save writes -- one entry per resource,
 // in ResourceType order (the shape save.h emits and test_statehash round-trips).

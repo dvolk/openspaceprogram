@@ -36,6 +36,7 @@ each page names the neighbours.
 | Doc | Owns |
 |---|---|
 | `save.md` | saving and loading a career: the format, the version gate, the load transaction |
+| `state-classification.md` | which fields are WORLD / DERIVED / PRESENTATION -- the P2 field-ownership rule and the canonical hash principles |
 | `science.md` | families, keys, storage, recovery, and the Atlas/Lab |
 | `audio.md` | one device, three voices, and silence everywhere |
 
