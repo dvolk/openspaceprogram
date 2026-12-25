@@ -12,10 +12,11 @@ KIND invariant
 #   then set "active_stage": 5 in ships/v0.json (total stays 1)
 # The writer never emits that value (the counter only steps down from the top), so
 # hand-editing is the only way to author it. tests/test_stagestatehash.cpp pins the
-# helper's sentence; this case drives the call SITE in validateShipParts, which
-# nothing else does -- delete the check in save.cpp and this goes red while the unit
-# suite stays green. The wide read itself (a narrowed 4294967297 becoming the marker)
-# is pinned by tests/test_save.cpp, not here: one mutation per case.
+# helper's verdict; this case pins the sentence and drives the call SITE in
+# validateShipParts, which nothing else does -- delete the check in save.cpp and
+# this goes red while the unit suite stays green. The wide read itself (a narrowed
+# 4294967297 becoming the marker) is pinned by tests/test_save.cpp, not here: one
+# mutation per case.
 ARGS --load e2e/fixtures/save_racer_bad_stage --timeout 4
 EXPECT Load failed: load: saved ship 'racer' has an "active_stage" 5, outside 1..1
 FORBID Loaded game from

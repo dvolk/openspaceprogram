@@ -481,6 +481,17 @@ inline nlohmann::json savePartToJson(const SavePart &p) {
     return j;
 }
 
+/* The window every saved "stage" figure is read through (#496): a whole count an
+   int can hold, or the marker -- never a narrowed 4294967297 or an ignored quoted
+   "2". One spelling, so the part's stage and the ship's counters cannot drift. */
+inline int readStageWide(const nlohmann::json &v) {
+    const double d = v.is_number() ? v.get<double>() : (double)kStageOutOfRange;
+    return (std::isfinite(d) && d > (double)kStageOutOfRange
+            && d <= (double)std::numeric_limits<int>::max()
+            && d == std::floor(d))
+               ? (int)d : kStageOutOfRange;
+}
+
 inline SavePart savePartFromJson(const nlohmann::json &j) {
     SavePart p;
     if(j.contains("part") && j["part"].is_string()) { p.part = j["part"].get<std::string>(); }
@@ -492,16 +503,7 @@ inline SavePart savePartFromJson(const nlohmann::json &j) {
        refuses the ship out loud (#496). A narrowed 4294967297 or an ignored
        quoted "2" lands a part in a stage it was not authored in, which
        vehicle.cpp acts out without comment. Absent stays permissive. */
-    if(j.contains("stage")) {
-        const nlohmann::json &sv = j["stage"];
-        const double d = sv.is_number() ? sv.get<double>()
-                                        : (double)kStageOutOfRange;
-        p.stage = (std::isfinite(d) && d > (double)kStageOutOfRange
-                   && d <= (double)std::numeric_limits<int>::max()
-                   && d == std::floor(d))
-                      ? (int)d
-                      : kStageOutOfRange;
-    }
+    if(j.contains("stage")) { p.stage = readStageWide(j["stage"]); }
     if(j.contains("chute") && j["chute"].is_number()) { p.chute = j["chute"].get<int>(); }
     if(j.contains("trim") && j["trim"].is_number()) { p.trim = j["trim"].get<double>(); }
     /* Same treatment as the ship-file parser (#1554): clamp, don't trust. An
@@ -807,25 +809,11 @@ inline SaveShip saveShipFromJson(const nlohmann::json &j) {
     if(j.contains("pose") && j["pose"].is_object()) { s.pose = savePoseFromJson(j["pose"]); }
     if(j.contains("onRails") && j["onRails"].is_boolean()) { s.onRails = j["onRails"].get<bool>(); }
     if(j.contains("throttle") && j["throttle"].is_number()) { s.throttle = j["throttle"].get<float>(); }
-    /* #518: both counters read wide like savePartFromJson reads "stage" -- a figure
-       that is not a whole count an int can hold becomes the marker and
+    /* #518: both counters read through the shared window (readStageWide), so a
+       figure that is not a whole count an int can hold becomes the marker and
        validateShipParts refuses it out loud. Absent stays permissive. */
-    if(j.contains("active_stage")) {
-        const nlohmann::json &av = j["active_stage"];
-        const double d = av.is_number() ? av.get<double>() : (double)kStageOutOfRange;
-        s.stages.active = (std::isfinite(d) && d > (double)kStageOutOfRange
-                           && d <= (double)std::numeric_limits<int>::max()
-                           && d == std::floor(d))
-                              ? (int)d : kStageOutOfRange;
-    }
-    if(j.contains("total_stages")) {
-        const nlohmann::json &tv = j["total_stages"];
-        const double d = tv.is_number() ? tv.get<double>() : (double)kStageOutOfRange;
-        s.stages.total = (std::isfinite(d) && d > (double)kStageOutOfRange
-                          && d <= (double)std::numeric_limits<int>::max()
-                          && d == std::floor(d))
-                             ? (int)d : kStageOutOfRange;
-    }
+    if(j.contains("active_stage")) { s.stages.active = readStageWide(j["active_stage"]); }
+    if(j.contains("total_stages")) { s.stages.total = readStageWide(j["total_stages"]); }
     if(j.contains("slew_request") && j["slew_request"].is_number()) { s.slew_request = j["slew_request"].get<int>(); }
     if(j.contains("slew_free_dir") && j["slew_free_dir"].is_array()) { s.slew_free_dir = vec3FromJson(j["slew_free_dir"]); }
     if(j.contains("brakes_on") && j["brakes_on"].is_boolean()) { s.brakes_on = j["brakes_on"].get<bool>(); }
