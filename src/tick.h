@@ -1,11 +1,12 @@
-// tick.h -- fixed-timestep logic tick (see tick.cpp).
+// tick.h -- fixed-timestep logic tick (see tick.cpp). Forward declarations
+// only: both entries take references, so the kernel header stays light and a
+// TU that calls step() pulls the types itself (#1787 review nit).
 #pragma once
 
-#include "inputs.h"   // Inputs
-#include "sink.h"     // Sink
-#include "view.h"     // View
-#include "world.h"    // World
-
+struct World;
+struct Inputs;
+class Sink;
+struct View;
 struct Game;   // tick(Game&) -- the scene-table forwarder (defined in scene.cpp)
 
 // The sim kernel (#1685 P1 S4.7): the fixed-timestep logic step, no Game&. dt is the

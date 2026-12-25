@@ -256,11 +256,11 @@ also a precondition for P1/P2: a headless test over an unstamped world reproduce
   produce `SimInput` + `dt`. A recorded pad-to-orbit segment replays to an identical
   **world-state hash** — which needs P2's hash slice (below) and a canonical hash rule
   (floats, containers), so M2's done-when follows that slice, not the other way round.
-  LANDED (M2a): the dt product is named (`frameOwe`, tick.cpp) and the held-input probe
-  is one per-frame read -- the two paths already shared the same substep loop, so they
-  now differ only in what feeds it. REMAINING: the `sim_steps_left` branches still key
-  the clock fns (`schedClockMs`/`logClockMs`/`smoothingDt`) and the dt source; removal
-  needs a boot-injected clock (wide). The record/replay `SimInput` type and the replay
+  LANDED (M2a): the dt product is named (`frameOwe`, main.cpp's `feedFrameClock`) and the
+  held-input probe is one per-frame read -- the two paths already shared the same substep
+  loop, so they now differ only in what feeds it. The tick reads no clock fns and no budget
+  variable: the scripted/live split lives only in `Inputs` (the clock) and in who feeds the
+  accumulator (S4.5/S4.7). REMAINING: the record/replay `SimInput` type and the replay
   bed wait on P2's hash slice (M2b).
 - **Done when:** M1's unit test steps a minimal world with no video/UI (LANDED); M2
   replays a recorded segment to the same state hash (M2b, needs P2), and `--sim-steps`

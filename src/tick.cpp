@@ -8,6 +8,10 @@
 
 #include "keys.h"                // Slot, SlotProbe (the command map)
 #include "cli.h"                 // kStateLogMs, kSlewLogMs: the periodic-log cadence
+#include "world.h"               // World, simWorld
+#include "inputs.h"              // Inputs, ClockSource
+#include "sink.h"                // Sink
+#include "view.h"                // View, simToast
 #include "angmath.h"             // acosUnit: the one acos(clamp) spelling (#622)
 #include "eva.h"                 // Kerbal::armInput (the kerbal's controls)
 #include "evamath.h"             // evaOntoPlane: the EvaArm call-site camera-basis snapshot
@@ -15,7 +19,7 @@
 #include "drag.h"                // formatAlphaDeg: the one spelling of a refused AoA (#1058)
 #include "water.h"               // splashHurts: the forgiving splashdown policy
 #include "orbit.h"               // OrbitElements, computeOrbitElements
-#include "frame.h"               // RefPlane, uiRefPlane: the [orbitlog] ref plane
+#include "frame.h"               // uiRefPlane: the [orbitlog] ref plane (RefPlane is orbit.h)
 #include "part.h"                // Part (the force and fuel rows)
 #include "recorder.h"            // RecSample, RecPoint, recRow (the flight recorder)
 #include "shipview.h"            // ShipView: the snapshot recSample reads
