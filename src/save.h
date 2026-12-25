@@ -27,6 +27,7 @@
 
 #include "pose.h"       // SavePose, the pose slice's data + verdict + hash (#1685 P2)
 #include "orders.h"     // SavedOrders, the control-orders slice's data + verdict + hash (#1685 P2)
+#include "stagestate.h" // SavedStages, the staging slice's data + verdict + hash (#1685 P2)
 #include "crew.h"      // NumSkills (SaveKerbal mirrors a roster entry, see below)
 #include "flightlog.h"   // FlightLog / FlightEvent (pure containers, no game types)
 #include "guidance.h"    // AscentAsk (the Guidance window's fields, #612 stage 2)
@@ -43,13 +44,6 @@ struct CrewRoster;     // crew.h; only needed by reference below
    ships' parts in one list without renaming either.
    A saved uid is THIS SAVE's key, not a value to restore: on load the rebuilt
    Part keeps the fresh uid its constructor minted. */
-
-/* The marker for a saved "stage" that is not a count the game can hold; see
-   savePartFromJson. It is INT_MIN because stages run 1..kMaxStage, and the reader's
-   window test is strict at the bottom, so even a hand-typed -2147483648 arrives as
-   this marker rather than as a value that happens to look like it. */
-inline constexpr int kStageOutOfRange = std::numeric_limits<int>::min();
-static_assert(kStageOutOfRange < 1, "the stage marker must not be a legal stage");
 
 // A part instance in a saved ship. Two meanings of 0: a part's own `uid` must be
 // nonzero (0 = a save predating part identity, refused on load), while 0 in a
@@ -159,8 +153,8 @@ struct SaveShip {
     uint64_t controller = 0;  // part uid (0 = the default rule)
     bool onRails = false;     // coasting on the rails (ships; also a free kerbal)
     float throttle = 0.0f;
-    int active_stage = 1;
-    int total_stages = 1;
+    /* The staging counter + the ladder's top (stagestate.h). Absent reads 1/1. */
+    SavedStages stages;
     int slew_request = 0;     // SlewMode (vehicle.h), range-checked on load
     /* The aim a latched SlewFree steers at (#606). It travels WITH the latch: a save
        that restored the mode without its vector would leave the ship latched onto a
@@ -689,8 +683,8 @@ inline nlohmann::json saveShipToJson(const SaveShip &s) {
     j["pose"]         = savePoseToJson(s.pose);
     j["onRails"]      = s.onRails;
     j["throttle"]     = s.throttle;
-    j["active_stage"] = s.active_stage;
-    j["total_stages"] = s.total_stages;
+    j["active_stage"] = s.stages.active;
+    j["total_stages"] = s.stages.total;
     j["slew_request"] = s.slew_request;
     if(s.slew_free_dir != glm::dvec3(0.0)) {
         j["slew_free_dir"] = std::vector<double>({s.slew_free_dir.x, s.slew_free_dir.y,
@@ -813,8 +807,25 @@ inline SaveShip saveShipFromJson(const nlohmann::json &j) {
     if(j.contains("pose") && j["pose"].is_object()) { s.pose = savePoseFromJson(j["pose"]); }
     if(j.contains("onRails") && j["onRails"].is_boolean()) { s.onRails = j["onRails"].get<bool>(); }
     if(j.contains("throttle") && j["throttle"].is_number()) { s.throttle = j["throttle"].get<float>(); }
-    if(j.contains("active_stage") && j["active_stage"].is_number()) { s.active_stage = j["active_stage"].get<int>(); }
-    if(j.contains("total_stages") && j["total_stages"].is_number()) { s.total_stages = j["total_stages"].get<int>(); }
+    /* #518: both counters read wide like savePartFromJson reads "stage" -- a figure
+       that is not a whole count an int can hold becomes the marker and
+       validateShipParts refuses it out loud. Absent stays permissive. */
+    if(j.contains("active_stage")) {
+        const nlohmann::json &av = j["active_stage"];
+        const double d = av.is_number() ? av.get<double>() : (double)kStageOutOfRange;
+        s.stages.active = (std::isfinite(d) && d > (double)kStageOutOfRange
+                           && d <= (double)std::numeric_limits<int>::max()
+                           && d == std::floor(d))
+                              ? (int)d : kStageOutOfRange;
+    }
+    if(j.contains("total_stages")) {
+        const nlohmann::json &tv = j["total_stages"];
+        const double d = tv.is_number() ? tv.get<double>() : (double)kStageOutOfRange;
+        s.stages.total = (std::isfinite(d) && d > (double)kStageOutOfRange
+                          && d <= (double)std::numeric_limits<int>::max()
+                          && d == std::floor(d))
+                             ? (int)d : kStageOutOfRange;
+    }
     if(j.contains("slew_request") && j["slew_request"].is_number()) { s.slew_request = j["slew_request"].get<int>(); }
     if(j.contains("slew_free_dir") && j["slew_free_dir"].is_array()) { s.slew_free_dir = vec3FromJson(j["slew_free_dir"]); }
     if(j.contains("brakes_on") && j["brakes_on"].is_boolean()) { s.brakes_on = j["brakes_on"].get<bool>(); }

@@ -98,8 +98,8 @@ int main() {
 
     ship.onRails = false;
     ship.throttle = 0.5f;
-    ship.active_stage = 2;
-    ship.total_stages = 3;
+    ship.stages.active = 2;
+    ship.stages.total = 3;
     ship.slew_request = 1;   // SlewMode SlewPrograde (vehicle.h); the int is what saves
     ship.orders.wheels_enabled = false;   // the wheels' enable mask travels with the vessel (#425 D-2)
     ship.orders.surfaces_enabled = false;  // and so does the aero one (#649)
@@ -163,8 +163,8 @@ int main() {
     CHECK(vnear(out.pose.angvel, ship.pose.angvel));
     CHECK(out.onRails == ship.onRails);
     CHECK(near(out.throttle, ship.throttle));
-    CHECK(out.active_stage == ship.active_stage);
-    CHECK(out.total_stages == ship.total_stages);
+    CHECK(out.stages.active == ship.stages.active);
+    CHECK(out.stages.total == ship.stages.total);
     CHECK(out.slew_request == ship.slew_request);
     CHECK(out.orders.wheels_enabled == false);
     CHECK(out.orders.surfaces_enabled == false);
@@ -1341,24 +1341,32 @@ int main() {
     CHECK(emptyShip.name.empty());
     CHECK(emptyShip.is_crew == false);
     CHECK(emptyShip.parts.empty());
-    CHECK(emptyShip.active_stage == 1);      // the default stage bookkeeping
+    CHECK(emptyShip.stages.active == 1);      // the default stage bookkeeping
     CHECK(emptyShip.orders.wheels_enabled == true);  // an absent mask means the drums are on
     CHECK(emptyShip.orders.surfaces_enabled == true);  // and the same for the fins (#649)
     CHECK(emptyShip.orders.tvc_enabled == true);       // ...and for the nozzles (#768)
 
     // a ship that mentions a key with the wrong type keeps the default
     nlohmann::json bad = nlohmann::json::object();
-    bad["active_stage"] = "one";   // a string where a number is expected
     bad["throttle"] = true;  // a bool where a number is expected
     bad["wheels_enabled"] = "off";   // a string where a bool is expected
     bad["surfaces_enabled"] = 0;     // a number where a bool is expected
     bad["tvc_enabled"] = "locked";   // and the nozzle door (#768)
     SaveShip badShip = saveShipFromJson(bad);
-    CHECK(badShip.active_stage == 1);
     CHECK(badShip.throttle == 0.0f);
     CHECK(badShip.orders.wheels_enabled == true);
     CHECK(badShip.orders.surfaces_enabled == true);
     CHECK(badShip.orders.tvc_enabled == true);
+
+    // #518: stage counts are NOT permissive -- a quoted figure or a number too
+    // big for an int becomes the marker and validateShipParts refuses the ship
+    // out loud, instead of a silent default.
+    nlohmann::json badStage = nlohmann::json::object();
+    badStage["active_stage"] = "one";        // a string where a number is expected
+    badStage["total_stages"] = 4294967297;   // #496's measured narrowing case
+    SaveShip badStageShip = saveShipFromJson(badStage);
+    CHECK(badStageShip.stages.active == kStageOutOfRange);
+    CHECK(badStageShip.stages.total == kStageOutOfRange);
 
     // "slot" is retired (nothing reads a loaded ship's slot: placement
     // recomputes it), but saves written before it went away still carry it --

@@ -499,8 +499,8 @@ SaveShip saveShipFromVehicle(Vehicle *v,
 
     s.onRails = v->onRails;
     s.throttle = v->throttle();   // m_thrust is a per-tick "fired" flag
-    s.active_stage = v->activeStage();
-    s.total_stages = v->numStages();
+    s.stages.active = v->activeStage();
+    s.stages.total = v->numStages();
     s.slew_request = (int)v->slewRequestMode();
     s.slew_free_dir = v->slewFreeDir();   // the aim travels with a SlewFree latch (#606)
     s.brakes_on = v->brakesOn;
@@ -642,7 +642,7 @@ static std::string validateShipParts(const SaveShip &s, const PartsCatalog &cat,
            while real stages sit ~10^6 presses away, and producedThrust() skips
            thrusters below the counter, so an outlier engine is live from load
            and can never be cut. Same ceiling as the ship-def loader and the VAB
-           stage box; the ship's own counters are unvalidated (#518). */
+           stage box. */
         if(std::string why = refuseSavedStage(sp.stage, kMaxStage); !why.empty()) {
             return "load: saved ship '" + s.name + "' part '" + sp.id + "' " + why;
         }
@@ -724,6 +724,12 @@ static std::string validateShipParts(const SaveShip &s, const PartsCatalog &cat,
         if(saveUids.insert(sp.uid).second == false) {
             return "load: two ships claim part uid " + std::to_string(sp.uid);
         }
+    }
+    /* #518: the ship's own counters get the pair verdict -- activeStage_ starts at
+       the ladder's top and only steps down, so 1 <= active <= total on any live
+       ship; outside that the stage readout starts past the end. */
+    if(std::string why = refuseSavedStages(s.stages, kMaxStage); !why.empty()) {
+        return "load: saved ship '" + s.name + "' " + why;
     }
     /* References the ship resolves against its OWN uid set. The builders look
        these up the same way, so checking them here is free -- and it is what
@@ -1011,8 +1017,8 @@ Vehicle *buildShipFromSaveParts(Game &g, const LoadWorld &w, const SaveShip &s,
                                  + "' has a broken containment tree (see [part] above)");
     }
     v->finalize();
-    v->activeStage_ = s.active_stage;
-    v->totalStages_ = s.total_stages;
+    v->activeStage_ = s.stages.active;
+    v->totalStages_ = s.stages.total;
 
     const std::string who = "saved ship '" + s.name + "'";
     /* An empty name is not dangling -- the writer emits "" for a vehicle with no

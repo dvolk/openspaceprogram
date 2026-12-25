@@ -1,0 +1,23 @@
+NAME saved-stage-counter-past-the-top-refused
+CLAIM A save whose stage counter sits past the ladder's top is refused, not loaded as a hull whose stage readout starts past the end.
+KIND invariant
+# #518's pair: activeStage_ starts at totalStages_ and only steps down (vehicle.cpp),
+# so 1 <= active <= total is the window a live ship always holds; a save that breaks
+# it overwrites the numbers finalize() derived, and the flight HUD prints the pair
+# verbatim -- "nothing ignites or separates" reads as a broken engine, not as a bad
+# number in a file. Refused, not clamped, the same verdict #496 gives the part field.
+#
+# Fixture mint (re-mint together with the ship name below):
+#   cp -r e2e/fixtures/save_racer e2e/fixtures/save_racer_bad_stage
+#   then set "active_stage": 5 in ships/v0.json (total stays 1)
+# The writer never emits that value (the counter only steps down from the top), so
+# hand-editing is the only way to author it. tests/test_stagestatehash.cpp pins the
+# helper's sentence; this case drives the call SITE in validateShipParts, which
+# nothing else does -- delete the check in save.cpp and this goes red while the unit
+# suite stays green. The wide read itself (a narrowed 4294967297 becoming the marker)
+# is pinned by tests/test_save.cpp, not here: one mutation per case.
+ARGS --load e2e/fixtures/save_racer_bad_stage --timeout 4
+EXPECT Load failed: load: saved ship 'racer' has an "active_stage" 5, outside 1..1
+FORBID Loaded game from
+EXIT 1
+LIMIT 60

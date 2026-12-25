@@ -8,11 +8,11 @@ world (`e2e/fixtures/world`), uniformly (#1542); content correctness is
 
 | kind | meaning | cases |
 |---|---|---|
-| `invariant` | a behaviour or a player route the game must keep | 657 |
+| `invariant` | a behaviour or a player route the game must keep | 658 |
 | `golden` | tuned numbers or a content table -- update deliberately when tuning | 93 |
 | `harness` | CLI/test-engine plumbing, not game spec | 27 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **781** |
+| | **total** | **782** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -509,7 +509,7 @@ witness that stopped witnessing asserts nothing.
 | `vab/1551-a-the-parts-list-says-what-a-part-does.txt` | invariant | The VAB palette states what each part does, and reads the two gears differently. |
 | `vab/1551-b-the-parts-list-keeps-its-rows-at-a-scaled-dpi.txt` | invariant | With ui_scale 1.5 in settings.json and a large font, the VAB palette draws its tag column and keeps the block under its list inside the frame. |
 
-## save (66)
+## save (67)
 
 | case | kind | pins |
 |---|---|---|
@@ -567,6 +567,7 @@ witness that stopped witnessing asserts nothing.
 | `save/394-unprofiled-seat-refused.txt` | invariant | A save whose seat names no roster entry is refused, not rebuilt nameless. |
 | `save/456-saved-parent-shape-drift-refused.txt` | invariant | A save is also refused when the part that MOVED is the parent a pose was solved against, not the child holding the pose. |
 | `save/456-saved-part-geometry-drift-refused.txt` | invariant | A save whose recorded part geometry no longer matches the parts file is refused, not rebuilt reshaped. |
+| `save/518-a-saved-stage-counter-past-the-top-refused.txt` | invariant | A save whose stage counter sits past the ladder's top is refused, not loaded as a hull whose stage readout starts past the end. |
 | `save/547-saved-ship-mass-overflow-refused.txt` | invariant | A save whose parts add up to more mass than the game can store is refused, not loaded as a NaN-inertia ship. |
 | `save/582-saved-ship-pose-spread-refused.txt` | invariant | A save whose parts sit so far apart that the game cannot form their inertia is refused, not loaded as a NaN-inertia ship. |
 | `save/612-ask-survives-a-round-trip.txt` | invariant | A saved Guidance ask loads back into the game and is written out again. |

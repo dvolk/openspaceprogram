@@ -125,3 +125,15 @@ dials, the gear latch) that previously rode loose on both `SaveShip` and
 now serves the ship and every seam, so the two cannot drift; the JSON keys and the
 absent-reads-default rule are unchanged, so the save format is untouched. Like
 `poseHash`, `ordersHash` is not yet printed or pinned in an e2e bed.
+
+The **staging** slice landed next: `stagestate.h` owns `SavedStages` -- the ship's
+`active_stage`/`total_stages` counters -- the pair verdict `refuseSavedStages`
+(#518: the counter runs 1..total and the ladder's top runs 1..kMaxStage, so a live
+ship cannot leave that window) and `stagesHash`, with the roundtrip test
+`tests/test_stagestatehash.cpp`. Both counters now read wide in `saveShipFromJson`,
+the way `savePartFromJson` reads a part's `stage`: a figure that is not a whole
+count an int can hold becomes the shared marker `kStageOutOfRange` -- which moved
+to `stagestate.h` with the slice -- and `validateShipParts` refuses the ship out
+loud instead of acting on a narrowed or ignored counter. The JSON keys and the
+absent-reads-default rule are unchanged, so the save format is untouched. Like the
+other two, `stagesHash` is not yet printed or pinned in an e2e bed.
