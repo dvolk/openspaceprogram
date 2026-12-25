@@ -570,6 +570,16 @@ $(TESTDIR)/test_power: $(TESTDIR)/obj/test_power.o $(TBASE)
 $(TESTDIR)/test_physics_kernel: $(TESTDIR)/obj/test_physics_kernel.o $(TBASE)
 	$(CXX) -O2 -Wl,--gc-sections -o $@ $^ $(TSYS)
 
+# The S4.7 step() kernel (#1685 P1 S4.7b): step(World&, const Inputs&, dt, Sink&,
+# View&) runs headless with NO game.o on the link -- the TU split's proof. Adds
+# the kernel TUs (world/tick/sink/clock) + the two non-Game TUs step()/world.o
+# reach (guidance: the ascent law; audio: stageVehicle's crash sound). Everything
+# else is already in TBASE. The linker is the oracle for anything more.
+$(TESTDIR)/test_step_kernel: $(TESTDIR)/obj/test_step_kernel.o $(TESTDIR)/obj/world.o \
+        $(TESTDIR)/obj/tick.o $(TESTDIR)/obj/sink.o $(TESTDIR)/obj/clock.o \
+        $(TESTDIR)/obj/guidance.o $(TESTDIR)/obj/audio.o $(TBASE)
+	$(CXX) -O2 -Wl,--gc-sections -o $@ $^ $(TSYS)
+
 # Pure graph logic; links TCOMMON only for ~Vehicle teardown symbols.
 $(TESTDIR)/test_staging: $(TESTDIR)/obj/test_staging.o $(TBASE)
 	$(CXX) -O2 -Wl,--gc-sections -o $@ $^ $(TSYS)
@@ -814,7 +824,7 @@ TESTS = test_frames test_spawn test_attitude test_slew3d test_gimbal test_actuat
         test_orbit test_orbitsample test_transfer test_porkchop test_surfmap test_eva \
         test_terrain test_drag test_solar test_groundtemp test_audio test_jet test_jobs test_orbitmap test_orbitcam \
         test_pick test_settings test_keys test_cli test_fmt test_resdir test_recorder test_retrograde test_skybox \
-        test_belts test_railangles test_scenarios test_buildings test_orient test_hooks test_glslname test_lookhist test_wavesource test_skylaw test_partslaw test_worldstamp test_physics_kernel test_statehash test_fleethash
+        test_belts test_railangles test_scenarios test_buildings test_orient test_hooks test_glslname test_lookhist test_wavesource test_skylaw test_partslaw test_worldstamp test_physics_kernel test_step_kernel test_statehash test_fleethash
 
 # Short-name aliases: `make test_fuel` builds + runs one test (from the repo
 # root -- some need res/). `make test` runs the whole set.

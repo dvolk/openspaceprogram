@@ -39,6 +39,31 @@ void simToast(Sink &sink, View &view, double now, const char *fmt, ...) {
     view.pushToast(buf, now);
 }
 
+/* --- crew/seat queries, moved out of game.cpp so the kernel links without the
+   Game TU (#1685 S4.7b): cullFarDebris skips crewed hulls, endFlight finds
+   afoot kerbals. game.h declares them; game.cpp/gameui.cpp reach these defs. */
+std::vector<Part *> vehicleSeats(Vehicle *v) {
+    std::vector<Part *> out;
+    for(Part *p : v->parts) {
+        for(Part *suit : p->seats) {
+            if(suit != nullptr) { out.push_back(suit); }
+        }
+    }
+    return out;
+}
+
+/* The first occupied seat, or nullptr. The form for a caller that only needs a
+   yes/no: vehicleSeats() builds a vector, which the part window and the pick-up/
+   remove guards paid for once a frame to answer a question (#291). */
+Part *firstVehicleSeat(Vehicle *v) {
+    for(Part *p : v->parts) {
+        for(Part *suit : p->seats) {
+            if(suit != nullptr) { return suit; }
+        }
+    }
+    return nullptr;
+}
+
 void World::dropPartWindowsFor(Vehicle *ship) {
     assert(partSels != nullptr);   // ctor-wired; fail loud before the deref
     partSels->erase(std::remove_if(partSels->begin(), partSels->end(),

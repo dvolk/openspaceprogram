@@ -1019,7 +1019,7 @@ static void validateStagingGroups(const BuildShip &ship,
        press, the ascent law cannot (guidance.cpp:336-339) -- "stops one short", not "never". */
 
     /* A CHUTE on the floor label is deliberately NOT a warning: deployChutes fires at whatever
-       label stands (world.cpp:537), and pressing once past the ladder to cut chutes is normal
+       label stands (world.cpp:563), and pressing once past the ladder to cut chutes is normal
        play -- an orange verdict on correct work trains the player to ignore the window. A
        single-label ship (hi == lo) is skipped for the same reason: the FIRST press stands there. */
     if(hi > lo) {

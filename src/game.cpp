@@ -1720,29 +1720,9 @@ void Game::select_vehicle(Vehicle *v) {
 }
 
 /* --- crew. A seated kerbal is a seat on its capsule Part (part.h); a walking
-   one is a Kerbal vehicle in World::vehicles. There is no third state. */
-
-std::vector<Part *> vehicleSeats(Vehicle *v) {
-    std::vector<Part *> out;
-    for(Part *p : v->parts) {
-        for(Part *suit : p->seats) {
-            if(suit != nullptr) { out.push_back(suit); }
-        }
-    }
-    return out;
-}
-
-/* The first occupied seat, or nullptr. The form for a caller that only needs a
-   yes/no: vehicleSeats() builds a vector, which the part window and the pick-up/
-   remove guards paid for once a frame to answer a question (#291). */
-Part *firstVehicleSeat(Vehicle *v) {
-    for(Part *p : v->parts) {
-        for(Part *suit : p->seats) {
-            if(suit != nullptr) { return suit; }
-        }
-    }
-    return nullptr;
-}
+   one is a Kerbal vehicle in World::vehicles. There is no third state.
+   vehicleSeats()/firstVehicleSeat() live in world.cpp now (#1685 S4.7b): the
+   kernel TU reaches them, so they cannot sit in the Game TU. */
 
 std::string seatName(const Part *suit) {
     if(suit == nullptr || suit->kerbal == nullptr) { return ""; }
