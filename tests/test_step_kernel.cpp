@@ -7,8 +7,8 @@
 //
 // Pins:
 //   * step() constructs + runs headless: a parked ship, PAUSED, N ticks, and
-//     the hull neither drifts nor gains velocity -- the pad still holds, with
-//     the world owned by the caller;
+//     the hull neither drifts nor gains velocity -- the paused branch moves
+//     nothing, with the world owned by the caller;
 //   * the clock bookkeeping is right: paused means tickSim()==0, so w.time stays
 //     put while logic_ticks counts every tick that ran;
 //   * the whole World/View/Inputs/Sink surface is constructible without SDL or
@@ -17,10 +17,13 @@
 // Blind to: gravity, thrust, aero, rails, contacts -- one paused hull, no forces
 // beyond what a parked ship feels. Running-physics integration is
 // test_physics_kernel's job (the Bullet engine) and the e2e flight beds (the
-// whole game); this bed exists so the KERNEL can be stepped without them.
+// whole game); this bed exists so the KERNEL can be stepped without them. The
+// paused branch's syncInsolation/powerTick also run here, but with a null star
+// and a bare PartDef their effects are indistinguishable from defaults, so the
+// bed cannot pin them -- e2e owns that path.
 //
 // Runs from the repo root:
-//   make test   (or: ./build/tests/test_step_kernel)
+//   make test   (or: make test_step_kernel to build + run just this bed)
 
 #include "btcommon.h"
 
