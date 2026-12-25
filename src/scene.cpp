@@ -14,6 +14,13 @@
 #include "tick.h"      // tick
 #include "vab.h"       // vabEnter / vabExit / vabUpdate
 
+/* The Game-facing entry the scene table holds (#1685 P1 S4.7): a thin forwarder onto
+   the kernel. The accumulator is fed loop-side (feedFrameClock), so this spends what
+   the loop already queued. Moved here so tick.cpp keeps no game.h (#1787). */
+void tick(Game &g) {
+    step(simWorld(), g.inputs, simWorld().dt, g.sink, g.view);
+}
+
 namespace {
 
 // Neither floor scene has a lifecycle of its own.

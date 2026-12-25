@@ -88,7 +88,7 @@ void updateShipView(Game &g) {
     Vehicle *ship = simWorld().ship;
     if(ship == nullptr) {
         g.hud.view.ship = nullptr;
-        /* Unfilled snapshots read as zeros (game.h:81); these booleans are the
+        /* Unfilled snapshots read as zeros (shipview.h:15); these booleans are the
            only fields a later frame ACTS on, so a stale `true` from the ship that
            just left would light flight markers for nobody. */
         g.hud.view.prograde_ok = false;

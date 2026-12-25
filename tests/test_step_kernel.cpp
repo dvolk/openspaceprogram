@@ -37,7 +37,9 @@
 
 #include "world.h"      // World, simWorld
 #include "tick.h"       // step()
-#include "game.h"       // View, ToastMsg, HudState, MapState
+#include "view.h"       // View, ToastMsg
+#include "shipview.h"   // ShipView
+#include "partsel.h"    // PartSel
 #include "inputs.h"     // Inputs, ClockSource
 #include "keys.h"       // SlotProbe, KeyBindings, Slot
 #include "siminput.h"   // SimKeyPress (the presses vector's element type)
@@ -149,15 +151,15 @@ int main() {
     Camera *cam = nullptr;
     int cam_speed = 1;
     bool impactFlashRequested = false;
-    HudState hud{};
-    MapState map{};
+    ShipView ship_view{};          // the render-frame snapshot: ref plane + recSample columns
+    int map_plane = 0;             // the orbit map's RefPlaneMode: [orbitlog] ref plane
     std::vector<ToastMsg> toasts;
     RecRing rec_ring;
     bool ring_armed = false;
     Uint32 ring_t0_ms = 0;
     bool rec_paused = false;
     Audio audio;
-    View view{cam, cam_speed, impactFlashRequested, hud, map, toasts,
+    View view{cam, cam_speed, impactFlashRequested, ship_view, map_plane, toasts,
               rec_ring, ring_armed, ring_t0_ms, rec_paused, audio};
 
     /* --- the input product -------------------------------------------------

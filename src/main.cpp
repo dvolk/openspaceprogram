@@ -61,7 +61,6 @@
 #include "buildings.h"
 #include "game.h"
 #include "events.h"
-#include "tick.h"
 #include "render.h"
 #include "gameui.h"
 #include "vab.h"

@@ -49,7 +49,7 @@ Game::Game(Sink &sink, Renderer &display, PostFX *postfx, CrewRoster &roster,
       sys(sys),
       sun(sun), home(home), args(args), sim_win_id(sim_win_id),
       xferPlanner(*this),
-      view({camera, cam_speed, impactFlashRequested, hud, map, toasts,
+      view({camera, cam_speed, impactFlashRequested, hud.view, map.plane, toasts,
             rec.ring, rec.ring_armed, rec.ring_t0_ms, rec.paused, audio})
 {
     // World borrows main's System (the building methods walk sys->bodies); wired

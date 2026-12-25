@@ -16,7 +16,7 @@
 # ordering to watch: a click inside a part window is swallowed by the window
 # (correct behaviour), and the aim's spiral only asks the 3D pick whether a pixel
 # hits the part -- it does not know about windows. Only ONE part window is on
-# screen at a time (VabState::partWinId, game.h:245; opening another capsule's
+# screen at a time (VabState::partWinId, game.h:202; opening another capsule's
 # window replaces it, vab.cpp:906), so at the detach aim the live window is the one
 # capsule_r1.5h3_1 opened: placed against that capsule's pixel (960,354), its
 # Seat 1 row sits at 1183,571. The detach aim for capsule_r1.5h3_2 reports

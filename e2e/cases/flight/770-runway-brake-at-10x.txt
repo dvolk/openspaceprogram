@@ -60,7 +60,7 @@ CHECK max(d["L_up"] for d in drag if d["v"] > 35) > 0.7 * mass[0]["mass"] * 9.81
 #     0.03 0.06 0.15 0.05   0.4 m      0.58 0.03 0.03 0.02   1.1 m
 # The hull sometimes POPs (alt walks 0.3 -> 2.3 m with |v| 1.39 sitting on the exact row the
 # old pin read; rest depth varies with it -- suspension, not runway). That is #953, table and
-# all: the step is fixed (--physics-hz, game.h:867), so nothing here should care how busy the
+# all: the step is fixed (--physics-hz, cli.h:324), so nothing here should care how busy the
 # box is, and something does. A count pin ("3 of 4 rows under 0.2") scored exactly 3 of 4 in
 # two of the six -- no margin; a 2 m/s ceiling written from those six is also a coin flip.
 # What is pinned is a 4 m window and a 4 m/s ceiling across it, against measured worsts of
@@ -79,7 +79,7 @@ CHECK max(abs(d["v"]) for d in dbg[-4:]) < 4.0
 # the same: three stay parked, four pop to 1.4-1.5 m, two are kicked hard (|v| 0.15 and 2.83
 # on rows every idle-box run prints as 0.01). Across 22 copies the worsts are |v| 2.83 m/s
 # and 2.40 m of travel inside the window -- so the run is reproducible when the box is idle
-# and not when it is busy, at fixed dt (game.h:867) with tick-timed input, which is why the
+# and not when it is busy, at fixed dt (world.h:109) with tick-timed input, which is why the
 # two numbers above are envelopes and not laws. #953 has this table; tightening them back
 # is the proof that it is fixed.
 # MUTATION, measured: drop the second O press and the hull is still rolling at 6.73 m/s at

@@ -7,6 +7,7 @@
 #include <limits>
 
 #include "keys.h"                // Slot, SlotProbe (the command map)
+#include "cli.h"                 // kStateLogMs, kSlewLogMs: the periodic-log cadence
 #include "angmath.h"             // acosUnit: the one acos(clamp) spelling (#622)
 #include "eva.h"                 // Kerbal::armInput (the kerbal's controls)
 #include "evamath.h"             // evaOntoPlane: the EvaArm call-site camera-basis snapshot
@@ -14,12 +15,14 @@
 #include "drag.h"                // formatAlphaDeg: the one spelling of a refused AoA (#1058)
 #include "water.h"               // splashHurts: the forgiving splashdown policy
 #include "orbit.h"               // OrbitElements, computeOrbitElements
+#include "frame.h"               // RefPlane, uiRefPlane: the [orbitlog] ref plane
 #include "part.h"                // Part (the force and fuel rows)
+#include "recorder.h"            // RecSample, RecPoint, recRow (the flight recorder)
+#include "shipview.h"            // ShipView: the snapshot recSample reads
 #include "solar.h"               // sunSample: the --solar-log flux (#687)
 #include "insolation.h"          // skyAtZenith: the --solar-log elevation and cosine (#724)
 #include "groundtemp.h"          // groundTemperature / groundAnchor_K: the surf_T column (#724)
 #include "physics.h"             // physics_tick()
-#include "scene.h"               // SceneId, SceneFrame (the SOI and scene rows)
 #include "system.h"              // System (the bodies a ship is handed between)
 #include "timestep.h"            // substepCount()
 
@@ -1058,8 +1061,8 @@ void step(World &w, const Inputs &in, double dt, Sink &sink, View &view) {
                    xferTargets, so the planner would pair the previous frame's target with
                    the current focus and dereference freed vessel pointers. */
                 const RefPlane ref = uiRefPlane(w.ship->m_parent->frame,
-                                                o.h_hat, view.hud.view.target_h_hat,
-                                                view.map.plane);
+                                                o.h_hat, view.ship_view.target_h_hat,
+                                                view.map_plane);
                 const PlaneAngles pa = orbitPlaneAngles(o, ref);
                 char lan_s[32], lpe_s[32];
                 // LAN needs a node AND a zero longitude to measure it from: the
@@ -1749,7 +1752,7 @@ void step(World &w, const Inputs &in, double dt, Sink &sink, View &view) {
                     view.ring_armed = true;
                     view.ring_t0_ms = now_ms;
                 }
-                RecSample s = recSample(*w.ship, view.hud.view,
+                RecSample s = recSample(*w.ship, view.ship_view,
                                         (now_ms - view.ring_t0_ms) / 1000.0);
                 /* One mission clock, both sinks (#1337): the ring takes it as sim_t
                    below, and the row prints it as sim= -- the seconds the row's other
@@ -1968,11 +1971,4 @@ void step(World &w, const Inputs &in, double dt, Sink &sink, View &view) {
 
         w.accumulator -= dt;
     }
-}
-
-/* The Game-facing entry the scene table holds (#1685 P1 S4.7): a thin forwarder onto
-   the kernel. The accumulator is fed loop-side (feedFrameClock), so this spends what
-   the loop already queued -- no clock or budget math here. */
-void tick(Game &g) {
-    step(simWorld(), g.inputs, simWorld().dt, g.sink, g.view);
 }
