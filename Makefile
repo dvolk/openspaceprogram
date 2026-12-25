@@ -403,11 +403,12 @@ TSYS  = $(if $(filter windows,$(OS)),,-lGL) $(SDL3_SYS)
 # answers the flight delta-v readout with the VAB's burn model, so vehicle.o now has an
 # undefined reference into it -- and a test that links vehicle.o must link the model too.
 # fuelgraph.o since #965: the drain-layer walk left staging.cpp and both sides call it,
-# so vehicle.o and staging.o both need it.
+# so vehicle.o and staging.o both need it. scenario.o since #1685 P3: vehicle.o's spawn
+# path resolves a scenario by name, and the table now lives in scenario.cpp.
 TCOMMON_OBJS = $(TESTDIR)/obj/physics.o $(TESTDIR)/obj/body.o $(TESTDIR)/obj/vehicle.o \
                $(TESTDIR)/obj/eva.o $(TESTDIR)/obj/crew.o $(TESTDIR)/obj/inventory.o \
                $(TESTDIR)/obj/part.o $(TESTDIR)/obj/shipdef.o $(TESTDIR)/obj/frame.o \
-               $(TESTDIR)/obj/staging.o $(TESTDIR)/obj/fuelgraph.o \
+               $(TESTDIR)/obj/staging.o $(TESTDIR)/obj/fuelgraph.o $(TESTDIR)/obj/scenario.o \
                $(TESTDIR)/obj/terrain.o \
                $(TESTDIR)/obj/shader.o $(TESTDIR)/obj/camera.o $(TESTDIR)/obj/mesh.o \
                $(TESTDIR)/obj/texture.o $(TESTDIR)/obj/gldebug.o $(TESTDIR)/obj/buildings.o \
@@ -544,6 +545,12 @@ $(TESTDIR)/test_stagestatehash: $(TESTDIR)/obj/test_stagestatehash.o
 # against the header alone: the geometry runs headless, and a Game type used inside it
 # reddens that TU. No TBASE -- the geometry is header-inline. See tests/test_spawn_bed.cpp.
 $(TESTDIR)/test_spawn_bed: $(TESTDIR)/obj/test_spawn_bed.o
+	$(CXX) -o $@ $^
+
+# scenario.h/.cpp: the spawn scenario's data + pure lookups (#1685 P3). test_scenario
+# links scenario.o (the table + accessors) but not vehicle.h/Bullet -- the table is pure
+# over ScenarioDef. bed_refusal is not tested here (it needs a TerrainBody + dragAtm).
+$(TESTDIR)/test_scenario: $(TESTDIR)/obj/test_scenario.o $(TESTDIR)/obj/scenario.o
 	$(CXX) -o $@ $^
 
 # fleetConsumablesHash (vehicle.cpp): the fleet composition rule (#1685 M2b) --
@@ -848,7 +855,7 @@ TESTS = test_frames test_spawn test_attitude test_slew3d test_gimbal test_actuat
         test_orbit test_orbitsample test_transfer test_porkchop test_surfmap test_eva \
         test_terrain test_drag test_solar test_groundtemp test_audio test_jet test_jobs test_orbitmap test_orbitcam \
         test_pick test_settings test_keys test_cli test_fmt test_resdir test_recorder test_retrograde test_skybox \
-        test_belts test_railangles test_scenarios test_buildings test_orient test_hooks test_glslname test_lookhist test_wavesource test_skylaw test_partslaw test_worldstamp test_physics_kernel test_step_kernel test_statehash test_fleethash test_posehash test_ordershash test_stagestatehash test_spawn_bed
+        test_belts test_railangles test_scenarios test_buildings test_orient test_hooks test_glslname test_lookhist test_wavesource test_skylaw test_partslaw test_worldstamp test_physics_kernel test_step_kernel test_statehash test_fleethash test_posehash test_ordershash test_stagestatehash test_spawn_bed test_scenario
 
 # Short-name aliases: `make test_fuel` builds + runs one test (from the repo
 # root -- some need res/). `make test` runs the whole set.
