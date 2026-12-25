@@ -108,4 +108,11 @@ canonicalized, `ResourceType::Num` mixed so a new type reddens, parts composed i
 The **fuel/consumables** slice is the pilot: the trio (`consumables.h`
 capture/refuse/apply), the hash (`fleetConsumablesHash`), the roundtrip test
 (`tests/test_statehash.cpp`), and the e2e beds (`flight/1685-b` the replay leg,
-`save/1789-a` the save/load leg). The **pose** slice (`SavePose`) is next.
+`save/1789-a` the save/load leg). The **pose** slice landed next: `pose.h` owns
+`SavePose`, the overflow verdict (`SavedPoseSum`/`refuseSavedPose`, #547's pose
+half) and the canonical hash (`poseHash`), with the roundtrip test
+(`tests/test_posehash.cpp`). The envelope keeps the JSON writing
+(`save.h`'s `savePoseToJson`/`savePoseFromJson`, on the shared vec3/mat3 helpers)
+and `save.cpp` keeps the Bullet-coupled capture/restore -- the slice is pure over
+`SavePose`, so the hash is a unit. `poseHash` is not yet printed or pinned in an
+e2e bed; that wiring is a separate increment.
