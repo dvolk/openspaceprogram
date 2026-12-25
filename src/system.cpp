@@ -2563,8 +2563,9 @@ System load_system(const char *path, Shader *terrainshader, Shader *sunshader,
                 s.dune_wavelength = (float)dnum("wavelength", 350.0, 5.0, 100000.0);
                 const double wlon = dnum("wind_lon", 0.0, -360.0, 360.0);
                 const double wlat = dnum("wind_lat", 0.0, -90.0, 90.0);
-                s.dune_axis = equirectDir((float)(wlon * M_PI / 180.0),
-                                          (float)(wlat * M_PI / 180.0));
+                // std::numbers::pi, not M_PI: mingw's math.h does not define it.
+                s.dune_axis = equirectDir((float)(wlon * std::numbers::pi / 180.0),
+                                          (float)(wlat * std::numbers::pi / 180.0));
                 printf("[terrain] %s: dunes height %.1f m wavelength %.0f m"
                        " wind %.1f,%.1f\n",
                        body->name.c_str(), s.dune_height, s.dune_wavelength,
