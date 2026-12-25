@@ -89,6 +89,9 @@ struct Inputs {
                                   // loop fills game.clock before fillInputs, tick tail after)
     bool thrust_latched = false;  // the events.cpp latch
     bool flip_pitch = false, flip_yaw = false, flip_roll = false;
+    // Control routing (#1685 P1): syncObservation derives these once per frame,
+    // fill snaps them; the kernel branches on them, reading no scene/camera state.
+    bool ctl_pilot = false, ctl_free_cam = false;
     SasPolicy sas_policy = SasStickOwnsAxis;
     SimTuning tuning;
     LogFlags log;

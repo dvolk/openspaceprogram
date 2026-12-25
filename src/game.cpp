@@ -450,9 +450,10 @@ void World::dropPartWindowsFor(Vehicle *ship) {
    tick() itself reads no overlay/scene/part-window/camera-mode state. */
 void Game::syncObservation() {
     const bool pilot = curScene(*this).pilot;
-    // Control routing for the tick: the same once-per-frame derivation.
-    ctl_pilot = pilot;
-    ctl_free_cam = (camera->mode == CAM_FREE);
+    // Control routing for the tick: the same once-per-frame derivation, into the
+    // frozen input product fillInputs snapshots (the kernel reads in.ctl_*).
+    inputs.ctl_pilot = pilot;
+    inputs.ctl_free_cam = (camera->mode == CAM_FREE);
     for(auto *s : simWorld().vehicles) {
         // F4 overlay and --force-log are two renderings of ONE list (#1328), active
         // ship only, piloting scenes only. Off edge: clear, so a ship that stops

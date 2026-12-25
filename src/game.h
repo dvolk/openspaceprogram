@@ -737,11 +737,6 @@ struct Game {
        each iteration, the tick tail re-stamps scripted when it spends the budget,
        the ctor seeds currentTime. tick reads no SDL clock; scripted never advances it. */
     ClockSource clock;
-    /* Control routing (#1685 P1): syncObservation derives these once per frame so
-       the tick branches on no scene/camera state. Nothing touches the scene or
-       camera mode between that derivation and the tick, so the value holds. */
-    bool ctl_pilot = false;
-    bool ctl_free_cam = false;
 
     // jobs.poll() runs the finished jobs' main-thread continuations (job.h).
     JobRunner jobs;
@@ -1199,8 +1194,8 @@ struct Game {
     // Opens (or focuses) the part window for (ship, part), near (mx,my).
     void openPartWindow(Vehicle *ship, size_t part, int mx, int my);
     /* Sync what the sim is asked to OBSERVE onto every ship, and the control
-       routing (ctl_pilot/ctl_free_cam) the tick branches on (#1685 P1): the
-       adapter calls it before the tick, so tick() reads no UI/scene/camera state. */
+       routing (inputs.ctl_pilot/ctl_free_cam) the kernel branches on (#1685 P1): the
+       adapter calls it before the fill, so the kernel reads no UI/scene/camera state. */
     void syncObservation();
     /* The per-frame input product (#1685 P1 S4.4): snapshot the held probe, gamepad,
        settings and log gates once at the fill site so the tick reads one frozen
