@@ -35,6 +35,8 @@
 #include "science.h"  // Experiment
 #include "shipdef.h"  // PartsCatalog (the part types the world is built from)
 #include "sink.h"     // Sink (the one log outlet, #1685 P1)
+#include "view.h"      // View / ToastMsg / simToast: the kernel's presentation surface (#1685 S4.7b)
+#include "partsel.h"   // PartSel: the part-window selection (#1685 S4.7b)
 #include "siminput.h" // TimeSeries
 #include "staging.h"  // StageRow (the Staging window's cached table)
 #include "timestep.h"  // scriptedClockMs (--sim-steps)
@@ -65,11 +67,6 @@ struct System;
    longer than a body's sphere flies past it. */
 static const int kMaxWarp = 10000000;
 
-// Toast lifetimes: wall-clock for UI toasts and live runs; sim toasts
-// under --sim-steps age on the scripted clock (simToast, #1685 §6).
-static const double kToastLife = 3.0;
-static const int kToastVisible = 3;
-
 /* How long the Docking window keeps showing a mate it could not otherwise show
    (#1039). The clock is Game::logClockMs -- wall ms live, scripted ticks under
    --sim-steps, so a pinned run's hold ages too (#1483). */
@@ -78,52 +75,6 @@ static const double kDockGoLife = 2.0;
 // RMB click (pick a part) vs RMB drag (camera look).
 static const int kPickClickPx = 6;
 static const int kPickClickMs = 400;
-
-struct ToastMsg {
-    std::string text;
-    double born;   // seconds: SDL_GetTicks()*0.001 (UI + live); scripted clock under --sim-steps (simToast)
-};
-
-// One open part window (right-clicked part); dropPartWindowsFor drops them
-// with the ship.
-struct PartSel {
-    Vehicle *ship = nullptr;
-    size_t part = 0;    // index into ship->parts
-    double t = 0;       // sim seconds at selection
-    int mx = 0, my = 0; // mouse at pick, window pixels (window placement)
-    /* Window layout, written by drawPartWindows. Placement is NOT one-off:
-       size is unknown until imgui auto-fits (two frames) and the window is
-       AlwaysAutoResize, so a window placed clear can grow into its neighbour.
-       ask* is where WE asked; any other Pos is the player's drag. */
-    bool placed = false;
-    float askX = 0, askY = 0;
-    float winW = 0, winH = 0;
-    bool userMoved = false;
-    /* THE 2 Hz INSTRUMENT CADENCE (#734), per WINDOW rather than per program:
-       a static in drawPartWindows would be SHARED by every open window and
-       mismatch each other's identity, so the hold silently dies. Lives here so
-       a held number dies with its window and its ship. */
-    double nextRead = 0.0;    // wall seconds (ImGui::GetTime) of the next publish
-    /* Worst LOADED frame since the last publish, as ONE sample rather than
-       four maxima: q/Mach/AoA came from the same instant as the watts, so the
-       published rows stay internally consistent. Frame-sampled -- see
-       gameui.cpp. */
-    double holdWatts = 0.0, holdQ = 0.0, holdMach = 0.0, holdAlpha = 0.0;
-    /* Whether the held frame had an angle to hold (#732): a surface broadside
-       bills peak watts with no usable lift frame, so the worst-loaded frame is
-       where the angle goes missing -- the AoA cell prints a dash, q/Mach/watts
-       carry on. */
-    bool holdAngleOk = false;
-    char flowRow[64] = "";    // the two published rows, formatted once per publish
-    char wattsRow[64] = "";
-    /* The hull Form rows (#1090) ride the same 2 Hz cadence but are NOT held
-       here (#1114): the hull's flow is one ship-level figure, so the worst-frame
-       window and published samples live on Vehicle::HullFlowPub -- per-card
-       holds printed two q's for one hull. Only the last-drawn strings are kept. */
-    char formRow[96] = "";
-    char formFlowRow[64] = "";
-    char formWattsRow[64] = "";
-};
 
 /* The active ship's per-frame state (render frame): render.cpp writes it, the UI
    readouts and the transfer planner read it. */
@@ -414,40 +365,6 @@ struct MapState {
        "Fly" click -- must not pair Kerbin's count with a Mun row. */
     TerrainBody *station_marks_focus = nullptr;
 };
-
-/* Presentation collaborators (#1685 P1 step 4): step WRITES request flags,
-   the toast queue and the free-cam pose, and READS cam_speed/hud/map. All
-   references into Game -- the adapter acts on the writes (step 3's idiom). */
-struct View {
-    Camera *&cam;                 // alias of Game::camera: assigned once post-ctor
-    int &cam_speed;               // events.cpp changes it; step reads it per free-cam tick
-    bool &impactFlashRequested;   // step sets on a player-ship impact; adapter clears it
-    const HudState &hud;          // step reads hud.view: ref plane + recSample columns
-    const MapState &map;          // map.plane for the [orbitlog] ref plane
-    std::vector<ToastMsg> &toasts;   // on-screen queue; pushed via pushToast (cap included)
-    RecRing &rec_ring;            // the recorder window's history (#972), ring side
-    bool &ring_armed;             // the ring's clock starts at ITS first sample
-    Uint32 &ring_t0_ms;           // the ring's own baseline (the trace may never open)
-    bool &rec_paused;             // window transport: paused drops the ring copy only
-    Audio &audio;                 // stageVehicle's crash sound (Band 3b); presentation out
-
-    /* Game::toast's queue rules verbatim: lazy expiry, then overflow off the
-       front. The [toast] log line is sim output and rides Sink instead. */
-    void pushToast(const char *text, double now) {
-        while(!toasts.empty() && now - toasts.front().born >= kToastLife) {
-            toasts.erase(toasts.begin());
-        }
-        toasts.push_back(ToastMsg{text, now});
-        if(toasts.size() > (size_t)kToastVisible * 2) {
-            toasts.erase(toasts.begin());
-        }
-    }
-};
-
-/* The sim's toast, one format, two destinations (#1685 §6): the [toast] log
-   line -- an e2e anchor -- via Sink, and the on-screen queue via pushToast.
-   `now` is clock seconds: live = SDL wall, scripted = the scripted clock. */
-void simToast(Sink &sink, View &view, double now, const char *fmt, ...);
 
 /* Surface Map SESSION state (Game::surfmap), not save state: pixels re-baked from
    the body on demand; teardown replaces the struct wholesale (resetForNewWorld).

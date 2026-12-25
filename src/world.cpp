@@ -1,9 +1,16 @@
 // world.cpp -- the sim kernel's World method definitions (#1685 P1 S4.7b).
 // Moved out of game.cpp so the kernel links without the Game TU: these are the
 // World methods (and the free simToast/stageOutcomeName the kernel reaches) that
-// step() calls. game.h for now (View + the shared types); the light view.h split
-// is the follow-up that drops this include.
-#include "game.h"
+// step() calls. The kernel's presentation surface is view.h, the part-window
+// selection is partsel.h -- neither drags in the Game TU's heavy header.
+#include "world.h"
+#include "view.h"
+#include "partsel.h"
+#include "vehicle.h"
+#include "part.h"
+#include "inputs.h"
+#include "sink.h"
+#include "audio.h"     // stageVehicle's crash sound: view.audio.playOnce
 #include "physics.h"
 #include "system.h"
 #include "terrain.h"
