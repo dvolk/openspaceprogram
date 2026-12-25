@@ -143,6 +143,9 @@ inline glm::dvec3 rotAbout(const glm::dvec3 &axis, double ang, const glm::dvec3 
     return v * c + glm::cross(axis, v) * s + axis * glm::dot(axis, v) * (1.0 - c);
 }
 
+/* WORLD unit vectors: `rhat` the bed's position dir, `vhat` its velocity (the plane
+   normal is rhat x vhat), `want` the surface dir to fly over. Returns where the
+   velocity goes under the two turns; `tilt_deg` reports the plane tilt. */
 inline glm::dvec3 bedTurnTo(double &tilt_deg, const glm::dvec3 &rhat,
                      const glm::dvec3 &vhat, const glm::dvec3 &want)
 {

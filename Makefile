@@ -540,11 +540,9 @@ $(TESTDIR)/test_ordershash: $(TESTDIR)/obj/test_ordershash.o
 $(TESTDIR)/test_stagestatehash: $(TESTDIR)/obj/test_stagestatehash.o
 	$(CXX) -o $@ $^
 
-# spawn_bed.h: the bed's pure orientation geometry (#1685 P3, the first slice out of
-# vehicle.cpp). Includes nothing but spawn_bed.h -- no Bullet, no GL, no world -- so
-# the compile of THIS object is the boundary guard: a Game/Bullet dependency leaking
-# into the header reddens the build here, which test_scenarios (through vehicle.h)
-# cannot see. No TBASE: the geometry is header-inline.
+# spawn_bed.h: the bed's pure orientation geometry (#1685 P3). test_spawn_bed compiles
+# against the header alone: the geometry runs headless, and a Game type used inside it
+# reddens that TU. No TBASE -- the geometry is header-inline. See tests/test_spawn_bed.cpp.
 $(TESTDIR)/test_spawn_bed: $(TESTDIR)/obj/test_spawn_bed.o
 	$(CXX) -o $@ $^
 

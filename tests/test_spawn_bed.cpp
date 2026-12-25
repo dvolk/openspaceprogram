@@ -1,11 +1,11 @@
 // test_spawn_bed -- the spawn bed's pure orientation geometry (src/spawn_bed.h,
-// #1685 P3, the first slice lifted out of vehicle.cpp). This file includes NOTHING
-// but spawn_bed.h: that is the point. The module is geometry over glm, so a check
-// that needed a world, a Game or Bullet would mean the boundary had leaked -- and
-// this object failing to COMPILE is the canary for that, which test_scenarios.cpp
-// (reaching the same functions through vehicle.h) cannot see. The deep angle pins
-// live in test_scenarios.cpp; these are the load-bearing invariants the module
-// stands on, pinned without the heavy header.
+// #1685 P3, the first slice lifted out of vehicle.cpp). This file pulls in
+// spawn_bed.h and the check harness only -- no vehicle.h, no Game, no Bullet -- so
+// compiling it proves the geometry is self-contained over core glm and std and runs
+// headless with no Game/Bullet symbols; a Game TYPE used inside the header would
+// fail this TU's compile, which test_scenarios.cpp (reaching the same functions
+// through vehicle.h) cannot see. The deep angle pins live in test_scenarios.cpp;
+// these are the load-bearing invariants the module stands on.
 //
 // Build & run (from repo root): make test_spawn_bed   (or: make test)
 
@@ -38,7 +38,7 @@ int main() {
                    "the named roll axis is up_ref projected out of the nose");
     }
 
-    printf("== bedNoseDir: a vertical aim asks for no heading ==\n");
+    printf("== bedNoseDir: vertical asks no heading; the basis reads N/E ==\n");
     {
         const glm::dvec3 up(0, 0, 1), east(1, 0, 0), north(0, 1, 0);
         // |pitch| = 90 carries the heading terms away (cos(p) -> 0), so any heading
@@ -47,13 +47,23 @@ int main() {
         const glm::dvec3 c = bedNoseDir(up, east, north, 180.0, 90.0);
         CHECK_NEAR(glm::length(a - c), 0.0, 1e-12, "a vertical aim ignores the heading");
         CHECK_NEAR(glm::dot(a, up), 1.0, 1e-12, "and it points straight up");
+        // the basis itself: heading 0 reads north, heading 90 reads east. A swap of
+        // east/north passes the vertical check above (the heading terms are gone)
+        // but reddens these.
+        CHECK_NEAR(glm::length(bedNoseDir(up, east, north, 0.0, 0.0) - north), 0.0, 1e-12,
+                   "heading 0 reads north");
+        CHECK_NEAR(glm::length(bedNoseDir(up, east, north, 90.0, 0.0) - east), 0.0, 1e-12,
+                   "heading 90 reads east");
     }
 
     printf("== bedTurnTo: the bed still passes over the point, velocity across ==\n");
     {
         const glm::dvec3 rhat(1, 0, 0);                    // bed at +X
         const glm::dvec3 vhat(0, 1, 0);                    // moving +Y: plane is z = 0
-        const glm::dvec3 want(0.6, 0.0, 0.8);              // unit: fly over a tilted point
+        // want is unit and off the bed's plane normal, tilted so the in-plane phase
+        // turn (the contract's second half) actually runs; vhat is NOT across this
+        // want (dot 0.48), so a bedTurnTo that no-oped would redden the check below.
+        const glm::dvec3 want(0.6, 0.48, 0.64);
         double tilt = -1.0;
         const glm::dvec3 v1 = bedTurnTo(tilt, rhat, vhat, want);
         CHECK(tilt >= 0.0, "the tilt is reported as a magnitude");
@@ -70,7 +80,6 @@ int main() {
                    "a radial path answers north");
     }
 
-    if(g_failures == 0) { printf("test_spawn_bed: OK\n"); return 0; }
-    printf("test_spawn_bed: %d of %d checks red\n", g_failures, g_checks);
-    return 1;
+    printf("test_spawn_bed: %d checks, %d red\n", g_checks, g_failures);
+    return g_failures == 0 ? 0 : 1;
 }
