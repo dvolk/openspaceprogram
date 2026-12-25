@@ -32,6 +32,7 @@
 #include "physics.h"
 #include "drag.h"     // SilhouetteMemo (the rest of the drag law: vehicle.cpp)
 #include "equirect.h" // kNoCoord (SpawnPlace's lat/lon pair); the law itself: vehicle.cpp
+#include "spawn_bed.h" // the bed's pure orientation geometry (faceAlong/bedTurnTo et al)
 #include "rcs.h"      // the RCS nozzle allocator + per-substep Scratch
 #include "shipdef.h"
 #include "staging.h"  // StageRow / StagingSeed: the staged plan for a live ship (#948)
@@ -2948,45 +2949,6 @@ size_t scenario_count();
 const char *scenario_name_at(size_t i);
 bool scenario_dev_only_at(size_t i);
 
-// Nose (local +Z) along `dir`; roll axis = the axis most orthogonal to it.
-glm::dmat3 faceAlong(const glm::dvec3 &dir);
-
-/* Same, but the ship's +Y takes `up_ref` (projected out of `dir`) instead of a
-   picked axis. `up_ref` must not be parallel to `dir` -- asserted. Use this
-   whenever the roll means something: the axis pick above is DISCRETE, so a
-   degree or two of tilt in `dir` can flip it a full 90 deg (#451). */
-glm::dmat3 faceAlong(const glm::dvec3 &dir, const glm::dvec3 &up_ref);
-
-/* An asked bed aim (#1220, SpawnPlace). Two pure steps, so the geometry can be
-   pinned without a world to spawn into:
-   bedNoseDir turns a compass heading and a horizon pitch into a unit direction in
-   the SAME axes its up/east/north basis is given in (the body's rotating frame --
-   equirect.h owns that basis). Straight up (|pitch| = 90) is legal and asks for no
-   heading at all.
-   bedHullTurns then turns an attitude the caller already has by yaw about the hull's
-   +Y (up), bank about its +Z (nose) and incidence about its +X (the wing span), in
-   that order and multiplied on the RIGHT -- body-frame turns, so none of them tilts
-   the flight path, and the incidence lands about the span in its FINAL attitude,
-   which is the axis drag.h measures alpha about. A yaw alone buys sideslip (Beta);
-   the +X turn is the one that buys the angle of attack (#1223). */
-glm::dvec3 bedNoseDir(const glm::dvec3 &up, const glm::dvec3 &east,
-                      const glm::dvec3 &north, double heading_deg, double pitch_deg);
-/* An aimed bed's attitude: nose along `nose`, roll named by the local up where it can be,
-   and by the horizon bearing `heading_deg` points at where it cannot (straight up or
-   down). Identical to faceAlong(nose, up) for any aim short of vertical -- see the comment
-   at its definition, which is also why there is no threshold on the caller. */
-glm::dmat3 bedAttitude(const glm::dvec3 &nose, const glm::dvec3 &up,
-                       const glm::dvec3 &east, const glm::dvec3 &north,
-                       double heading_deg);
-glm::dmat3 bedHullTurns(const glm::dmat3 &att, double roll_deg, double yaw_deg,
-                        double aoa_deg);
-/* The azimuth of a velocity the caller already has, in the same basis bedNoseDir aims
-   in [deg, -180..180]. spawn_vehicle uses it when pitch= is asked without heading=:
-   the ask lifts the bed's own path, so its azimuth is inherited rather than defaulted
-   to north. */
-double bedPathAzimuth(const glm::dvec3 &air, const glm::dvec3 &up,
-                      const glm::dvec3 &east, const glm::dvec3 &north);
-
 /* slot_offset (m): lateral separation for ships sharing an orbit bed, along the
    binormal so each orbit keeps its shape. Pads ignore it.
    `place` (nullable): a map point the bed must pass over; null = the bed's own
@@ -2994,23 +2956,6 @@ double bedPathAzimuth(const glm::dvec3 &air, const glm::dvec3 &up,
 void spawn_vehicle(Vehicle *ship, const ScenarioDef &sc, TerrainBody *home,
                    System &sys, double slot_offset, double t,
                    const SpawnPlace *place = nullptr);
-
-/* Turn a circular bed so it passes over a surface direction, changing its plane as
-   little as it can. All three arguments are WORLD axes unit vectors: `rhat` the bed's
-   position direction, `vhat` its velocity direction (so the plane normal is
-   rhat x vhat), `want` the surface direction to fly over.
-   Two moves, each the smallest available: the plane tilts by exactly the angle
-   between itself and `want` -- reported in `tilt_deg`, 0 when the bed already
-   reaches that latitude -- then the bed turns within the tilted plane until its
-   position direction IS `want`. The return value is where the velocity direction
-   goes under the same two turns, so the bed is still a circular bed of the same
-   radius and speed, in the tilted plane, with a prograde heading in it.
-   A point over the bed's own pole has no node line to tilt about: there the plane
-   turns 90 deg about `rhat`, which keeps the meridian the bed already sat in.
-   Degenerate input (rhat parallel vhat, or a non-unit vector) is a caller bug --
-   asserted, not returned. Pure, so tests/test_scenarios.cpp can pin it by hand. */
-glm::dvec3 bedTurnTo(double &tilt_deg, const glm::dvec3 &rhat,
-                     const glm::dvec3 &vhat, const glm::dvec3 &want);
 
 struct Game;   // game.h: the parts catalog, the part shader, the star, the roster
 
