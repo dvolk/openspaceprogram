@@ -1,0 +1,39 @@
+# WHY THIS CASE EXISTS. P2's done-when (docs/architecture.md) is "a save mid-flight reloads
+# to the same state hash." The fuel slice's trio (consumables.h capture/refuse/apply) is the
+# mechanism and tests/test_statehash pins it in isolation; flight/1685-b beds the REPLAY leg
+# (two runs, same hash). This is the companion -- the SAVE/LOAD leg. Boot rcs_box_pair in
+# orbit, burn the RCS tank (fuel drains, hash moves), quicksave (F5), burn AGAIN so the live
+# fuel moves OFF the saved value, then quickload (F9). The load restores the saved fuel, so
+# the post-load [fuelhash] lands back on the SAVED hash -- pinned below. A load that kept the
+# live fuel, zero-filled it, or never ran lands on a different hash and reddens the pin.
+#
+# WHAT THIS BED CANNOT SEE. The pin is the fleet-CONSUMABLES hash, so it beds the fuel slice's
+# round trip, not whole-world state -- other slices get their own beds. It is also blind to a
+# consistently-wrong hash: a composition drift moves the save-time and post-load values
+# together, so the pin still matches; test_fleethash owns composition. And the pin is only
+# meaningful because of the SECOND burn -- without it the live fuel equals the saved fuel and
+# "restored" is indistinguishable from "kept what was there." MUTATION: make quickload keep
+# the live fuel (or zero-fill) and the pin reddens; delete the second burn and the bed goes
+# quiet (nothing moved off the saved value).
+NAME quicksave-quickload-restores-the-saved-fuel-hash
+CLAIM A mid-flight quicksave then quickload lands the fleet-consumables hash back on the value it held at the save -- pinned below -- after a second RCS burn moved the live fuel off it, so a load that kept the live fuel or zero-filled it reddens the pin (#1789; the save/load leg of the fuel slice's round trip, companion to flight/1685-b's replay leg).
+KIND golden
+ARGS --startship rcs_box_pair,res/ships/rcs_box_pair.json,Kerbin,inertial-orbit
+ARGS --fuel-log --no-paint --timeout 60
+ARGS --sim-steps 660
+ARGS --sim-press 2000,3000,N
+ARGS --sim-press 5500,0,F5
+ARGS --sim-press 6000,2000,N
+ARGS --sim-press 8500,0,F9
+EXPECT [fuelhash]
+EXPECT Loaded game from
+FORBID error:
+FORBID FAILED
+# The burns really drained fuel (the fleet hash takes more than one value across the run), and
+# the LAST row -- the post-load one, the sim paused at the saved epoch -- is the pinned
+# saved-fuel hash 16313de514d87bc0, the value the fleet held at t=5.5s when F5 wrote it. The
+# live fuel had moved off it to 522c6aabbe4985e0 by the second burn's end, so a load that kept
+# the live fuel or zero-filled it lands elsewhere and reddens the pin. The pin is a tuned
+# number: re-derive it by running the case and reading the post-load row, KIND golden's way.
+CHECK len(set(re.findall(r"fleet=([0-9a-f]{16})", out))) > 1
+CHECK re.findall(r"fleet=([0-9a-f]{16})", out)[-1] == "16313de514d87bc0"

@@ -9,10 +9,10 @@ world (`e2e/fixtures/world`), uniformly (#1542); content correctness is
 | kind | meaning | cases |
 |---|---|---|
 | `invariant` | a behaviour or a player route the game must keep | 657 |
-| `golden` | tuned numbers or a content table -- update deliberately when tuning | 92 |
+| `golden` | tuned numbers or a content table -- update deliberately when tuning | 93 |
 | `harness` | CLI/test-engine plumbing, not game spec | 27 |
 | `canary` | only proves the thing boots | 4 |
-| | **total** | **780** |
+| | **total** | **781** |
 
 The whole battery runs: `python3 e2e/run.py` with no selectors, or
 `make e2e-all` -- which is what `make release` runs. Nothing caps or
@@ -509,7 +509,7 @@ witness that stopped witnessing asserts nothing.
 | `vab/1551-a-the-parts-list-says-what-a-part-does.txt` | invariant | The VAB palette states what each part does, and reads the two gears differently. |
 | `vab/1551-b-the-parts-list-keeps-its-rows-at-a-scaled-dpi.txt` | invariant | With ui_scale 1.5 in settings.json and a large font, the VAB palette draws its tag column and keeps the block under its list inside the frame. |
 
-## save (65)
+## save (66)
 
 | case | kind | pins |
 |---|---|---|
@@ -578,6 +578,7 @@ witness that stopped witnessing asserts nothing.
 | `save/1553-d-the-impact-options-ride-the-save.txt` | invariant | Ticking both impact options on the New Game sheet starts a career with them, writes them into the save file, and restores them when that save is loaded. |
 | `save/1554-c-engine-switch-survives-save-load.txt` | invariant | An engine switched off in flight is still off after a quicksave and a quickload: the save file names the switch and the loaded hull still refuses to push. |
 | `save/1642-a-held-terrain-build-dies-with-its-system.txt` | invariant | A held root build is dropped when the run switches systems, not posted for a dead body. |
+| `save/1789-a-quicksave-quickload-restores-the-saved-fuel-hash.txt` | golden | A mid-flight quicksave then quickload lands the fleet-consumables hash back on the value it held at the save -- pinned below -- after a second RCS burn moved the live fuel off it, so a load that kept the live fuel or zero-filled it reddens the pin (#1789; the save/load leg of the fuel slice's round trip, companion to flight/1685-b's replay leg). |
 
 ## ui (102)
 
