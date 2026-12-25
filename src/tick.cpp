@@ -399,49 +399,7 @@ static void applyFreeCamMotion(Camera &cam, int cam_speed, double tick_dt,
     else if (held.held(Slot::CamDown)) { cam.MoveUp(-cam_speed * cam_rate); }
 }
 
-void tick(Game &g) {
-    /* --sim-steps (#472): a fixed accumulator per frame, not whatever the wall clock
-       gives, so two runs of one case step identically. Off rails a frame owes
-       --time-accel ticks, so the unit the scripted budget counts is the FRAME;
-       wall-clock stepping is what makes a long flight irreproducible. */
-    const bool scripted = g.clock.scripted;
-    assert(scripted == (g.sim_steps_left >= 0));   // the loop-top fill mirrors the budget
-    /* Warp buys TICKS, not coarser ones. Off rails one logic tick is one dt of sim at
-       every rung, so a warp-10 frame runs 10 ticks and every once-per-tick pass --
-       actuator solve, SAS, staging, proximity, ground contact -- keeps the
-       --physics-hz rate it is tuned against (#1269). Rails warp keeps the old shape
-       on purpose: one conic eval is cheap, and dt*time_accel at 10^7 is what makes
-       the rails ladder reach the outer system. */
-    const double feed = (simWorld().time_accel > 0 && simWorld().time_accel < kRailsWarp)
-                          ? (double)simWorld().time_accel : 1.0;
-    /* The dt product (#1685 P1 M2): this frame's owed sim time, in tick units --
-       a fixed tick's worth under --sim-steps, the elapsed wall time otherwise. The
-       substep loop below is the same for both; only what feeds it differs. */
-    double frameOwe;
-    if(scripted) {
-        g.clock.frames_run++;   // the press/log clock's base: one per frame
-        g.inputs.clock.frames_run = g.clock.frames_run;   // World methods read the fill copy; sync its base
-        frameOwe = simWorld().dt * feed;
-        simWorld().accumulator = frameOwe;   // a scripted frame is self-contained (#472)
-    } else {
-        const double newTime = (double)g.clock.frame_now_ms * 0.001;
-        frameOwe = (newTime - g.clock.currentTime) * feed;
-        g.clock.currentTime = newTime;
-        simWorld().accumulator += frameOwe;
-
-        /* Spiral-of-death clamp: at most 10 FRAMES of catch-up (10/physics_hz of
-           wall-clock hitch tolerance, however many ticks those frames owe). A slower
-           frame silently drops sim time, so price what it drops (#402). Off rails the
-           accumulator is fed in SIM seconds, so a dropped slot is worth its face value;
-           on rails feed is 1 and a slot is dt of WALL buying dt*time_accel of sim, so
-           the leftover must be converted or the accounting under-reports by the warp
-           factor (10^7 at max). main.cpp reports the total when --timeout drove the run. */
-        const double cap = kMaxCatchUpFrames * simWorld().dt * feed;
-        if(simWorld().accumulator > cap) {
-            simWorld().sim_seconds_dropped += (simWorld().accumulator - cap) / simWorld().dt * simWorld().tickSim();
-            simWorld().accumulator = cap;
-        }
-    }
+void tick(Game &g) {   // the clock head + budget spend moved loop-side (#1685 S4.7)
     /* The live list, not a snapshot: an SoI crossing re-homes a Vehicle without
        moving it between containers, so a mid-tick crossing cannot reshuffle or
        dangle the walk. Only a death changes it, and Game::retire erases the
@@ -2005,47 +1963,5 @@ void tick(Game &g) {
         }
 
         simWorld().accumulator -= simWorld().dt;
-    }
-
-    /* --sim-steps (#472): spend the budget on FRAMES, then stop the main loop. A frame is
-       one tick at warp 1 (--time-accel ticks per frame off rails above it), and a frame is
-       the unit whose RUN length --sim-press and --orbit-interval are counted in. Counting
-       ticks instead would silently shorten every warped case by its warp factor the moment
-       warp started buying ticks rather than a coarser tick (#1269). */
-    if(g.sim_steps_left >= 0) {
-        g.sim_steps_left -= 1;
-        /* The run's own screenshot is still encoding: re-arm the spent budget and
-           wait one more frame, bounded so a wedged worker cannot hang the run.
-           Without the re-arm the guard below stops being reached at all. #1541. */
-        const bool hold = g.sim_steps_left <= 0 && g.shot_inflight &&
-                          g.shot_exit_grace-- > 0;
-        if(hold) { g.sim_steps_left = 0; }
-        /* Post-tick readers (the schedClockMs hold-jobs check, render's log gates)
-           see the spent budget: re-stamp scripted here, or the frozen loop-top
-           value is one decrement stale on the exit frame. */
-        g.clock.scripted = (g.sim_steps_left >= 0);
-        if(g.sim_steps_left <= 0 && !hold) {
-            /* sim_seconds_ran is what this run simulated, summed tick by tick: neither a
-               load rewinding simWorld().time (which brings its own t0) nor warp at 1e5 can mislead
-               it. Print both clocks: the sim clock alone says nothing to a run that
-               reloaded. */
-            g.sink.printf("Sim steps reached (%lld frames); the sim advanced %.2f s "
-                   "(clock t = %.2f s); exiting main loop.\n",
-                   g.args.sim_steps, simWorld().sim_seconds_ran, simWorld().time);
-            /* A paused sim still spends frames and scripted presses, so every log row
-               samples the same state. Warn over the WHOLE run -- a per-frame check would
-               cry wolf for a run that paused on its last tick and miss one frozen for all
-               of it. A case that means a paused sim (--time-accel 0 with logs to read)
-               still sees this, so the message says which of the two it is. */
-            if(!(simWorld().sim_seconds_ran > 0.0)) {
-                g.sink.printf("WARNING: --sim-steps ran %lld frames and the sim never advanced "
-                       "once (--time-accel 0? paused?) -- scripted input fired into a "
-                       "frozen world and every log row sampled the same state. Unless "
-                       "this case means a paused sim, it measured nothing.\n",
-                       g.args.sim_steps);
-            }
-            fflush(stdout);
-            g.running = false;
-        }
     }
 }
