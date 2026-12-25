@@ -591,6 +591,10 @@ void World::retire(Vehicle *v) {
            v->displayName().c_str(), vehicles.size());
     fflush(stdout);
     died.push_back(DiedEntry{v});
+    /* Tripwire (#1685 Band 3c): the Game loop drains died every frame (retire drains
+       inline, sweepRetired at frame top). A headless step caller that never drains
+       grows this unboundedly -- fire rather than leak. */
+    assert(died.size() < 4096);
 }
 
 /* Band 3c: the ADAPTER half of a death, drained by Game (it touches the planner

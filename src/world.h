@@ -164,7 +164,9 @@ struct World {
 
     /* Band 3c: the died queue. World::retire pushes a DiedEntry per death; Game::
        drainDied (in sweepRetired) drains it. DEFAULTS ARE LAW: empty. Transient
-       carrier, not world state (P2 skips it). */
+       carrier, not world state (P2 skips it). CONTRACT: a headless step caller
+       has no Game to drain -- drain died yourself each step or the tripwire in
+       World::retire fires (4096). */
     std::vector<DiedEntry> died;
 
     /* B2: the pending-ending carrier. loseVehicleToImpact sets it when the ACTIVE ship
