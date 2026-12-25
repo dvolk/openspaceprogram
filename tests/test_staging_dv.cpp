@@ -1845,7 +1845,7 @@ static void test_the_staging_checker_names_the_presses_that_do_nothing() {
 
     /* ...and the shape that IS correct authoring, which the rule above must not touch. A chute
        belongs at the end of the sequence: the player cuts the chutes with one press past the
-       ladder, and deployChutes fires at whatever label stands (game.cpp:2640). Flagging it
+       ladder, and deployChutes fires at whatever label stands (world.cpp:537). Flagging it
        would put an orange verdict on every normal capsule and train the player to ignore the
        window. */
     {

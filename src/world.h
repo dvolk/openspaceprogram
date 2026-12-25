@@ -63,6 +63,9 @@ enum class StageOutcome {
     NoHull,            // no ship, or an EVA kerbal: nothing to press
 };
 const char *stageOutcomeName(StageOutcome o);   // the outcome in words, for the log line
+// Re-run SoI detection at an ending (recover's grounded-at-home test, the loss's
+// journal row): switchFrames/railsTick before the physics substeps. Kernel-side.
+void reobserveEndOfFlight(Vehicle *v, double time);
 
 /* The flight recorder's FILE channel (#662, S4.8): moved off Game so the step
    writes the trace without a Game. The ring + transport stay Game-side (View
