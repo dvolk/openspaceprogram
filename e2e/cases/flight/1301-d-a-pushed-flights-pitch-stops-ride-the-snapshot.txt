@@ -5,7 +5,7 @@
 # what the member then held.
 # Here a landed hull is RMB-dragged to its +side stop (hi, camh -4.0 m; see the deck note at
 # the end), ESCAPE pushes the hub, whose surface anchor stops at that anchor's
-# tangent plane (hi=+0.00000, scene.cpp:138 since 92b9e6f9 made it steerable; the
+# tangent plane (hi=+0.00000, scene.cpp:145 since 92b9e6f9 made it steerable; the
 # +/-20 deg backdrop band is a body-focus thing), and Resume Flight pops back. Before
 # #1301's band a hub visit could only ever WIDEN a flight's stops, so this is a
 # regression the band introduced: the camera used to jump 3.8 m up with

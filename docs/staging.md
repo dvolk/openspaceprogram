@@ -267,7 +267,7 @@ lightest), `massStart`/`massEnd`, `engines` (the lit set the row opens with,
   would break that -- a freed catalog's addresses get reused by the next one and
   the cache goes silently stale."
 - **Who reads the BOOK**: the VAB's Staging and DeltaV windows (border:
-  docs/vab.md §5), `--fleet-report` (main.cpp:467 — "The verdicts are the BOOK,
+  docs/vab.md §5), `--fleet-report` (main.cpp:466 — "The verdicts are the BOOK,
   not the flight (no drag or gravity loss), so a hull can read solvent here and
   still sit on the pad -- that gap is the useful part"), and the flying hull
   itself through `stagedRows()` (#948).
@@ -568,7 +568,7 @@ vehicle.cpp / game.cpp:
   part — index, id, def, parent, label, `stageRoleName` — then a summary
   `labels=.. presses=.. inert_parts=..` and the checker's warnings; #1015's
   stray-9 arithmetic lives in that summary). `--fleet-report`
-  (`printFleetReport`, main.cpp:467 — every `res/ships/` hull: parts, wet kg,
+  (`printFleetReport`, main.cpp:466 — every `res/ships/` hull: parts, wet kg,
   dv, liftoff TWR, a verdict against the home body's surface-orbit floor, the
   checker's warnings, and an `autoStage` trial ON A COPY — "it reads res/ships,
   it never rewrites one"). `--exhaust-scale` scales thrust only.

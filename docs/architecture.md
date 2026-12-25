@@ -61,10 +61,10 @@ The whole measurement is in `wc -l src/*` and `python3 utils/incgraph.py blast`:
 | `gameui.cpp` / `drawUIReadouts` | 4,287 / 2,610 lines (`gameui.cpp:356-2965`) | One function, every HUD window. First 50 lines alias ~30 `Game` members just to keep names short. |
 | `main.cpp` / `main()` | 2,528 / 1,894 lines (`main.cpp:635-2528`) | Boot, CLI validation, fixture setup, loop, teardown. Sections already have banner comments; the seams are drawn, just not cut. |
 | `cli.cpp` / `parse_cli` | 2,480 / ~2,435 lines (`cli.cpp:46-2480`) | One function, every flag. |
-| `game.h` / `struct Game` | 1,426 / 810-line struct (`game.h:591-1400`) | Dozens of members plus nested structs: sim state, GL handles, UI drafts, input gesture state, recorder, clock hacks for scripted runs. 38 includes. 22 files include it — 18 of them `.cpp` — which is the blast radius `incbudget` records for it. |
+| `game.h` / `struct Game` | 1,096 / 631-line struct (`game.h:440-1070`) | Dozens of members plus nested structs: sim state, GL handles, UI drafts, input gesture state, recorder, clock hacks for scripted runs. 45 includes. 20 files include it — 17 of them `.cpp` — which is the blast radius `incbudget` records for it. |
 | `vehicle.h`/`vehicle.cpp` coupling | 205 `Game &` parameters across `src/*.cpp` | Free functions reach into the whole aggregate. Blast radius of a field is the program. |
 | `physics.cpp` | global `PhysicsEngine *physics` (line 22) | The engine is a class, but the process owns exactly one via free functions. |
-| `tick.cpp` | 2,027 lines | The sim tick. #1685 P1 closed most of its leaks: no `SDL_GetTicks` (the loop supplies `frame_now_ms`), 0 direct `printf`s (rows go through a `Sink&`), and it reads no scene/camera/overlay state either (`syncObservation` publishes the record gates + `ctl_pilot`/`ctl_free_cam`; the impact flash is adapter-owned). Remaining: `tick(Game&)` still reads `Game` (no `World` type), the `sim_steps_left >= 0` branches still key the dt source and the clock fns (`schedClockMs`/`logClockMs`/`smoothingDt`), and held SDL key state is read as the input seam. |
+| `tick.cpp` | 1,974 lines | The sim tick. #1685 P1 closed its leaks: no `SDL_GetTicks` (the loop supplies `frame_now_ms`), 0 direct `printf`s (rows go through a `Sink&`), no scene/camera/overlay state (`syncObservation` publishes the record gates + `ctl_pilot`/`ctl_free_cam`; the impact flash is adapter-owned). #1787 closed the header: `tick.cpp` includes no `game.h` (and no imgui), `step(World&, const Inputs&, dt, Sink&, View&)` is its entry, and `tick(Game&)` is a forwarder in `scene.cpp`. Remaining: held SDL key state is the accepted input seam. |
 
 Other mass: `system.cpp` 3,345, `game.cpp` 3,005, `shipdef.cpp` 2,860, `terragen.h`
 2,498, `save.cpp` 1,920, `render.cpp` 1,884, `staging.cpp` 1,710, `save.h` 1,705. Some
@@ -161,11 +161,11 @@ Rules for **new** code (existing code is grandfathered; migrate on touch):
 | Layer | Lives in | Depends on | Does not reach (measured unless marked *intent*) |
 | --- | --- | --- | --- |
 | Laws (pure) | `orbit.h drag.h atmo.h water.h groundtemp.h equirect.h rcs.h calendar.h solar.h insolation.h transfer.h angmath.h inlinevec.h ...` | std + glm — not "glm only": `atmo.h` pulls `<string>/<vector>/<limits>`, `transfer.h` and `inlinevec.h` pull containers too | `game.h`, SDL, imgui, Bullet: 0 code hits across all thirteen named |
-| World & sim | `constants.h body.* frame.* terrain.* terragen.h system.* physics.* vehicle.* tick.* staging.*` | laws | No `gameui*` header included by any of them. **Include graph only** — `tick.cpp` still includes `scene.h` (SceneId/SceneFrame rows) and takes `Game&`, but #1685 P1 moved its scene/camera/overlay reads and the `impactFlash` write adapter-side (the `g.toast` writes remain -- a P1 residual noted below); the coupling is by reference, not by presentation field. `body.*`, `physics.*`, `terrain.cpp`, `system.cpp` and `vehicle.cpp` include `mesh.h`/`shader.h`/`game.h`, so the clean sim/render split is *intent*, not shape. |
+| World & sim | `constants.h body.* frame.* terrain.* terragen.h system.* physics.* vehicle.* tick.* staging.*` | laws | No `gameui*` header included by any of them. **Include graph only** — `tick.cpp` includes no `game.h` and no `scene.h` (#1787): its entry is `step(World&, const Inputs&, dt, Sink&, View&)`, and `tick(Game&)` is a forwarder in `scene.cpp`. #1685 P1 moved its scene/camera/overlay reads and the `impactFlash` write adapter-side; the coupling is by reference, not by presentation field. `body.*`, `physics.*`, `terrain.cpp`, `system.cpp` and `vehicle.cpp` include `mesh.h`/`shader.h`/`game.h`, so the clean sim/render split is *intent*, not shape. |
 | Background | `job.*` | std threads | Game state, except through the main-thread continuation. One worker; bodies are pure over snapshots. |
 | Gameplay / content | `shipdef.* save.* part.* science.* crew.* vab.* buildings.* eva.* inventory.*` | world, laws | *intent* |
 | Presentation | `render.* camera.* shader.* mesh.* gameui*.cpp ui.* uiwins.* pick.* display.* postfx.* audio.*` | world, laws | — |
-| Entry & wiring | `main.cpp cli.* scene.* siminput.* gamepad.*` | everything | `tick(g)` is called only from `scene.cpp:55` (`vabUpdateLive`) — the adapter seam is already drawn there. |
+| Entry & wiring | `main.cpp cli.* scene.* siminput.* gamepad.*` | everything | `tick(g)` is called only from `scene.cpp:62` (`vabUpdateLive`) — the adapter seam is already drawn there. |
 | Tools & gates | `utils/`, `e2e/`, `tests/`, `docs/` | repo | `rowcensus`/`windowcensus`/`outputaudit` are the censuses cited in this doc. |
 
 Enforcement today: `make incbudget` (header blast radius ratchet), `make lint`
@@ -231,17 +231,16 @@ also a precondition for P1/P2: a headless test over an unstamped world reproduce
   `--sim-mouse`/`--sim-mode` schedules are already this idea). The main loop becomes an
   adapter that collects input, calls `step`, renders, drains output through a `Sink&`.
   The `sim_steps_left >= 0` branches in `Game` disappear.
-- **Two walls** (measured, not speculation): there is still **no `World` type the tick
-  runs over** -- M1's owning `World` (`src/world.h`) holds the engine, but `tick(Game&)`
-  still reads `Game`. The other wall -- the tick branching on **presentation state** --
-  is largely torn down (#1685 P1): the record gates moved to `Game::syncObservation`, the
-  control routing is published as `ctl_pilot`/`ctl_free_cam`, free-cam motion is a pure
-  function of explicit inputs, and the impact flash is adapter-owned (a one-frame flag +
-  `updateImpactFlash`). Residual leaks: `g.toast` from tick (6 sites) and held SDL key
-  state (the accepted input seam). So P1 still defines `World` (the risk is it becomes
-  `Game` renamed — keep UI/scene fields out by construction); "what is being observed" is
-  already an explicit input. Good news: `tick(g)` is only called from `scene.cpp:55`, so
-  the adapter seam is already drawn there.
+- **The walls are down** (#1685 P1 S4.7–#1787): the tick runs over `World`
+  (`src/world.h`) via `step(World&, const Inputs&, dt, Sink&, View&)`, reads no `Game`
+  (`tick.cpp` includes no `game.h`; `tick(Game&)` is a forwarder in `scene.cpp`). The
+  presentation-state branches went too (#1685 P1): the record gates moved to
+  `Game::syncObservation`, control routing is published as `ctl_pilot`/`ctl_free_cam`,
+  free-cam motion is a pure function of explicit inputs, toasts go through `View`
+  (`simToast`), and the impact flash is adapter-owned (a one-frame flag +
+  `updateImpactFlash`). What remains: held SDL key state is the accepted input seam.
+  `test_step_kernel` steps a parked ship with no `SDL_Init` and no `game.o` on the link.
+  `tick(g)` is called only from `scene.cpp:62`, so the adapter seam is drawn there.
 - **Unlocks:** sim tests running thousands of ticks in milliseconds (instead of 778 e2e
   cases doing integration work); bots/AI iterations; replay/branching; faster debugging
   ("print the state at tick 4213" without booting GL); measuring sim cost without GL

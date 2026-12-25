@@ -168,7 +168,7 @@ was the hull's own ground.
    witness at all.
 3. **`isGrounded()` has no lower bound.** `alt < kShipGroundBand` (vehicle.cpp:9678)
    calls a COM up to 100 m *under* the surface Landed, while
-   `reportMissingGround` speaks at 10 m (tick.cpp:122). Science, recovery, rails
+   `reportMissingGround` speaks at 10 m (tick.cpp:125). Science, recovery, rails
    and the camera all read the loose one, so a hull the tripwire calls buried is
    reported as landed.
 4. **A pose whose ask stops above the level has no ground at all.** At 20 km the
